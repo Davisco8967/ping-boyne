@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0b1622">
+<title>Ping Boyne — ping pong online</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="lobby" class="overlay">
+  <div class="card">
+    <h1>Ping <span>Boyne</span></h1>
+    <p class="sub">Ping pong online, 1 contro 1</p>
+
+    <div id="menuMain">
+      <button id="btnHost" class="primary">Crea partita</button>
+      <div class="join">
+        <input id="codeInput" placeholder="CODICE" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Codice partita">
+        <button id="btnJoin">Entra</button>
+      </div>
+      <button id="btnCpu" class="ghost">Allenamento contro la CPU</button>
+    </div>
+
+    <div id="menuHost" hidden>
+      <p>Dai questo codice al tuo avversario:</p>
+      <div id="roomCode" class="code">· · · · ·</div>
+      <button id="btnCopy" class="ghost small">Copia link d'invito</button>
+      <p class="wait"><span class="pulse"></span> In attesa dell'avversario…</p>
+      <button id="btnCancel" class="ghost small">Annulla</button>
+    </div>
+
+    <p id="lobbyStatus" class="status" role="status"></p>
+
+    <label class="sens">Sensibilità colpi
+      <input type="range" id="sens" min="0.6" max="1.8" step="0.1" value="1">
+      <output id="sensOut">1.0×</output>
+    </label>
+
+    <details>
+      <summary>Come si gioca</summary>
+      <ul>
+        <li><b>Muovi la racchetta</b> con mouse, touchpad o dito (o con frecce/WASD). La pallina si colpisce da sola quando tocca la racchetta, dopo aver rimbalzato nel tuo campo.</li>
+        <li><b>Servizio:</b> clic, tocco o Spazio.</li>
+        <li><b>Il colpo dipende dal gesto</b> che fai mentre la pallina arriva:</li>
+        <li class="shot top">Spingi verso la rete → <b>topspin</b>: veloce, scende presto e scappa via dopo il rimbalzo. Molto veloce = <b>smash</b>.</li>
+        <li class="shot block">Racchetta ferma → palla <b>bloccata</b>, sicura e corta.</li>
+        <li class="shot cut">Tira indietro → <b>taglio</b>: palla lenta e bassa che frena al rimbalzo.</li>
+        <li class="shot side">Muoviti di lato → <b>effetto laterale</b>: la palla parte da un lato e curva dall'altro.</li>
+        <li>Colpisci col <b>bordo</b> della racchetta per angolare il tiro.</li>
+        <li>Occhio all'effetto avversario: se blocchi un taglio la palla va in rete, se blocchi un topspin va lunga. Rispondi con un gesto deciso in avanti.</li>
+        <li>Vince chi arriva a 11 con 2 punti di vantaggio. Il servizio cambia ogni 2 punti.</li>
+      </ul>
+    </details>
+  </div>
+</div>
+
+<div id="endPanel" class="overlay" hidden>
+  <div class="card">
+    <h2 id="endTitle"></h2>
+    <p id="endText"></p>
+    <div class="row">
+      <button id="btnRematch" class="primary">Rivincita</button>
+      <button id="btnMenu" class="ghost">Menu</button>
+    </div>
+  </div>
+</div>
+
+<button id="btnQuit" class="corner" hidden title="Esci dalla partita" aria-label="Esci dalla partita">✕</button>
+<button id="btnMute" class="corner right" title="Audio (M)" aria-label="Audio">🔊</button>
+
+<script src="js/vendor/peerjs.min.js"></script> <!-- PeerJS 1.5.4, licenza MIT -->
+<script src="js/physics.js"></script>
+<script src="js/net.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
