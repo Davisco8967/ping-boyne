@@ -2,79 +2,97 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#0b1622">
-<title>Ping Boyne — ping pong online</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#121721">
+<title>Ping Boyne — ping pong 3D online</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <canvas id="scene"></canvas>
-<canvas id="game"></canvas>
+
+<div id="hud" hidden>
+  <div id="score">
+    <div class="pl me"><i class="srv" id="srv0"></i><span class="name" id="name0">Tu</span><span class="pts" id="pts0">0</span></div>
+    <div class="pl op"><span class="pts" id="pts1">0</span><span class="name" id="name1">CPU</span><i class="srv" id="srv1"></i></div>
+  </div>
+  <div id="conn"></div>
+  <div id="banner"><div id="bannerMain"></div><div id="bannerSub"></div></div>
+  <div id="shotLabel"></div>
+  <div id="hint"></div>
+  <button id="btnPause" class="icon" aria-label="Pausa">&#10074;&#10074;</button>
+</div>
+
+<div id="pause" class="overlay" hidden>
+  <div class="card small">
+    <h2 id="pauseTitle">Pausa</h2>
+    <p id="pauseText">Clicca su Riprendi per continuare.</p>
+    <button id="btnResume" class="primary">Riprendi</button>
+    <button id="btnLeave" class="ghost">Esci al menu</button>
+  </div>
+</div>
 
 <div id="lobby" class="overlay">
   <div class="card">
-    <h1>Ping <span>Boyne</span></h1>
-    <p class="sub">Ping pong online, 1 contro 1</p>
+    <h1>Ping Boyne</h1>
+    <p class="sub">Ping pong 3D: contro il computer o online con un amico</p>
 
-    <div id="menuMain">
-      <button id="btnHost" class="primary">Crea partita</button>
-      <div class="join">
-        <input id="codeInput" placeholder="CODICE" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Codice partita">
-        <button id="btnJoin">Entra</button>
+    <section>
+      <h3>Contro il computer</h3>
+      <div class="seg" id="levels">
+        <button data-l="facile">Facile</button><button data-l="normale">Normale</button><button data-l="difficile">Difficile</button>
       </div>
-      <button id="btnCpu" class="ghost">Allenamento contro la CPU</button>
-    </div>
+      <button id="btnCpu" class="primary wide">Gioca</button>
+    </section>
 
-    <div id="menuHost" hidden>
-      <p>Dai questo codice al tuo avversario:</p>
-      <div id="roomCode" class="code">· · · · ·</div>
-      <button id="btnCopy" class="ghost small">Copia link d'invito</button>
-      <p class="wait"><span class="pulse"></span> In attesa dell'avversario…</p>
-      <button id="btnCancel" class="ghost small">Annulla</button>
-    </div>
+    <section>
+      <h3>Online con un amico</h3>
+      <div id="onlineBtns">
+        <button id="btnHost" class="wide">Crea partita</button>
+        <div class="row"><input id="codeInput" maxlength="5" placeholder="CODICE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="btnJoin">Entra</button></div>
+      </div>
+      <div id="hostBox" hidden>
+        <p class="small-t">Dai questo codice al tuo amico:</p>
+        <div id="roomCode">-----</div>
+        <div class="row"><button id="btnCopy">Copia link invito</button><button id="btnCancel" class="ghost">Annulla</button></div>
+      </div>
+      <p id="lobbyStatus" class="status"></p>
+    </section>
 
-    <p id="lobbyStatus" class="status" role="status"></p>
-
-    <label class="sens">Sensibilità colpi
-      <input type="range" id="sens" min="0.6" max="1.8" step="0.1" value="1">
-      <output id="sensOut">1.0×</output>
-    </label>
+    <section>
+      <label class="sens">Sensibilità <input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="1"><output id="sensOut">1.0</output></label>
+      <label class="check"><input type="checkbox" id="mute"> Senza audio</label>
+    </section>
 
     <details>
       <summary>Come si gioca</summary>
       <ul>
-        <li><b>Muovi la racchetta</b> con mouse, touchpad o dito (o con frecce/WASD). La pallina si colpisce da sola quando tocca la racchetta, dopo aver rimbalzato nel tuo campo.</li>
-        <li><b>Servizio:</b> clic, tocco o Spazio.</li>
-        <li><b>Il colpo dipende dal gesto</b> che fai mentre la pallina arriva:</li>
-        <li class="shot top">Spingi verso la rete → <b>topspin</b>: veloce, scende presto e scappa via dopo il rimbalzo. Molto veloce = <b>smash</b>.</li>
-        <li class="shot block">Racchetta ferma → palla <b>bloccata</b>, sicura e corta.</li>
-        <li class="shot cut">Tira indietro → <b>taglio</b>: palla lenta e bassa che frena al rimbalzo.</li>
-        <li class="shot side">Muoviti di lato → <b>effetto laterale</b>: la palla parte da un lato e curva dall'altro.</li>
-        <li>Colpisci col <b>bordo</b> della racchetta per angolare il tiro.</li>
-        <li>Occhio all'effetto avversario: se blocchi un taglio la palla va in rete, se blocchi un topspin va lunga. Rispondi con un gesto deciso in avanti.</li>
-        <li>Vince chi arriva a 11 con 2 punti di vantaggio. Il servizio cambia ogni 2 punti.</li>
+        <li><b>Muovi il mouse, il touchpad o il dito</b>: la racchetta ti segue. L'altezza si regola da sola. Con il mouse il cursore sparisce; premi <b>Esc</b> per la pausa.</li>
+        <li>La pallina si colpisce <b>da sola</b> quando arriva sulla racchetta dopo il rimbalzo nel tuo campo. Il colpo dipende dal <b>gesto</b> che fai in quel momento:
+          <ul>
+            <li>racchetta ferma → <b>blocco</b>, sicuro;</li>
+            <li>spingi in avanti → <b>drive</b>; spinta veloce → <b>topspin</b>; su palla alta → <b>schiacciata</b>;</li>
+            <li>tira indietro → <b>taglio</b>, la palla va lenta e frena dopo il rimbalzo;</li>
+            <li>muoviti di lato → mandi la palla da quella parte con <b>effetto</b> laterale.</li>
+          </ul>
+        </li>
+        <li>Anche il punto della racchetta conta: colpire col bordo destro manda la palla a sinistra e viceversa.</li>
+        <li><b>Servizio</b>: clic, tocco o barra spaziatrice. Oppure un gesto: avanti = servizio veloce, indietro = servizio tagliato.</li>
+        <li>L'effetto dell'avversario conta: un taglio preso con la racchetta ferma va in rete, un topspin forte bloccato esce lungo. Rispondi con un gesto deciso.</li>
+        <li>Vince chi arriva a 11 con almeno 2 punti di vantaggio.</li>
       </ul>
     </details>
   </div>
 </div>
 
-<div id="endPanel" class="overlay" hidden>
-  <div class="card">
+<div id="end" class="overlay" hidden>
+  <div class="card small">
     <h2 id="endTitle"></h2>
     <p id="endText"></p>
-    <div class="row">
-      <button id="btnRematch" class="primary">Rivincita</button>
-      <button id="btnMenu" class="ghost">Menu</button>
-    </div>
+    <button id="btnAgain" class="primary">Rivincita</button>
+    <button id="btnMenu" class="ghost">Menu</button>
   </div>
 </div>
 
-<button id="btnQuit" class="corner" hidden title="Esci dalla partita" aria-label="Esci dalla partita">✕</button>
-<button id="btnMute" class="corner right" title="Audio (M)" aria-label="Audio">🔊</button>
-
-<script src="js/vendor/peerjs.min.js"></script> <!-- PeerJS 1.5.4, licenza MIT -->
-<script src="js/physics.js"></script>
-<script src="js/net.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

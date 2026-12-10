@@ -1,66 +1,115 @@
-# Ping Boyne 🏓
+# Ping Boyne
 
-Ping pong **3D** online 1 contro 1 nel browser, scritto da zero in HTML, CSS e JavaScript ([Three.js](https://threejs.org/) per la grafica), senza build e senza server di gioco.
+Ping pong 3D nel browser: contro il computer (3 livelli) o online 1 contro 1 con un amico.
+Scritto da zero in HTML, CSS e JavaScript con [Three.js](https://threejs.org/), senza
+passaggi di compilazione.
 
-- Palazzetto 3D con pubblico, tavolo, rete e racchette in 3D, ombre in tempo reale; la telecamera sta dietro il tuo campo.
-- La racchetta sale e scende da sola all'altezza della pallina: tu la muovi solo avanti/indietro e a destra/sinistra.
+## Giocare
 
-- **Online tra due computer**: uno crea la partita e riceve un codice di 5 lettere, l'altro lo inserisce (oppure apre il link d'invito). La connessione è peer-to-peer (WebRTC tramite [PeerJS](https://peerjs.com/)).
-- **Allenamento contro la CPU**, per provare i colpi da soli.
-- Si gioca con **mouse, touchpad, touchscreen** o tastiera (frecce/WASD).
+Il gioco va aperto da un indirizzo web (GitHub Pages o un server locale): con il doppio
+clic su `index.html` non parte, perché usa i moduli JavaScript.
 
-## Come si gioca
+### Pubblicarlo su GitHub Pages
 
-Muovi la racchetta: la pallina si colpisce da sola quando la tocca, dopo aver rimbalzato nel tuo campo. Per servire fai clic, tocca lo schermo o premi Spazio.
+1. Su GitHub apri **Settings → Pages**.
+2. In *Build and deployment* scegli **Deploy from a branch**, il branch con il gioco e la
+   cartella `/ (root)`.
+3. Dopo un minuto il gioco è su `https://<utente>.github.io/ping-boyne/`.
 
-Il tipo di colpo dipende dal **gesto** che fai nel momento dell'impatto:
-
-| Gesto | Colpo | Cosa fa la pallina |
-|---|---|---|
-| Spingi verso la rete | **Topspin** (molto veloce = **smash**) | veloce, scende presto, scappa via dopo il rimbalzo |
-| Racchetta ferma | **Blocco** | sicura e corta, ma subisce l'effetto avversario |
-| Tira indietro | **Taglio** (backspin) | lenta e bassa, frena al rimbalzo; se nessuno la prende rimbalza due volte |
-| Muoviti di lato | **Effetto laterale** | parte da un lato e curva dall'altro |
-| Colpisci col bordo | **Palla angolata** | va verso l'esterno del tavolo |
-
-Fisica:
-- effetto Magnus (il topspin fa scendere la palla, il taglio la fa "galleggiare"), attrito dell'aria, rimbalzi che cambiano in base all'effetto;
-- l'effetto dell'avversario conta: se blocchi un taglio la palla va in rete, se blocchi un topspin va lunga, mentre un colpo deciso lo annulla;
-- uno swing esagerato manda la palla lunga, fuori;
-- il colore della scia e il segno che ruota sulla pallina mostrano l'effetto: arancione topspin, azzurro taglio, viola laterale.
-
-Nel menu c'è la **sensibilità colpi**: alzala se usi un touchpad o se i tuoi colpi sono troppo morbidi.
-
-Regole: si vince a 11 con 2 punti di vantaggio, il servizio cambia ogni 2 punti (ogni punto dal 10-10).
-
-## Pubblicarlo online (GitHub Pages)
-
-1. Su GitHub apri il repository e vai in **Settings → Pages**.
-2. In *Build and deployment* scegli **Deploy from a branch**, poi il branch e la cartella `/ (root)`.
-3. Dopo un minuto il gioco è su `https://<utente>.github.io/<repository>/`.
-
-Va bene qualsiasi hosting di file statici: basta servire la cartella così com'è. Il gioco usa moduli JavaScript, quindi va aperto da un indirizzo `http(s)` (non con doppio clic su `index.html`).
-
-## Come funziona la rete
-
-- Chi crea la partita fa da arbitro: tiene punteggio, servizio e regole.
-- Ogni giocatore colpisce la pallina **sul proprio computer**, così il colpo risponde subito anche con un po' di ritardo. Chi colpisce manda all'altro lo stato della pallina, e tra un colpo e l'altro entrambi simulano la stessa traiettoria, compensando il ritardo misurato.
-- Il server pubblico di PeerJS serve solo a far trovare i due browser; poi i dati viaggiano direttamente tra loro. Alcune reti molto chiuse (aziendali, scolastiche, certe reti mobili) bloccano le connessioni dirette: in quel caso serve un server TURN, da aggiungere nelle opzioni di `new Peer(...)` in `js/net.js`.
-
-### Provare senza internet
-
-Apri due schede dello stesso browser con `?net=local` nell'indirizzo, per esempio `http://localhost:8000/?net=local`: in una crea la partita, nell'altra inserisci il codice. Con `&lag=80` si simulano 80 ms di ritardo.
+### Provarlo sul proprio computer
 
 ```bash
 python3 -m http.server 8000
 ```
 
+Poi apri `http://localhost:8000`.
+
+## Comandi
+
+- **Mouse / touchpad**: il puntatore viene bloccato e nascosto, la racchetta segue i
+  movimenti senza limiti di bordo schermo. **Esc** mette in pausa.
+- **Touchscreen**: la racchetta sta sopra il dito.
+- **Tastiera** (facoltativa): frecce o WASD per muoversi, spazio per servire.
+
+L'altezza della racchetta è automatica. La pallina si colpisce da sola quando arriva sulla
+racchetta dopo il rimbalzo nel proprio campo; il colpo dipende dal **gesto** fatto in quel
+momento:
+
+| Gesto | Colpo |
+|---|---|
+| Racchetta ferma | blocco (sicuro, sfrutta la velocità della palla in arrivo) |
+| Spinta in avanti | drive |
+| Spinta veloce | topspin |
+| Spinta su palla alta | schiacciata |
+| Tirare indietro | taglio (palla lenta che frena dopo il rimbalzo) |
+| Movimento laterale | palla angolata con effetto laterale |
+
+Anche il punto d'impatto conta: col bordo destro la palla va a sinistra e viceversa.
+Servizio: clic, tocco o spazio; oppure un gesto (avanti = veloce, indietro = tagliato).
+La sensibilità si regola nel menu.
+
+## Fisica
+
+Tutto è in unità reali: tavolo 2,74 × 1,525 m, rete 15,25 cm, pallina da 40 mm.
+
+- Gravità, resistenza dell'aria ed **effetto Magnus**: il topspin fa scendere la palla,
+  il taglio la sostiene, l'effetto laterale la fa curvare.
+- **Rimbalzo con attrito**: la rotazione cambia il rimbalzo (il topspin scappa in avanti
+  e basso, il taglio frena e si alza).
+- **Rete** e nastro: la palla può fermarsi sulla rete o scavalcarla.
+- **Effetto in arrivo**: un taglio preso con la racchetta ferma va in rete, un topspin
+  forte bloccato esce lungo.
+- Il colpo viene calcolato simulando la traiettoria completa fino al punto scelto dal
+  gesto. Gli errori arrivano solo con gesti esagerati o contro molto effetto.
+- Il gioco scorre al 72% della velocità reale per dare il tempo di reagire.
+
+Regole: a 11 con almeno 2 punti di scarto, servizio ogni 2 punti (ogni punto dal 10-10),
+il servizio deve rimbalzare prima nel proprio campo.
+
+## Online
+
+1. Un giocatore preme **Crea partita** e manda il codice (o il link) all'amico.
+2. L'amico inserisce il codice e preme **Entra**.
+
+Come funziona:
+
+- I due giocatori si trovano tramite **server MQTT pubblici e gratuiti** (EMQX, HiveMQ,
+  Eclipse, shiftr.io, Mosquitto). Il gioco si collega a tutti quelli che rispondono, quindi
+  funziona anche se uno è fuori servizio.
+- Poi prova una **connessione diretta WebRTC** (più veloce). In alto a destra compare
+  "diretto".
+- Se la connessione diretta non riesce (alcune reti di scuole o uffici, reti mobili), i
+  messaggi continuano a passare dal server: compare "via server" e si gioca lo stesso, con
+  un po' più di ritardo.
+- Ogni giocatore calcola i propri colpi. Chi deve rispondere alla pallina decide se l'ha
+  presa o se il punto è finito, e lo comunica all'altro: il punteggio è sempre uguale sui
+  due schermi. All'arrivo di un colpo la pallina viene portata avanti del ritardo di rete.
+
+I messaggi passano da server pubblici: chiunque conosca il codice della stanza potrebbe
+leggerli. Contengono solo le posizioni di gioco.
+
+### Provare l'online in locale
+
+Con un server MQTT locale su WebSocket (per esempio Mosquitto con un listener
+`websockets`) si possono forzare i server da usare:
+
+```
+http://localhost:8000/?broker=ws://localhost:9001
+```
+
+Il parametro `broker` accetta più indirizzi separati da virgole e viene copiato anche nel
+link d'invito.
+
 ## File
 
-- `index.html`, `css/style.css`: pagina e menu
-- `js/physics.js`: fisica della pallina, colpi ed effetti
-- `js/net.js`: connessione (PeerJS, oppure canale locale per i test)
-- `js/main.js`: gioco, input, CPU, punteggio a schermo e suoni
-- `js/render3d.js`: scena 3D (palazzetto, tavolo, racchette, pallina, telecamera)
-- `js/vendor/three.module.min.js`: Three.js r170 (licenza MIT, vedi `js/vendor/three.LICENSE`)
-- `js/vendor/peerjs.min.js`: PeerJS 1.5.4 (licenza MIT, vedi `js/vendor/peerjs.LICENSE`)
+- `index.html`, `css/style.css`: pagina, menu e HUD
+- `js/main.js`: menu, pausa, HUD, collegamento online
+- `js/game.js`: regole, turni, sincronizzazione online
+- `js/physics.js`: fisica della pallina e calcolo delle traiettorie
+- `js/shots.js`: dal gesto al colpo
+- `js/cpu.js`: avversario controllato dal computer
+- `js/input.js`: mouse (Pointer Lock), touchpad, touch, tastiera
+- `js/render.js`: grafica 3D
+- `js/audio.js`: suoni sintetizzati
+- `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC)
+- `js/vendor/three.module.min.js`: Three.js r170 (licenza MIT in `three.LICENSE`)

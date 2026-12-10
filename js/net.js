@@ -1,172 +1,248 @@
-// Ping Boyne — connessione tra i due giocatori.
+// Ping Boyne — collegamento online tra due giocatori.
 //
-// Online usa PeerJS (WebRTC peer-to-peer): il server pubblico di PeerJS serve
-// solo a far "trovare" i due browser, poi i dati viaggiano direttamente tra loro.
-// Con ?net=local nell'indirizzo usa invece un BroadcastChannel: due schede dello
-// stesso browser giocano tra loro (utile per provare il gioco senza internet).
-(function () {
-  'use strict';
-  const PB = (window.PB = window.PB || {});
+// 1. Entrambi si collegano a più server MQTT pubblici (quelli che rispondono)
+//    e si trovano tramite il codice della stanza.
+// 2. Poi provano a creare una connessione diretta WebRTC (più veloce).
+// 3. Se la connessione diretta non riesce (reti molto chiuse), i messaggi
+//    continuano a passare dal server MQTT: la partita funziona comunque.
 
-  const PREFIX = 'pingboyne-v1-';
-  const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const params = new URLSearchParams(location.search);
-  const LOCAL = params.get('net') === 'local';
-  const LAG = LOCAL ? Math.max(0, +params.get('lag') || 0) : 0; // ritardo simulato (ms), solo per test
+import { MqttClient } from './mqtt.js';
 
-  function makeCode() {
-    let s = '';
-    for (let i = 0; i < 5; i++) s += ALPHA[Math.floor(Math.random() * ALPHA.length)];
-    return s;
+const DEFAULT_BROKERS = [
+  { url: 'wss://broker.emqx.io:8084/mqtt' },
+  { url: 'wss://broker.hivemq.com:8884/mqtt' },
+  { url: 'wss://mqtt.eclipseprojects.io/mqtt' },
+  { url: 'wss://public.cloud.shiftr.io', user: 'public', pass: 'public' },
+  { url: 'wss://test.mosquitto.org:8081/mqtt' },
+];
+const ICE = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+];
+const PREFIX = 'pingboyne/v2/';
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function brokers() {
+  const q = new URLSearchParams(location.search).get('broker');
+  return q ? q.split(',').map((url) => ({ url })) : DEFAULT_BROKERS;
+}
+
+export function normCode(s) {
+  return (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+}
+
+function newCode() {
+  let c = '';
+  const r = crypto.getRandomValues(new Uint8Array(5));
+  for (const v of r) c += ALPHABET[v % ALPHABET.length];
+  return c;
+}
+
+class Link {
+  constructor(role, code) {
+    this.role = role;
+    this.code = code;
+    this.id = Math.random().toString(36).slice(2, 10);
+    this.clients = [];
+    this.peer = null;
+    this.primary = null;
+    this.dc = null;
+    this.pc = null;
+    this.outN = 0;
+    this.seen = new Set();
+    this.seenMin = 0;
+    this.closed = false;
+    this.onmessage = null;   // (obj) => void
+    this.onkind = null;      // ('p2p' | 'relay') => void
+    this.onlost = null;      // () => void
+    this.handlers = {};
   }
 
-  PB.normCode = (c) => (c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+  get kind() { return this.dc && this.dc.readyState === 'open' ? 'p2p' : 'relay'; }
+  topic(r) { return PREFIX + this.code + '/' + (r === 'host' ? 'h' : 'g'); }
 
-  function describe(err) {
-    switch (err && err.type) {
-      case 'peer-unavailable': return 'Partita non trovata: controlla il codice.';
-      case 'network':
-      case 'server-error':
-      case 'socket-error':
-      case 'socket-closed': return 'Impossibile raggiungere il server di collegamento. Controlla la connessione.';
-      case 'browser-incompatible': return 'Questo browser non supporta il gioco online.';
-      default: return 'Errore di connessione' + (err && err.type ? ' (' + err.type + ')' : '') + '.';
-    }
-  }
-
-  // Connessione uniforme: send(obj), onMessage(fn), onClose(fn), close()
-  function wrapPeer(conn, peer) {
-    const h = { msg() {}, close() {} };
-    let closed = false;
-    const end = () => {
-      if (closed) return;
-      closed = true;
-      h.close();
-    };
-    conn.on('data', (d) => h.msg(d));
-    conn.on('close', end);
-    conn.on('error', end);
-    return {
-      send(o) { if (conn.open) conn.send(o); },
-      onMessage(f) { h.msg = f; },
-      onClose(f) { h.close = f; },
-      close() {
-        closed = true;
-        try { conn.close(); } catch (e) {}
-        setTimeout(() => { try { peer.destroy(); } catch (e) {} }, 200);
-      },
-    };
-  }
-
-  function wrapBC(bc, me) {
-    const h = { msg() {}, close() {} };
-    bc.onmessage = (e) => {
-      const m = e.data;
-      if (!m || m.from === me) return;
-      if (m.bye) h.close();
-      else if (m.d !== undefined) h.msg(m.d);
-    };
-    return {
-      send(o) {
-        const m = { from: me, d: JSON.parse(JSON.stringify(o)) };
-        if (LAG) setTimeout(() => { try { bc.postMessage(m); } catch (e) {} }, LAG);
-        else bc.postMessage(m);
-      },
-      onMessage(f) { h.msg = f; },
-      onClose(f) { h.close = f; },
-      close() { try { bc.postMessage({ from: me, bye: true }); bc.close(); } catch (e) {} },
-    };
-  }
-
-  // Crea una partita. h: { onCode(code), onConnect(conn), onError(msg) }
-  // Restituisce { cancel() }.
-  function host(h) {
-    if (LOCAL) {
-      const code = makeCode();
-      const bc = new BroadcastChannel(PREFIX + code);
-      let done = false;
-      bc.onmessage = (e) => {
-        if (done || !e.data || e.data.from !== 'g' || !e.data.hello) return;
-        done = true;
-        bc.postMessage({ from: 'h', welcome: true });
-        h.onConnect(wrapBC(bc, 'h'));
-      };
-      setTimeout(() => h.onCode(code), 0);
-      return { cancel() { if (!done) bc.close(); } };
-    }
-    if (!window.Peer) {
-      setTimeout(() => h.onError('Libreria di rete non caricata: controlla la connessione e ricarica la pagina.'), 0);
-      return { cancel() {} };
-    }
-    let peer = null, done = false, cancelled = false, tries = 0;
-    const attempt = () => {
-      const code = makeCode();
-      peer = new Peer(PREFIX + code, { debug: 1 });
-      peer.on('open', () => { if (!cancelled) h.onCode(code); });
-      peer.on('connection', (conn) => {
-        if (done || cancelled) { conn.on('open', () => conn.close()); return; }
-        done = true;
-        conn.on('open', () => h.onConnect(wrapPeer(conn, peer)));
+  // Si collega a tutti i server; si risolve appena il primo risponde.
+  connectAll() {
+    const list = brokers();
+    return new Promise((resolve, reject) => {
+      let pending = list.length, first = true;
+      list.forEach((b) => {
+        const c = new MqttClient(b.url, b);
+        c.connect().then(() => {
+          if (this.closed) { c.close(); return; }
+          c.subscribe(this.topic(this.role));
+          c.onmessage = (t, s) => this.onRaw(c, s);
+          c.onclose = () => this.onBrokerClose(c);
+          this.clients.push(c);
+          if (this.handlers.connected) this.handlers.connected(c);
+          if (first) { first = false; resolve(); }
+        }).catch(() => {
+          pending--;
+          if (pending === 0 && first) reject(new Error('Impossibile raggiungere i server di gioco. Controlla la connessione a internet.'));
+        });
       });
-      peer.on('error', (err) => {
-        if (cancelled || done) return;
-        if (err.type === 'unavailable-id' && tries++ < 5) {
-          peer.destroy();
-          attempt();
-          return;
-        }
-        h.onError(describe(err));
-      });
-    };
-    attempt();
-    return { cancel() { cancelled = true; if (!done && peer) peer.destroy(); } };
+    });
   }
 
-  // Entra in una partita. h: { onConnect(conn), onError(msg) }
-  function join(code, h) {
-    if (LOCAL) {
-      const bc = new BroadcastChannel(PREFIX + code);
-      let done = false;
-      bc.onmessage = (e) => {
-        if (done || !e.data || e.data.from !== 'h' || !e.data.welcome) return;
-        done = true;
-        clearTimeout(timer);
-        h.onConnect(wrapBC(bc, 'g'));
-      };
-      bc.postMessage({ from: 'g', hello: true });
-      const timer = setTimeout(() => { if (!done) { bc.close(); h.onError('Partita non trovata: controlla il codice.'); } }, 3000);
-      return { cancel() { clearTimeout(timer); if (!done) bc.close(); } };
+  pub(c, obj) { c.publish(this.topic(this.role === 'host' ? 'guest' : 'host'), JSON.stringify(obj)); }
+
+  onBrokerClose(c) {
+    this.clients = this.clients.filter((x) => x !== c);
+    if (this.primary === c) this.primary = null;
+    if (!this.clients.length && this.kind !== 'p2p' && this.onlost) this.onlost();
+  }
+
+  onRaw(c, s) {
+    let m;
+    try { m = JSON.parse(s); } catch (e) { return; }
+    if (!m || m.f === this.id) return;
+    const h = this.handlers[m.k];
+    if (h) h(m, c);
+  }
+
+  // --------------------------------------------------- messaggi di gioco
+  send(obj) {
+    const env = { f: this.id, k: 'm', i: ++this.outN, d: obj };
+    if (this.dc && this.dc.readyState === 'open') {
+      try { this.dc.send(JSON.stringify(env)); return; } catch (e) { /* passa al relay */ }
     }
-    if (!window.Peer) {
-      setTimeout(() => h.onError('Libreria di rete non caricata: controlla la connessione e ricarica la pagina.'), 0);
-      return { cancel() {} };
+    if (this.primary) this.pub(this.primary, env);
+    else this.clients.forEach((c) => this.pub(c, env));
+  }
+
+  onData(m) {
+    if (m.f !== this.peer) return;
+    if (m.i <= this.seenMin || this.seen.has(m.i)) return;
+    this.seen.add(m.i);
+    if (this.seen.size > 400) {
+      const arr = [...this.seen].sort((a, b) => a - b);
+      for (let k = 0; k < 200; k++) this.seen.delete(arr[k]);
+      this.seenMin = arr[199];
     }
-    let done = false, cancelled = false;
-    const peer = new Peer({ debug: 1 });
-    const timer = setTimeout(() => {
-      if (done || cancelled) return;
-      cancelled = true;
-      peer.destroy();
-      h.onError('Nessuna risposta dalla partita. Controlla il codice o riprova (alcune reti bloccano le connessioni dirette).');
+    if (this.onmessage) this.onmessage(m.d);
+  }
+
+  // --------------------------------------------------- WebRTC
+  sig(d) {
+    const env = { f: this.id, k: 'sig', d };
+    if (this.primary) this.pub(this.primary, env); else this.clients.forEach((c) => this.pub(c, env));
+  }
+
+  setupPc() {
+    if (typeof RTCPeerConnection === 'undefined') return null;
+    const pc = this.pc = new RTCPeerConnection({ iceServers: ICE });
+    this.iceQueue = [];
+    pc.onicecandidate = (e) => { if (e.candidate) this.sig({ ice: e.candidate.toJSON() }); };
+    pc.ondatachannel = (e) => this.setupDc(e.channel);
+    setTimeout(() => {
+      if (!this.closed && this.kind !== 'p2p' && this.pc === pc) { try { pc.close(); } catch (e) { /* */ } this.pc = null; }
     }, 15000);
-    peer.on('open', () => {
-      const conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
-      conn.on('open', () => {
-        if (cancelled) return;
-        done = true;
-        clearTimeout(timer);
-        h.onConnect(wrapPeer(conn, peer));
-      });
-    });
-    peer.on('error', (err) => {
-      if (done || cancelled) return;
-      cancelled = true;
-      clearTimeout(timer);
-      peer.destroy();
-      h.onError(describe(err));
-    });
-    return { cancel() { cancelled = true; clearTimeout(timer); if (!done) peer.destroy(); } };
+    return pc;
   }
 
-  PB.Net = { host, join, local: LOCAL };
-})();
+  setupDc(dc) {
+    dc.onopen = () => { this.dc = dc; this.onkind && this.onkind('p2p'); };
+    dc.onmessage = (e) => { try { this.onData(JSON.parse(e.data)); } catch (err) { /* */ } };
+    dc.onclose = () => { if (this.dc === dc) { this.dc = null; if (!this.closed) this.onkind && this.onkind('relay'); } };
+  }
+
+  async startOffer() {
+    const pc = this.setupPc();
+    if (!pc) return;
+    this.setupDc(pc.createDataChannel('game', { ordered: true }));
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    this.sig({ sdp: pc.localDescription.toJSON ? pc.localDescription.toJSON() : pc.localDescription });
+  }
+
+  async onSig(d) {
+    try {
+      if (d.sdp) {
+        if (d.sdp.type === 'offer') {
+          if (this.pc) { try { this.pc.close(); } catch (e) { /* */ } }
+          if (!this.setupPc()) return;
+        }
+        const pc = this.pc;
+        if (!pc) return;
+        await pc.setRemoteDescription(d.sdp);
+        for (const c of this.iceQueue) await pc.addIceCandidate(c).catch(() => {});
+        this.iceQueue = [];
+        if (d.sdp.type === 'offer') {
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          this.sig({ sdp: pc.localDescription.toJSON ? pc.localDescription.toJSON() : pc.localDescription });
+        }
+      } else if (d.ice && this.pc) {
+        if (this.pc.remoteDescription) await this.pc.addIceCandidate(d.ice).catch(() => {});
+        else this.iceQueue.push(d.ice);
+      }
+    } catch (e) { /* resta sul relay */ }
+  }
+
+  close() {
+    if (this.closed) return;
+    try { this.send({ t: 'bye' }); } catch (e) { /* */ }
+    this.closed = true;
+    clearInterval(this.helloTimer);
+    setTimeout(() => {
+      if (this.dc) try { this.dc.close(); } catch (e) { /* */ }
+      if (this.pc) try { this.pc.close(); } catch (e) { /* */ }
+      this.clients.forEach((c) => c.close());
+      this.clients = [];
+    }, 150);
+  }
+}
+
+// Crea una stanza. Restituisce { code, link, ready } dove ready si risolve
+// quando un avversario entra.
+export async function hostRoom() {
+  const link = new Link('host', newCode());
+  let resolveReady;
+  const ready = new Promise((r) => { resolveReady = r; });
+  link.handlers.hello = (m, c) => {
+    if (link.peer && link.peer !== m.f) { link.pub(c, { f: link.id, k: 'full', to: m.f }); return; }
+    const first = !link.peer;
+    link.peer = m.f;
+    if (!link.primary) link.primary = c;
+    link.pub(c, { f: link.id, k: 'welcome', to: m.f });
+    if (first) {
+      resolveReady(link);
+      setTimeout(() => link.startOffer().catch(() => {}), 300);
+    }
+  };
+  link.handlers.sig = (m) => { if (m.f === link.peer) link.onSig(m.d); };
+  link.handlers.m = (m) => link.onData(m);
+  await link.connectAll();
+  return { code: link.code, link, ready };
+}
+
+// Entra in una stanza con il codice.
+export async function joinRoom(code) {
+  const link = new Link('guest', normCode(code));
+  link.handlers.sig = (m) => { if (m.f === link.peer) link.onSig(m.d); };
+  link.handlers.m = (m) => link.onData(m);
+  await link.connectAll();
+  return new Promise((resolve, reject) => {
+    const hello = () => link.clients.forEach((c) => link.pub(c, { f: link.id, k: 'hello' }));
+    link.handlers.connected = () => hello();
+    link.handlers.welcome = (m, c) => {
+      if (m.to !== link.id || link.peer) return;
+      link.peer = m.f;
+      link.primary = c;
+      clearInterval(link.helloTimer);
+      clearTimeout(timeout);
+      resolve(link);
+    };
+    link.handlers.full = (m) => {
+      if (m.to !== link.id || link.peer) return;
+      clearTimeout(timeout); link.close();
+      reject(new Error('La partita è già piena.'));
+    };
+    hello();
+    link.helloTimer = setInterval(hello, 1000);
+    const timeout = setTimeout(() => {
+      link.close();
+      reject(new Error('Partita non trovata. Controlla il codice e che l\'altro giocatore abbia la stanza aperta.'));
+    }, 15000);
+  });
+}

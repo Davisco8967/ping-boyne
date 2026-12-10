@@ -1,263 +1,320 @@
-// Ping Boyne — fisica della pallina e regole di base.
+// Ping Boyne — fisica della pallina in unità reali (metri, secondi, rad/s).
 //
-// Coordinate "mondo": il tavolo va da (0,0) a (W,H) visto dall'alto.
-// Giocatore 0 (chi crea la partita) sta in basso (y grande),
-// giocatore 1 (chi entra / CPU) sta in alto (y piccola).
-// z è l'altezza della pallina sopra il piano del tavolo.
-//
-// Effetti della pallina:
-//   top   : rotazione in avanti (+1 topspin) o all'indietro (-1 taglio/backspin).
-//           Il topspin fa scendere la palla in volo (effetto Magnus) e la fa
-//           scappare via dopo il rimbalzo; il taglio la fa "galleggiare" e frenare.
-//   curve : effetto laterale, accelerazione sull'asse x (la palla curva in volo).
-(function () {
-  'use strict';
-  const PB = (window.PB = window.PB || {});
+// Sistema di riferimento: x = laterale, y = altezza (0 = piano del tavolo),
+// z = lungo il tavolo. Il giocatore 0 sta dal lato z > 0, il giocatore 1 dal
+// lato z < 0. La rete è in z = 0.
 
-  const C = (PB.C = {
-    W: 400,
-    H: 700,
-    NET_Y: 350,
-    NET_H: 34,
-    G: 1500, // gravità
-    MAGNUS: 650, // accelerazione verticale extra con top = ±1
-    DRAG: 0.12, // attrito dell'aria (per secondo)
-    PAD_W: 76,
-    PAD_H: 14,
-    BALL_R: 7,
-    DT: 1 / 120, // passo fisso della simulazione
-    WIN: 11,
-  });
+export const TABLE = {
+  HL: 1.37,       // metà lunghezza (2,74 m)
+  HW: 0.7625,     // metà larghezza (1,525 m)
+  NET_H: 0.1525,  // altezza rete
+  NET_HW: 0.915,  // la rete sporge 15,25 cm per lato
+  FLOOR: -0.76,   // pavimento (il tavolo è alto 76 cm)
+};
+export const R = 0.02;            // raggio pallina (40 mm)
+export const GRAV = 9.81;
+export const KD = 0.13;           // resistenza dell'aria: a = -KD |v| v
+export const KM = 0.0011;         // effetto Magnus:      a = KM (ω × v)
+export const E_TABLE = 0.89;      // coefficiente di restituzione sul tavolo
+export const MU_TABLE = 0.25;     // attrito pallina-tavolo
+export const DT = 1 / 240;        // passo fisso di simulazione
+export const TIME_SCALE = 0.72;   // il gioco scorre un po' più lento del reale
 
-  const clamp = (PB.clamp = (v, a, b) => (v < a ? a : v > b ? b : v));
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const dirOf = (p) => (p === 0 ? -1 : 1);   // verso in cui tira il giocatore p
+export const sideOfZ = (z) => (z >= 0 ? 0 : 1);    // metà campo di chi
 
-  // Direzione verso l'avversario sull'asse y.
-  const dir = (PB.dir = (p) => (p === 0 ? -1 : 1));
+export function newBall() {
+  return { x: 0, y: 0.3, z: 1.6, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0,
+           roll: false, rollY: 0, still: 0, floorHit: false };
+}
 
-  // Zona in cui può muoversi la racchetta del giocatore p.
-  PB.zone = function (p) {
-    const x0 = -90, x1 = C.W + 90;
-    return p === 0
-      ? { x0, x1, y0: C.NET_Y + 60, y1: C.H + 140 }
-      : { x0, x1, y0: -140, y1: C.NET_Y - 60 };
-  };
+export function copyBall(b) { return Object.assign({}, b); }
 
-  PB.clampToZone = function (pt, p) {
-    const z = PB.zone(p);
-    pt.x = clamp(pt.x, z.x0, z.x1);
-    pt.y = clamp(pt.y, z.y0, z.y1);
-    return pt;
-  };
+const KEYS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz'];
+export function packBall(b) { return KEYS.map((k) => b[k]); }
+export function unpackBall(a) {
+  const b = newBall();
+  KEYS.forEach((k, i) => { b[k] = a[i]; });
+  return b;
+}
 
-  PB.newPaddle = function (p) {
-    return { x: C.W / 2, y: p === 0 ? C.H + 40 : -40, vx: 0, vy: 0 };
-  };
+// Rimbalzo su una superficie orizzontale: restituzione sulla normale e attrito
+// che accoppia velocità e rotazione (sfera cava, I = 2/3 m r²). Il topspin fa
+// "scappare" la palla in avanti, il taglio la frena.
+export function bounce(b, e, mu) {
+  const vin = -b.vy;
+  b.vy = vin * e;
+  const ux = b.vx + b.wz * R;      // velocità del punto di contatto
+  const uz = b.vz - b.wx * R;
+  const u = Math.sqrt(ux * ux + uz * uz);
+  if (u > 1e-6) {
+    const dv = Math.min(mu * (1 + e) * vin, 0.4 * u); // 0.4 u = rotolamento puro
+    const dx = -dv * ux / u, dz = -dv * uz / u;
+    b.vx += dx; b.vz += dz;
+    b.wx += -1.5 * dz / R;
+    b.wz += 1.5 * dx / R;
+  }
+  if (b.vy < 0.35) { b.vy = 0; b.roll = true; b.rollY = b.y; }
+}
 
-  PB.newBall = function () {
-    return {
-      x: C.W / 2, y: C.H / 2, z: 30,
-      vx: 0, vy: 0, vz: 0,
-      top: 0, curve: 0,
-      lastHitter: -1,
-      bounces: [0, 0], // rimbalzi su ciascun lato dall'ultimo colpo
-      netted: false,
-      live: false,
-      held: true,
-      seq: 0, // cresce a ogni colpo/servizio: serve a sincronizzare i due PC
-    };
-  };
+// Accelerazione e integrazione in volo libero (Eulero semi-implicito).
+function integrate(b, dt) {
+  const vx = b.vx, vy = b.vy, vz = b.vz;
+  const sp = Math.sqrt(vx * vx + vy * vy + vz * vz);
+  const ax = -KD * sp * vx + KM * (b.wy * vz - b.wz * vy);
+  const ay = -GRAV - KD * sp * vy + KM * (b.wz * vx - b.wx * vz);
+  const az = -KD * sp * vz + KM * (b.wx * vy - b.wy * vx);
+  b.vx += ax * dt; b.vy += ay * dt; b.vz += az * dt;
+  b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+  const decay = 1 - 0.08 * dt;
+  b.wx *= decay; b.wy *= decay; b.wz *= decay;
+}
 
-  // La pallina "in mano" a chi serve, davanti alla racchetta.
-  PB.holdBall = function (b, pad, p) {
-    b.held = true;
-    b.live = false;
-    b.x = pad.x;
-    b.y = pad.y + dir(p) * (C.PAD_H / 2 + C.BALL_R + 6);
-    b.z = 30;
-    b.vx = b.vy = b.vz = 0;
-    b.top = b.curve = 0;
-    b.lastHitter = -1;
-    b.bounces = [0, 0];
-    b.netted = false;
-    b.rolling = false;
-  };
-
-  const onTable = (b) => b.x >= 0 && b.x <= C.W && b.y >= 0 && b.y <= C.H;
-
-  // Avanza la pallina di dt secondi. Gli eventi (rimbalzo, rete, a terra) finiscono in ev.
-  // noNet: usato solo quando si calcola una traiettoria di prova.
-  PB.stepBall = function (b, dt, ev, noNet) {
-    if (!b.live) return;
-    if (b.rolling) { // palla che rotola sul tavolo (dopo la rete)
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      if (!onTable(b)) {
-        b.live = false;
-        if (ev) ev.push({ type: 'floor', side: b.y > C.NET_Y ? 0 : 1 });
-      }
-      return;
+// Un passo di fisica con collisioni. ev(tipo, lato) riceve gli eventi:
+// 'table' (rimbalzo sul tavolo, lato), 'net', 'floor', 'dead'.
+export function step(b, dt, ev) {
+  const { HL, HW, NET_H, NET_HW, FLOOR } = TABLE;
+  if (b.roll) {
+    const f = 1 - 0.9 * dt;
+    b.vx *= f; b.vz *= f;
+    const pz = b.z;
+    b.x += b.vx * dt; b.z += b.vz * dt;
+    b.y = b.rollY;
+    // rotola contro la rete
+    if (b.rollY > 0 && (pz >= 0) !== (b.z >= 0) && Math.abs(b.x) < NET_HW) {
+      b.z = pz >= 0 ? R : -R; b.vz *= -0.2;
+      ev && ev('net');
     }
-    const drag = 1 - C.DRAG * dt;
-    b.vx *= drag;
-    b.vy *= drag;
-    b.vx += b.curve * dt;
-    b.vz += (-C.G - b.top * C.MAGNUS) * dt;
-    b.top *= 1 - 0.25 * dt;
-    b.curve *= 1 - 0.35 * dt;
-
-    const py = b.y;
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
-    b.z += b.vz * dt;
-
-    // Rete
-    if (!noNet && !b.netted && (py - C.NET_Y) * (b.y - C.NET_Y) <= 0 && py !== b.y &&
-        b.z < C.NET_H && b.x > -12 && b.x < C.W + 12) {
-      b.netted = true;
-      b.y = py;
-      b.vy *= -0.15;
-      b.vx *= 0.3;
-      b.vz = Math.max(b.vz, 0) * 0.3;
-      b.top = b.curve = 0;
-      if (ev) ev.push({ type: 'net' });
+    // cade giù dal tavolo
+    if (b.rollY > 0 && (Math.abs(b.x) > HW || Math.abs(b.z) > HL)) b.roll = false;
+    if (b.vx * b.vx + b.vz * b.vz < 0.0025) {
+      b.still += dt;
+      if (b.still > 0.4 && !b.dead) { b.dead = true; ev && ev('dead'); }
     }
+    return;
+  }
+  const py = b.y, pz = b.z;
+  integrate(b, dt);
 
-    if (b.z <= 0 && b.vz < 0) {
-      b.z = 0;
-      const side = b.y > C.NET_Y ? 0 : 1;
-      if (onTable(b)) {
-        const s = b.vy >= 0 ? 1 : -1;
-        b.vz = -b.vz * (0.86 - 0.06 * b.top); // il topspin rimbalza più basso e radente
-        b.vy += s * b.top * 170; // topspin accelera, taglio frena
-        if (b.vy * s < 120) b.vy = s * 120;
-        b.vx = b.vx * 0.97 + b.curve * 0.06;
-        b.top *= 0.6;
-        b.curve *= 0.6;
-        if (b.vz < 60) { b.vz = 0; b.rolling = true; }
-        b.bounces[side]++;
-        if (ev) ev.push({ type: 'bounce', side });
-      } else {
-        b.live = false;
-        if (ev) ev.push({ type: 'floor', side });
-      }
+  // Rete: la pallina attraversa il piano z = 0 sotto il bordo superiore
+  if ((pz >= 0) !== (b.z >= 0) && Math.abs(b.x) < NET_HW && b.y < NET_H + R && b.y > -0.02) {
+    if (b.y < NET_H - R * 0.4) {
+      // colpisce la rete: rimbalza indietro quasi senza energia
+      b.z = pz >= 0 ? R : -R;
+      b.vz *= -0.12; b.vx *= 0.4; b.vy *= 0.3;
+      b.wx *= 0.3; b.wy *= 0.3; b.wz *= 0.3;
+    } else {
+      // tocca il nastro: perde velocità e salta un po'
+      b.vz *= 0.45; b.vx *= 0.7;
+      b.vy = Math.abs(b.vy) * 0.4 + 0.5;
+      b.wx *= 0.5; b.wy *= 0.5; b.wz *= 0.5;
     }
-  };
-
-  // Avanza senza eventi (per recuperare la latenza di rete).
-  PB.advanceBall = function (b, t) {
-    for (let i = 0; i < 60 && t > 1e-6; i++) {
-      const dt = Math.min(C.DT, t);
-      PB.stepBall(b, dt, null);
-      t -= dt;
-    }
-  };
-
-  // Il giocatore p può colpire solo dopo un rimbalzo nel suo campo.
-  PB.canHit = function (b, p) {
-    return b.live && !b.held && !b.netted && b.lastHitter === 1 - p &&
-      b.bounces[p] === 1 && b.vy * dir(p) < 0;
-  };
-
-  // Simula una traiettoria di prova: distanza percorsa (verso l'avversario)
-  // al primo contatto col piano del tavolo e altezza al passaggio sulla rete.
-  function probe(b, vz, d) {
-    const t = {
-      x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz,
-      top: b.top, curve: b.curve, live: true, netted: true, bounces: [0, 0],
-    };
-    let netZ = null;
-    for (let i = 0; i < 400; i++) {
-      const py = t.y;
-      PB.stepBall(t, C.DT, null, true);
-      if (netZ === null && (py - C.NET_Y) * (t.y - C.NET_Y) <= 0) netZ = t.z;
-      if (t.bounces[0] + t.bounces[1] > 0 || !t.live) break;
-    }
-    return { dist: (t.y - b.y) * d, netZ: netZ === null ? 999 : netZ };
+    ev && ev('net');
+    return;
   }
 
-  function solve(lo, hi, f) {
-    for (let i = 0; i < 22; i++) {
-      const m = (lo + hi) / 2;
-      if (f(m)) hi = m; else lo = m;
-    }
-    return hi;
+  // Tavolo
+  if (b.vy < 0 && b.y < R && py >= R - 0.012 &&
+      Math.abs(b.x) <= HW + R * 0.5 && Math.abs(b.z) <= HL + R * 0.5) {
+    b.y = R;
+    bounce(b, E_TABLE, MU_TABLE);
+    ev && ev('table', sideOfZ(b.z));
+    return;
   }
+  // Pavimento
+  if (b.vy < 0 && b.y < FLOOR + R) {
+    b.y = FLOOR + R;
+    bounce(b, 0.7, 0.4);
+    if (!b.floorHit) { b.floorHit = true; ev && ev('floor'); }
+    return;
+  }
+  // transenne attorno al campo (solo per la pallina ormai fuori gioco)
+  if (b.y < FLOOR + 0.66) {
+    if (Math.abs(b.z) > 6.45 && b.z * b.vz > 0) b.vz *= -0.4;
+    if (Math.abs(b.x) > 3.45 && b.x * b.vx > 0) b.vx *= -0.4;
+  }
+  // Fuori area di gioco
+  if (!b.dead && (Math.abs(b.z) > 9 || Math.abs(b.x) > 7)) { b.dead = true; ev && ev('dead'); }
+}
 
-  // Colpo della racchetta pad (pad.vx, pad.vy = velocità dello swing) del giocatore p.
-  //  - swing in avanti veloce  -> topspin, colpo potente e profondo
-  //  - racchetta ferma         -> palla bloccata, leggero taglio
-  //  - swing all'indietro      -> taglio (backspin): palla lenta e bassa che frena
-  //  - swing laterale          -> effetto laterale: la palla parte da un lato e curva
-  //  - colpire col bordo       -> palla angolata
-  // Restituisce una descrizione del colpo.
-  PB.applyHit = function (b, pad, p, serve) {
-    const d = dir(p);
-    const inTop = b.held ? 0 : b.top; // effetto della palla in arrivo
-    let fwd = pad.vy * d;
-    if (serve) fwd = clamp(fwd, -300, 600);
-    const lat = clamp(pad.vx, -900, 900);
+// Fa avanzare la pallina di t secondi (tempo di simulazione).
+export function advance(b, t, ev) {
+  const n = Math.max(0, Math.round(t / DT));
+  for (let i = 0; i < n; i++) step(b, DT, ev);
+}
 
-    let top = fwd >= 150 ? Math.min(1, (fwd - 150) / 650) : Math.max(-1, (fwd - 150) / 400);
-    if (serve) top *= 0.7;
-    const power = clamp(fwd, 0, 1400);
-    const speed = 640 + Math.min(power, 1100) * 0.55 + Math.max(0, top) * 60 - Math.max(0, -top) * 150;
-    const off = clamp((b.x - pad.x) / (C.PAD_W / 2), -1, 1);
+// ---------------------------------------------------------------------------
+// Risolutore dei colpi: trova la velocità iniziale che porta la pallina, con
+// la fisica completa (gravità, aria, Magnus), nel punto voluto del tavolo.
 
-    b.vx = off * 150 + lat * 0.22;
-    b.vy = d * speed;
-    b.top = top;
-    b.curve = -lat * 0.5; // spazzolata a destra: parte a destra e curva a sinistra
-    b.y = pad.y + d * (C.PAD_H / 2 + C.BALL_R + 1);
-    b.z = Math.max(b.z, 10);
-
-    // Profondità voluta oltre la rete: più forte = più lunga, il taglio resta corto.
-    // Uno swing esagerato (oltre ~1200) manda la palla lunga, fuori.
-    const depth = (serve ? 70 : 90) + Math.min(power, 1000) * 0.21 - Math.max(0, -top) * 30 +
-      Math.max(0, power - 1100) * 0.6;
-    const target = (C.NET_Y - b.y) * d + depth;
-    let vz = solve(-400, 1600, (v) => probe(b, v, d).dist >= target);
-
-    // Deve passare sopra la rete: se serve alzarla, la palla va più lunga
-    // (colpire forte una palla bassa porta fuori; il topspin aiuta a tenerla dentro).
-    const need = C.NET_H + 6;
-    if (probe(b, vz, d).netZ < need) vz = solve(vz, 1600, (v) => probe(b, v, d).netZ >= need);
-
-    // L'effetto in arrivo devia la palla se si gioca "piatti" (blocco):
-    // il taglio avversario la tira giù (in rete), il topspin la alza (lunga).
-    // Un colpo con molto effetto proprio (topspin deciso o taglio) lo annulla.
-    if (!serve) {
-      const passive = 1 - clamp(Math.abs(top) * 1.2, 0, 0.85);
-      vz += inTop * 210 * passive;
+// Volo senza collisioni fino al piano del tavolo. Restituisce l'altezza sulla
+// rete (clear, rispetto al bordo + raggio) e il punto di atterraggio.
+function flight(s, maxT) {
+  let crossed = false, clear = -1;
+  const z0 = s.z;
+  for (let t = 0; t < maxT; t += DT) {
+    const pz = s.z, py = s.y;
+    integrate(s, DT);
+    if (!crossed && (pz >= 0) !== (s.z >= 0)) {
+      crossed = true;
+      const f = pz / (pz - s.z);
+      clear = py + (s.y - py) * f - (TABLE.NET_H + R);
     }
-    b.vz = vz;
+    if (s.vy < 0 && s.y <= R) {
+      if (!crossed) return { own: true, clear: -1, x: s.x, z: s.z, dist: (s.z - z0) };
+      return { land: true, clear, x: s.x, z: s.z };
+    }
+    if (s.y < TABLE.FLOOR) break;
+  }
+  return { land: false, clear };
+}
 
-    b.lastHitter = p;
-    b.bounces = [0, 0];
-    b.netted = false;
-    b.rolling = false;
-    b.live = true;
-    b.held = false;
-    b.seq++;
-  };
+function makeShot(b0, d, aimX, depth, h, vy, top, side) {
+  const s = copyBall(b0);
+  s.roll = false; s.dead = false; s.still = 0; s.floorHit = false;
+  let dx = aimX - b0.x, dz = d * depth - b0.z;
+  const n = Math.sqrt(dx * dx + dz * dz) || 1;
+  dx /= n; dz /= n;
+  s.vx = dx * h; s.vy = vy; s.vz = dz * h;
+  // asse del topspin = su × direzione orizzontale
+  s.wx = top * dz; s.wy = side; s.wz = -top * dx;
+  return s;
+}
 
-  // Nome del colpo, ricavato dallo stato della palla appena colpita.
-  PB.shotName = function (b) {
-    const sp = Math.abs(b.vy);
-    if (sp > 1200 && b.top > 0.5) return 'SMASH!';
-    if (b.top > 0.55) return 'Topspin';
-    if (b.top < -0.55) return 'Taglio';
-    if (Math.abs(b.curve) > 230) return 'Effetto';
-    return null;
-  };
+function landDepth(r, d) { return r.land ? r.z * d : r.own ? -10 : 99; }
 
-  // Chi serve: si alterna ogni 2 punti, ogni punto dal 10-10.
-  PB.serverFor = function (score, first) {
-    const total = score[0] + score[1];
-    const s = total < 2 * (C.WIN - 1) ? Math.floor(total / 2) % 2 : total % 2;
-    return s === 0 ? first : 1 - first;
-  };
+function solveVy(b0, d, aimX, depth, h, top, side, margin) {
+  const clearAt = (vy) => flight(makeShot(b0, d, aimX, depth, h, vy, top, side), 2.5).clear;
+  let lo = -14, hi = 9;
+  if (clearAt(hi) < margin) return { tooSlow: true };
+  for (let i = 0; i < 22; i++) {
+    const mid = (lo + hi) / 2;
+    if (clearAt(mid) >= margin) hi = mid; else lo = mid;
+  }
+  const vyC = hi;
+  const r0 = flight(makeShot(b0, d, aimX, depth, h, vyC, top, side), 2.5);
+  if (landDepth(r0, d) > depth) return { tooFast: true, vy: vyC, r: r0 };
+  lo = vyC; hi = vyC + 9;
+  const rHi = flight(makeShot(b0, d, aimX, depth, h, hi, top, side), 3);
+  if (landDepth(rHi, d) < depth) return { tooSlow: true };
+  let r = r0;
+  for (let i = 0; i < 20; i++) {
+    const mid = (lo + hi) / 2;
+    const rm = flight(makeShot(b0, d, aimX, depth, h, mid, top, side), 3);
+    if (landDepth(rm, d) > depth) hi = mid; else { lo = mid; r = rm; }
+  }
+  return { ok: true, vy: lo, r };
+}
 
-  PB.isOver = function (score) {
-    return Math.max(score[0], score[1]) >= C.WIN && Math.abs(score[0] - score[1]) >= 2;
+// o = { tx, depth, speed, top, side, margin }
+//  tx: x di atterraggio; depth: distanza dalla rete nel campo avversario;
+//  speed: velocità orizzontale desiderata; top: rad/s (+ topspin, - taglio);
+//  side: rad/s attorno all'asse verticale; margin: altezza minima sulla rete.
+export function solveShot(b0, p, o) {
+  const d = dirOf(p);
+  let aimX = o.tx, h = o.speed, res = null;
+  for (let iter = 0; iter < 2; iter++) {
+    h = o.speed;
+    for (let k = 0; k < 16; k++) {
+      res = solveVy(b0, d, aimX, o.depth, h, o.top, o.side, o.margin);
+      if (res.ok) break;
+      if (res.tooFast) h *= 0.9; else h = Math.min(h * 1.12, 30);
+    }
+    if (!res.r || !res.r.land) break;
+    const err = o.tx - res.r.x;
+    if (Math.abs(err) < 0.01) break;
+    aimX += err;
+  }
+  const vy = res && res.vy !== undefined ? res.vy : 2.5;
+  const s = makeShot(b0, d, aimX, o.depth, h, vy, o.top, o.side);
+  return s;
+}
+
+// Servizio: la pallina deve rimbalzare prima nel proprio campo e poi in quello
+// avversario. o = { tx, depth, top, side, own } (own = distanza dalla rete del
+// primo rimbalzo nel proprio campo).
+function serveFlight(s) {
+  let first = null, second = null, clear = -1, crossed = false;
+  const ev = (type, side) => {
+    if (type !== 'table') return;
+    if (!first) first = { z: s.z, x: s.x, side };
+    else if (!second) second = { z: s.z, x: s.x, side };
   };
-})();
+  for (let t = 0; t < 3 && !second; t += DT) {
+    const pz = s.z, py = s.y;
+    // senza rete: misuriamo solo l'altezza al passaggio
+    const { HL, HW } = TABLE;
+    integrate(s, DT);
+    if (!crossed && first && (pz >= 0) !== (s.z >= 0)) {
+      crossed = true;
+      const f = pz / (pz - s.z);
+      clear = py + (s.y - py) * f - (TABLE.NET_H + R);
+    }
+    if (s.vy < 0 && s.y < R && Math.abs(s.x) <= HW + 0.5 && Math.abs(s.z) <= HL + 0.5) {
+      s.y = R; bounce(s, E_TABLE, MU_TABLE); s.roll = false;
+      ev('table', sideOfZ(s.z));
+    }
+    if (s.y < TABLE.FLOOR) break;
+  }
+  return { first, second, clear };
+}
+
+export function solveServe(b0, p, o) {
+  const d = dirOf(p);
+  const z1 = -d * o.own;         // primo rimbalzo nel proprio campo
+  // direzione verso il bersaglio finale
+  let aimX = o.tx;
+  const aimMake = (h, vy) => {
+    const s = copyBall(b0);
+    let dx = aimX - b0.x, dz = d * o.depth - b0.z;
+    const n = Math.sqrt(dx * dx + dz * dz); dx /= n; dz /= n;
+    s.vx = dx * h; s.vy = vy; s.vz = dz * h;
+    s.wx = o.top * dz; s.wy = o.side; s.wz = -o.top * dx;
+    s.roll = false;
+    return s;
+  };
+  const firstFor = (h) => {
+    // vy tale che il primo contatto sia in z1
+    let lo = -7, hi = 3;
+    for (let i = 0; i < 20; i++) {
+      const mid = (lo + hi) / 2;
+      const r = flight(aimMake(h, mid), 2);
+      const zz = r.own ? r.z : r.land ? r.z : b0.z + d * 99;
+      if ((zz - z1) * d > 0) hi = mid; else lo = mid;
+    }
+    return lo;
+  };
+  let best = null;
+  for (let iter = 0; iter < 2; iter++) {
+    let lo = 1.5, hi = 14;
+    for (let i = 0; i < 18; i++) {
+      const h = (lo + hi) / 2;
+      const vy = firstFor(h);
+      const r = serveFlight(aimMake(h, vy));
+      const dep = r.second ? r.second.z * d : 99;
+      best = { h, vy, r };
+      if (dep > o.depth) hi = h; else lo = h;
+    }
+    // altezza sulla rete minima garantita
+    let h = best.h;
+    for (let k = 0; k < 12 && best.r.clear < 0.02; k++) {
+      h *= 1.04;
+      const vy = firstFor(h);
+      best = { h, vy, r: serveFlight(aimMake(h, vy)) };
+    }
+    if (!best.r.second) break;
+    const err = o.tx - best.r.second.x;
+    if (Math.abs(err) < 0.01) break;
+    aimX += err * 0.9;
+  }
+  return aimMake(best.h, best.vy);
+}
+
+// Componente di topspin (+) o taglio (-) di una pallina rispetto a chi la
+// riceve: positivo = topspin in arrivo.
+export function incomingTop(b) {
+  const h = Math.sqrt(b.vx * b.vx + b.vz * b.vz) || 1;
+  const dx = b.vx / h, dz = b.vz / h;
+  return b.wx * dz - b.wz * dx;
+}
