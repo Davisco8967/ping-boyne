@@ -5,6 +5,8 @@
 // colpo è immediato anche con un po' di ritardo: il computer che colpisce manda
 // all'altro lo stato della pallina appena colpita, e tra un colpo e l'altro
 // entrambi simulano la stessa traiettoria.
+import { R3 } from './render3d.js';
+
 (function () {
   'use strict';
   const PB = window.PB;
@@ -60,28 +62,22 @@
   };
 
   // ---------------------------------------------------------------- vista
-  // Il proprio campo è sempre in basso: per il giocatore 1 la vista è ruotata di 180°.
-  const view = { s: 1, cx: 0, cy: 0, f: 1, w: 0, h: 0, dpr: 1 };
+  // La scena 3D è disegnata da render3d.js; questo canvas trasparente sta sopra
+  // e contiene punteggio e scritte. La telecamera sta sempre dietro il proprio
+  // campo: per il giocatore 1 la scena è ruotata (view.f = -1).
+  const view = { f: 1, w: 0, h: 0, dpr: 1, cx: 0, cy: 0, u: 1 };
   function resize() {
     view.dpr = Math.min(window.devicePixelRatio || 1, 2);
     view.w = window.innerWidth;
     view.h = window.innerHeight;
-    canvas.width = Math.round(view.w * view.dpr);
-    canvas.height = Math.round(view.h * view.dpr);
-    view.s = Math.min(view.w / 620, view.h / 1040);
     view.cx = view.w / 2;
     view.cy = view.h / 2;
+    view.u = clamp(Math.min(view.w / 900, view.h / 760), 0.6, 1.3);
+    canvas.width = Math.round(view.w * view.dpr);
+    canvas.height = Math.round(view.h * view.dpr);
   }
   window.addEventListener('resize', resize);
   resize();
-  const toWorld = (sx, sy) => ({
-    x: C.W / 2 + (sx - view.cx) / (view.f * view.s),
-    y: C.H / 2 + (sy - view.cy) / (view.f * view.s),
-  });
-  const toScreen = (wx, wy) => ({
-    x: view.cx + view.f * (wx - C.W / 2) * view.s,
-    y: view.cy + view.f * (wy - C.H / 2) * view.s,
-  });
 
   // ---------------------------------------------------------------- input
   const input = { tx: C.W / 2, ty: C.H + 40, keys: {}, serve: false };
@@ -89,7 +85,8 @@
 
   function pointerTo(e) {
     if (!G) return;
-    const w = toWorld(e.clientX, e.clientY);
+    const w = R3.pick(e.clientX, e.clientY);
+    if (!w) return;
     if (e.pointerType === 'touch') w.y += dir(G.me) * TOUCH_LIFT;
     PB.clampToZone(w, G.me);
     input.tx = w.x;
@@ -153,6 +150,7 @@
   function startGame(mode, conn) {
     G = makeGame(mode, conn);
     view.f = G.me === 0 ? 1 : -1;
+    R3.setSide(view.f);
     const mine = G.pads[G.me];
     input.tx = mine.x;
     input.ty = mine.y;
@@ -179,6 +177,7 @@
     }
     G = null;
     view.f = 1;
+    R3.setSide(1);
     $('endPanel').hidden = true;
     $('btnQuit').hidden = true;
     document.body.classList.remove('playing');
@@ -295,7 +294,7 @@
     const b = g.ball;
     Sound.hit(Math.abs(b.vy));
     const name = PB.shotName(b);
-    if (name) g.labels.push({ text: name, x: b.x, y: b.y, t: 0, color: spinColor(b) });
+    if (name) g.labels.push({ text: name, x: b.x, y: b.y, z: b.z, t: 0, color: spinColor(b) });
   }
 
   function tryLocalHit(g, p) {
@@ -368,6 +367,7 @@
     if (g.phase === 'point' || g.phase === 'over') {
       const mine = g.msg.w === g.me;
       Sound.point(mine);
+      R3.cheer();
       g.banner = { text: mine ? 'Punto tuo!' : 'Punto ' + oppName(g, true), sub: reasonText(g, g.msg), t: 0, good: mine };
     }
     if (g.phase === 'over') showEnd(g);
@@ -537,122 +537,7 @@
     ctx.closePath();
   }
 
-  function worldTransform() {
-    const s = view.s * view.dpr, f = view.f;
-    ctx.setTransform(f * s, 0, 0, f * s, (view.cx - f * (C.W / 2) * view.s) * view.dpr, (view.cy - f * (C.H / 2) * view.s) * view.dpr);
-  }
   const screenTransform = () => ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-
-  function drawFloor() {
-    screenTransform();
-    const g = ctx.createRadialGradient(view.cx, view.cy, 50, view.cx, view.cy, Math.max(view.w, view.h) * 0.75);
-    g.addColorStop(0, '#16324d');
-    g.addColorStop(1, '#0b1622');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, view.w, view.h);
-    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
-    ctx.lineWidth = 1;
-    const step = 60 * view.s;
-    for (let x = view.cx % step; x < view.w; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, view.h); ctx.stroke(); }
-    for (let y = view.cy % step; y < view.h; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(view.w, y); ctx.stroke(); }
-  }
-
-  function drawTable() {
-    worldTransform();
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.55)';
-    ctx.shadowBlur = 40 * view.s * view.dpr;
-    ctx.shadowOffsetY = 14 * view.s * view.dpr;
-    const tg = ctx.createLinearGradient(0, 0, C.W, C.H);
-    tg.addColorStop(0, '#1f5fae');
-    tg.addColorStop(1, '#174a8a');
-    ctx.fillStyle = tg;
-    rr(-4, -4, C.W + 8, C.H + 8, 6);
-    ctx.fill();
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, C.W - 4, C.H - 4);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(C.W / 2, 2);
-    ctx.lineTo(C.W / 2, C.H - 2);
-    ctx.stroke();
-    // rete
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillRect(-14, C.NET_Y + 2, C.W + 28, 8);
-    ctx.fillStyle = 'rgba(20,24,30,0.75)';
-    ctx.fillRect(-14, C.NET_Y - 3, C.W + 28, 6);
-    ctx.fillStyle = '#f1f5f9';
-    ctx.fillRect(-14, C.NET_Y - 1.5, C.W + 28, 2.5);
-    ctx.fillStyle = '#3a3f47';
-    ctx.fillRect(-20, C.NET_Y - 5, 8, 10);
-    ctx.fillRect(C.W + 12, C.NET_Y - 5, 8, 10);
-  }
-
-  function drawPaddle(pad, p) {
-    const d = dir(p);
-    ctx.fillStyle = '#9a6a3d'; // manico
-    rr(pad.x - 6, d < 0 ? pad.y : pad.y - 24, 12, 24, 4);
-    ctx.fill();
-    ctx.save();
-    ctx.shadowColor = COLORS[p];
-    ctx.shadowBlur = 16 * view.s * view.dpr;
-    ctx.fillStyle = '#1b1b1f';
-    rr(pad.x - C.PAD_W / 2 - 2, pad.y - C.PAD_H / 2 - 2, C.PAD_W + 4, C.PAD_H + 4, 9);
-    ctx.fill();
-    ctx.restore();
-    ctx.fillStyle = COLORS[p];
-    rr(pad.x - C.PAD_W / 2, pad.y - C.PAD_H / 2, C.PAD_W, C.PAD_H, 7);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    rr(pad.x - C.PAD_W / 2 + 6, pad.y - C.PAD_H / 2 + 2, C.PAD_W - 12, 3, 2);
-    ctx.fill();
-  }
-
-  function drawBall(g, dt) {
-    const b = g.ball;
-    const lift = view.f * 0.55; // l'altezza sposta la palla "verso l'alto" dello schermo
-    const by = b.y - b.z * lift;
-    const col = spinColor(b);
-    // scia
-    if (b.live) g.trail.push({ x: b.x, y: by, c: col });
-    if (g.trail.length > 10 || (!b.live && g.trail.length)) g.trail.shift();
-    for (let i = 0; i < g.trail.length; i++) {
-      const t = g.trail[i];
-      ctx.globalAlpha = (i / g.trail.length) * 0.35;
-      ctx.fillStyle = t.c;
-      ctx.beginPath();
-      ctx.arc(t.x, t.y, C.BALL_R * (0.5 + (0.5 * i) / g.trail.length), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    // ombra
-    const sh = clamp(1 - b.z / 260, 0.35, 1);
-    ctx.fillStyle = 'rgba(0,0,0,' + 0.35 * sh + ')';
-    ctx.beginPath();
-    ctx.ellipse(b.x + 3, b.y + 3, C.BALL_R * 1.1, C.BALL_R * 0.8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // pallina
-    const r = C.BALL_R * (1 + b.z / 300);
-    ctx.globalAlpha = !b.live && !b.held ? 0.6 : 1;
-    ctx.fillStyle = '#ff9f1c';
-    ctx.beginPath();
-    ctx.arc(b.x, by, r, 0, Math.PI * 2);
-    ctx.fill();
-    // segno che ruota: fa vedere l'effetto
-    g.spinAngle += (Math.abs(b.top) * 22 + Math.abs(b.curve) / 18 + 2) * dt;
-    ctx.strokeStyle = col === SPIN_COLORS.none ? 'rgba(255,255,255,0.7)' : col;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(b.x, by, r * 0.62, g.spinAngle, g.spinAngle + Math.PI * 0.9);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.beginPath();
-    ctx.arc(b.x - r * 0.35 * view.f, by - r * 0.35 * view.f, r * 0.28, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
 
   function text(str, x, y, size, color, weight, align) {
     ctx.font = (weight || 700) + ' ' + size + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -663,17 +548,19 @@
   }
 
   function drawHud(g, dt) {
-    screenTransform();
-    const u = clamp(view.s, 0.55, 1.3);
+    const u = view.u;
     // tabellone
     const opp = 1 - g.me;
     const names = [];
     names[g.me] = 'TU';
     names[opp] = g.mode === 'cpu' ? 'CPU' : 'AVV.';
     const w = 260 * u, h = 46 * u, x = view.cx - w / 2, y = 12 * u;
-    ctx.fillStyle = 'rgba(10,20,32,0.82)';
+    ctx.fillStyle = 'rgba(8,16,28,0.88)';
     rr(x, y, w, h, h / 2);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
     text(names[g.me], x + 22 * u, y + h / 2, 15 * u, COLORS[g.me], 700, 'left');
     text(names[opp], x + w - 22 * u, y + h / 2, 15 * u, COLORS[opp], 700, 'right');
     text(g.score[g.me] + '  –  ' + g.score[opp], view.cx, y + h / 2 + 1, 24 * u, '#fff', 800);
@@ -689,7 +576,7 @@
     // nomi dei colpi
     for (const l of g.labels) {
       l.t += dt;
-      const p = toScreen(l.x, l.y);
+      const p = R3.project(l.x, l.y, l.z + 40);
       ctx.globalAlpha = clamp(1.4 - l.t * 1.4, 0, 1);
       text(l.text, p.x, p.y - 26 * u - l.t * 40 * u, 20 * u, l.color, 800);
     }
@@ -722,16 +609,10 @@
   }
 
   function render(g, dt) {
-    drawFloor();
-    drawTable();
-    if (!g) return;
-    worldTransform();
-    const opp = 1 - g.me;
-    // la racchetta più lontana va disegnata per prima
-    drawPaddle(g.pads[opp], opp);
-    drawBall(g, dt);
-    drawPaddle(g.pads[g.me], g.me);
-    drawHud(g, dt);
+    R3.render(g, dt);
+    screenTransform();
+    ctx.clearRect(0, 0, view.w, view.h);
+    if (g) drawHud(g, dt);
   }
 
   // ---------------------------------------------------------------- menu

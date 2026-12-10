@@ -1,6 +1,9 @@
 # Ping Boyne 🏓
 
-Ping pong online 1 contro 1 nel browser, scritto da zero in HTML, CSS e JavaScript, senza build e senza server di gioco.
+Ping pong **3D** online 1 contro 1 nel browser, scritto da zero in HTML, CSS e JavaScript ([Three.js](https://threejs.org/) per la grafica), senza build e senza server di gioco.
+
+- Palazzetto 3D con pubblico, tavolo, rete e racchette in 3D, ombre in tempo reale; la telecamera sta dietro il tuo campo.
+- La racchetta sale e scende da sola all'altezza della pallina: tu la muovi solo avanti/indietro e a destra/sinistra.
 
 - **Online tra due computer**: uno crea la partita e riceve un codice di 5 lettere, l'altro lo inserisce (oppure apre il link d'invito). La connessione è peer-to-peer (WebRTC tramite [PeerJS](https://peerjs.com/)).
 - **Allenamento contro la CPU**, per provare i colpi da soli.
@@ -36,7 +39,7 @@ Regole: si vince a 11 con 2 punti di vantaggio, il servizio cambia ogni 2 punti 
 2. In *Build and deployment* scegli **Deploy from a branch**, poi il branch e la cartella `/ (root)`.
 3. Dopo un minuto il gioco è su `https://<utente>.github.io/<repository>/`.
 
-Va bene qualsiasi hosting di file statici: basta servire la cartella così com'è. Aprendo `index.html` direttamente dal disco l'allenamento funziona; per il gioco online conviene un indirizzo `http(s)`.
+Va bene qualsiasi hosting di file statici: basta servire la cartella così com'è. Il gioco usa moduli JavaScript, quindi va aperto da un indirizzo `http(s)` (non con doppio clic su `index.html`).
 
 ## Come funziona la rete
 
@@ -57,5 +60,7 @@ python3 -m http.server 8000
 - `index.html`, `css/style.css`: pagina e menu
 - `js/physics.js`: fisica della pallina, colpi ed effetti
 - `js/net.js`: connessione (PeerJS, oppure canale locale per i test)
-- `js/main.js`: gioco, input, CPU, grafica e suoni
+- `js/main.js`: gioco, input, CPU, punteggio a schermo e suoni
+- `js/render3d.js`: scena 3D (palazzetto, tavolo, racchette, pallina, telecamera)
+- `js/vendor/three.module.min.js`: Three.js r170 (licenza MIT, vedi `js/vendor/three.LICENSE`)
 - `js/vendor/peerjs.min.js`: PeerJS 1.5.4 (licenza MIT, vedi `js/vendor/peerjs.LICENSE`)
