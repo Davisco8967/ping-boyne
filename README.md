@@ -29,7 +29,8 @@ Poi apri `http://localhost:8000`.
 - **Mouse / touchpad**: il puntatore viene bloccato e nascosto, la racchetta segue i
   movimenti senza limiti di bordo schermo. **Esc** mette in pausa.
 - **Touchscreen**: la racchetta sta sopra il dito.
-- **Tastiera** (facoltativa): frecce o WASD per muoversi, spazio per servire.
+- **Tastiera** (facoltativa): frecce o WASD per muoversi; per servire tieni premuto spazio,
+  scegli l'effetto con le frecce e rilascia.
 
 L'altezza della racchetta è automatica. La pallina si colpisce da sola quando arriva sulla
 racchetta dopo il rimbalzo nel proprio campo; il colpo dipende dal **gesto** fatto in quel
@@ -38,35 +39,51 @@ momento. Il gesto si scompone in tre "ingredienti" che si sommano:
 | Gesto | Effetto |
 |---|---|
 | Racchetta ferma | blocco (sicuro, sfrutta la velocità della palla in arrivo) |
-| Spinta in avanti | drive, e più veloce topspin; su palla alta schiacciata |
+| Spinta in avanti | drive, e più veloce topspin |
+| Spinta in avanti su palla alta (la palla si illumina di rosso) | schiacciata: velocissima, angoli larghi |
 | Tirare indietro | taglio: la palla galleggia e frena dopo il rimbalzo |
+| Tocco leggero all'indietro su palla corta | smorzata: muore vicino alla rete |
 | Movimento laterale | effetto laterale: curva in aria e scarta di lato al rimbalzo |
-| Diagonale | combinazioni: topspin a effetto, taglio laterale |
+| Diagonale | combinazioni: tiro a giro (avanti + lato), taglio laterale |
 
 Ogni ingrediente cresce col gesto ma si satura: un gesto violento dà più effetto, non manda
 la palla fuori. Si sbaglia solo con una vera "cavolata":
 
 - **Troppo forte!**: una botta spropositata, ben oltre un topspin deciso (più facile su palla
-  bassa), esce lunga;
+  bassa; la schiacciata ne sopporta di più), esce lunga;
 - **Troppo angolata!**: un gesto laterale esagerato manda la palla larga;
-- **Stecca!**: la palla presa con l'ultimo bordo della racchetta parte storta, alta e lenta.
+- **Stecca!**: la palla presa proprio con l'ultimo bordo della racchetta parte storta, alta e lenta.
 
 Su un telefono i gesti vengono amplificati, ma quelli più violenti sono compressi, così la
 botta esagerata resta rara. Il colore della scia mostra l'effetto (arancio topspin, azzurro taglio,
 viola laterale). Anche il punto d'impatto conta: col bordo destro la palla va a sinistra e
 viceversa.
 
-Servizio: clic, tocco o spazio per quello base; oppure un gesto (avanti = lungo e veloce,
-indietro = corto e tagliato, di lato = a effetto che scarta al rimbalzo, anche combinati).
-La sensibilità si regola nel menu.
+### Servizio
+
+1. Muovi la racchetta per scegliere da dove servire.
+2. **Tieni premuto** (tasto del mouse o spazio) e **trascina**: una levetta sullo schermo
+   mostra l'effetto scelto e una traccia luminosa mostra dove andrà la palla, rimbalzi
+   compresi.
+   - avanti: lungo e veloce, con topspin;
+   - indietro: corto e tagliato, può rimbalzare due volte dall'altra parte;
+   - di lato: effetto laterale fortissimo, la palla curva in aria e scarta al rimbalzo;
+   - in diagonale gli effetti si combinano.
+3. **Rilascia** per servire. Un clic veloce è il servizio base.
+
+Sul telefono: un tocco veloce fa il servizio base; per l'effetto si trascina la levetta in
+basso a sinistra (anche col pollice dell'altra mano) e si rilascia.
+
+La sensibilità e la qualità della grafica si regolano nel menu.
 
 ## Fisica
 
 Tutto è in unità reali: tavolo 2,74 × 1,525 m, rete 15,25 cm, pallina da 40 mm.
 
 - Gravità, resistenza dell'aria ed **effetto Magnus**: il topspin fa scendere la palla,
-  il taglio la sostiene, l'effetto laterale la fa curvare (fino a circa 135 giri al
-  secondo, come i giocatori veri).
+  il taglio la sostiene, l'effetto laterale la fa curvare (tiri a giro con curve di 15-20
+  cm, servizi che curvano e scartano). Come nella pallina vera, con tantissimo effetto e
+  poca velocità la spinta del Magnus smette di crescere, così il taglio non "vola".
 - **Effetto a cavatappi** (rotazione attorno alla direzione di volo): in aria non si vede,
   ma al rimbalzo fa scartare la palla di lato.
 - **Rimbalzo con attrito**: la rotazione cambia il rimbalzo (il topspin scappa in avanti
@@ -81,6 +98,15 @@ Tutto è in unità reali: tavolo 2,74 × 1,525 m, rete 15,25 cm, pallina da 40 m
 
 Regole: a 11 con almeno 2 punti di scarto, servizio ogni 2 punti (ogni punto dal 10-10),
 il servizio deve rimbalzare prima nel proprio campo.
+
+## Grafica
+
+Arena futuristica: pavimento lucido che riflette, luci al neon, ombre vere in tempo reale,
+bagliore (bloom) sulle luci, scia luminosa della pallina che mostra la curva, scintille sui
+colpi, onde sul tavolo ai rimbalzi, scossone della telecamera sulle schiacciate, maxischermi
+col punteggio. La qualità (**Automatica**, Alta, Media, Bassa) si sceglie nel menu: in
+automatico parte alta sul computer e media sul telefono, e si abbassa da sola se il gioco
+non è fluido.
 
 ## Online
 
@@ -129,3 +155,4 @@ link d'invito.
 - `js/audio.js`: suoni sintetizzati
 - `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC)
 - `js/vendor/three.module.min.js`: Three.js r170 (licenza MIT in `three.LICENSE`)
+- `js/vendor/addons/`: moduli aggiuntivi di Three.js r170 (bloom, specchio), stessa licenza

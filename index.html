@@ -18,6 +18,10 @@
   <div id="conn"></div>
   <div id="banner"><div id="bannerMain"></div><div id="bannerSub"></div></div>
   <div id="shotLabel"></div>
+  <div id="aimPad">
+    <div class="pad"><span class="ax up">Veloce</span><span class="ax down">Corto tagliato</span><span class="ax left">Effetto</span><span class="ax right">Effetto</span><i id="aimDot"></i></div>
+    <div id="aimLabel">Servizio base</div>
+  </div>
   <div id="hint"></div>
   <button id="btnPause" class="icon" aria-label="Pausa">&#10074;&#10074;</button>
 </div>
@@ -60,6 +64,7 @@
 
     <section>
       <label class="sens">Sensibilità <input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="1"><output id="sensOut">1.0</output></label>
+      <label class="sens">Grafica <select id="gfx"><option value="auto">Automatica</option><option value="alta">Alta</option><option value="media">Media</option><option value="bassa">Bassa (veloce)</option></select></label>
       <label class="check"><input type="checkbox" id="mute"> Senza audio</label>
     </section>
 
@@ -70,16 +75,17 @@
         <li>La pallina si colpisce <b>da sola</b> quando arriva sulla racchetta dopo il rimbalzo nel tuo campo. Il colpo dipende dal <b>gesto</b> che fai in quel momento, e i gesti si possono combinare:
           <ul>
             <li>racchetta ferma → <b>blocco</b>, sicuro;</li>
-            <li>spingi in avanti → <b>drive</b>, più veloce = <b>topspin</b> (la palla scende e scappa dopo il rimbalzo); su palla alta → <b>schiacciata</b>;</li>
-            <li>tira indietro → <b>taglio</b>: la palla galleggia e frena;</li>
+            <li>spingi in avanti → <b>drive</b>, più veloce = <b>topspin</b> (la palla scende e scappa dopo il rimbalzo);</li>
+            <li>quando la pallina <b>si illumina di rosso</b> è alta: spingi in avanti per la <b>schiacciata</b>;</li>
+            <li>tira indietro → <b>taglio</b>: la palla galleggia e frena; un tocco leggero all'indietro su una palla corta è una <b>smorzata</b> che muore vicino alla rete;</li>
             <li>muoviti di lato → <b>effetto laterale</b>: la palla curva in aria e scarta di lato quando rimbalza;</li>
-            <li>in diagonale → effetti combinati: <b>topspin a effetto</b> (avanti + lato) o <b>taglio laterale</b> (indietro + lato).</li>
+            <li>in diagonale → effetti combinati: <b>tiro a giro</b> (avanti + lato) o <b>taglio laterale</b> (indietro + lato).</li>
           </ul>
           Un gesto più violento dà più effetto. La palla esce solo se fai una vera cavolata: una botta spropositata ("Troppo forte!"), un gesto laterale esagerato ("Troppo angolata!") o se la prendi con l'ultimo bordo della racchetta ("Stecca!").
         </li>
         <li>Il colore della scia mostra l'effetto: <span style="color:#ff9f43">arancio</span> = topspin, <span style="color:#4cc9f0">azzurro</span> = taglio, <span style="color:#c77dff">viola</span> = laterale.</li>
         <li>Anche il punto della racchetta conta: colpire col bordo destro manda la palla a sinistra e viceversa.</li>
-        <li><b>Servizio</b>: clic, tocco o barra spaziatrice per quello base. Con un gesto: avanti = lungo e veloce, indietro = corto e tagliato, di lato = a effetto che scarta al rimbalzo; anche combinati.</li>
+        <li><b>Servizio</b>: scegli da dove servire muovendo la racchetta, poi <b>tieni premuto</b> (tasto del mouse, dito o barra spaziatrice) e <b>trascina</b> per scegliere l'effetto: avanti = lungo e veloce, indietro = corto e tagliato, di lato = a effetto, che curva e scarta al rimbalzo; in diagonale si combinano. Vedi in anteprima dove andrà la palla. <b>Rilascia</b> per servire; un clic o un tocco veloce = servizio base.</li>
         <li>L'effetto dell'avversario conta: con la racchetta ferma un taglio va in rete, un topspin forte esce lungo e un effetto laterale ti devia la palla. Rispondi con un gesto deciso.</li>
         <li>Vince chi arriva a 11 con almeno 2 punti di vantaggio.</li>
       </ul>

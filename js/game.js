@@ -5,7 +5,7 @@
 // (decide se ha colpito o se il punto è finito) e lo comunica all'altro.
 
 import * as P from './physics.js';
-import { humanShot, humanServe, makeServe, makeShot, serveStart } from './shots.js';
+import { humanShot, humanServe, makeServe, makeShot, serveStart, SMASH_Y } from './shots.js';
 import { Cpu } from './cpu.js';
 
 export const REACH = 0.27;       // distanza laterale massima racchetta-pallina
@@ -80,7 +80,8 @@ export class Game {
     this.hooks.serve && this.hooks.serve(this.server);
   }
 
-  tossY() { return 0.22 + 0.16 * Math.abs(Math.sin(this.serveT * 2.4)); }
+  // la palla "fluttua" sopra la mano mentre si prepara il servizio
+  tossY() { return 0.28 + 0.025 * Math.sin(this.serveT * 3); }
 
   placeHeldBall() {
     const s = serveStart(this.pads[this.server], this.server);
@@ -96,13 +97,14 @@ export class Game {
     this.phase = 'rally';
     this.pads[p].hitT = 0;
     const sp = Math.sqrt(nb.vx * nb.vx + nb.vy * nb.vy + nb.vz * nb.vz);
-    this.hooks.sound && this.hooks.sound('hit', Math.min(1, sp / 20));
+    this.hooks.sound && this.hooks.sound(label === 'SMASH!' ? 'smash' : 'hit', Math.min(1, sp / 20));
+    this.hooks.fx && this.hooks.fx('hit', { p, x: nb.x, y: nb.y, z: nb.z, sp, smash: label === 'SMASH!', serve });
     if (label && this.hooks.label) this.hooks.label(label, p);
     if (serve && this.hooks.served) this.hooks.served();
   }
 
   localHit(p, res, serve) {
-    const nb = serve ? makeServe(this.pads[p], p, res.o, this.ball.y)
+    const nb = serve ? makeServe(this.pads[p], p, res.o)
                      : makeShot(this.ball, p, res.o, res.dvy);
     this.applyHit(p, nb, res.label, serve);
     if (this.mode === 'online') {
@@ -136,11 +138,20 @@ export class Game {
     return rel * prev <= 0 || (b.z > z0 - 0.12 && b.z < z1 + 0.12);
   }
 
+  // Palla alta in arrivo che si può schiacciare (per l'indicatore a schermo).
+  smashReady(p) {
+    const r = this.rally, b = this.ball, pad = this.pads[p];
+    return this.phase === 'rally' && !!r && !r.over && r.hitter !== p && r.bounces[p] === 1 &&
+      b.y > SMASH_Y && Math.abs(b.z - pad.z) < 0.9;
+  }
+
   // ---------------------------------------------------------------- regole
   onBallEvent(type, side) {
     const h = this.hooks, b = this.ball;
-    if (type === 'table') h.sound && h.sound('table', Math.min(1, Math.abs(b.vy) / 4 + 0.2));
-    else if (type === 'net') h.sound && h.sound('net', 0.6);
+    if (type === 'table') {
+      h.sound && h.sound('table', Math.min(1, Math.abs(b.vy) / 4 + 0.2));
+      h.fx && h.fx('bounce', { x: b.x, z: b.z, v: Math.abs(b.vy) });
+    } else if (type === 'net') { h.sound && h.sound('net', 0.6); h.fx && h.fx('net', { x: b.x }); }
     else if (type === 'floor') h.sound && h.sound('floor', 0.5);
 
     const r = this.rally;
@@ -174,6 +185,7 @@ export class Game {
   awardPoint(w, reason) {
     if (this.rally) this.rally.over = true;
     this.score[w]++;
+    this.hooks.fx && this.hooks.fx('point', { w });
     this.phase = 'point';
     this.timer = 1.6;
     this.hooks.point && this.hooks.point(w, REASONS[reason] || '', this.score);
@@ -226,7 +238,9 @@ export class Game {
     if (this.paused) return;
     const me = this.me, myPad = this.pads[me];
 
-    const tap = input.takeServe();
+    const myServe = this.phase === 'serve' && this.server === me;
+    input.serveMode = myServe;
+    const req = input.takeServe();
     const t = input.target(me);
     myPad.x = t.x; myPad.z = t.z;
     const now = performance.now();
@@ -242,15 +256,13 @@ export class Game {
     }
 
     // servizio
+    // servizio: tieni premuto, trascina per scegliere l'effetto, rilascia
     if (this.phase === 'serve') {
-      if (this.server === me && this.serveT > 0.35) {
-        const sw = input.swing();
-        if (tap || Math.abs(sw.fwd) > 2.5 || Math.abs(sw.lat) > 6) {
-          this.localHit(me, humanServe(myPad, tap && Math.abs(sw.fwd) < 2.5 && Math.abs(sw.lat) < 6 ? null : sw, me), true);
-        }
+      if (myServe && this.serveT > 0.35 && req) {
+        this.localHit(me, humanServe(myPad, req === true ? null : req, me), true);
       } else if (this.cpu && this.server === this.cpu.p) {
         this.cpuServeT -= dt;
-        if (this.cpuServeT <= 0) this.localHit(this.cpu.p, this.cpu.serve(), true);
+        if (this.cpuServeT <= 0) this.localHit(this.cpu.p, this.cpu.serve(this.pads[this.cpu.p]), true);
       }
     }
 

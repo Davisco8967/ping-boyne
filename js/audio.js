@@ -38,6 +38,19 @@ export function play(type, v = 1) {
     case 'hit': click(1700 + v * 600, 0.05, 0.5 + v * 0.5, 2.5); break;
     case 'table': click(2300, 0.04, 0.35 + v * 0.4, 3); break;
     case 'net': click(500, 0.08, 0.35, 1); break;
+    case 'smash': {
+      click(1300, 0.07, 1, 1.5);
+      if (!ctx || muted) return;
+      // "whoosh" profondo che accompagna la schiacciata
+      const t = ctx.currentTime;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.25);
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600;
+      g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      o.connect(f); f.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.32);
+      break;
+    }
+    case 'aim': click(3200, 0.02, 0.08, 4); break;
     case 'floor': click(1200, 0.05, 0.2, 2); break;
     case 'point': {
       if (!ctx || muted) return;

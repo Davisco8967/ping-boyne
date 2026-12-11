@@ -14,7 +14,8 @@ export const TABLE = {
 export const R = 0.02;            // raggio pallina (40 mm)
 export const GRAV = 9.81;
 export const KD = 0.13;           // resistenza dell'aria: a = -KD |v| v
-export const KM = 0.0011;         // effetto Magnus:      a = KM (ω × v)
+export const KM = 0.0026;           // effetto Magnus:      a = KM (ω × v) / (1 + S / S_SAT)
+export const S_SAT = 5;           // con tanto effetto e poca velocità la portanza si satura
 export const E_TABLE = 0.89;      // coefficiente di restituzione sul tavolo
 export const MU_TABLE = 0.25;     // attrito pallina-tavolo
 export const DT = 1 / 240;        // passo fisso di simulazione
@@ -62,9 +63,13 @@ export function bounce(b, e, mu) {
 function integrate(b, dt) {
   const vx = b.vx, vy = b.vy, vz = b.vz;
   const sp = Math.sqrt(vx * vx + vy * vy + vz * vz);
-  const ax = -KD * sp * vx + KM * (b.wy * vz - b.wz * vy);
-  const ay = -GRAV - KD * sp * vy + KM * (b.wz * vx - b.wx * vz);
-  const az = -KD * sp * vz + KM * (b.wx * vy - b.wy * vx);
+  // parametro di rotazione S = r|ω|/|v|: oltre un certo punto la portanza
+  // della pallina smette di crescere (come misurato in galleria del vento)
+  const w = Math.sqrt(b.wx * b.wx + b.wy * b.wy + b.wz * b.wz);
+  const km = KM / (1 + (R * w) / ((sp + 0.5) * S_SAT));
+  const ax = -KD * sp * vx + km * (b.wy * vz - b.wz * vy);
+  const ay = -GRAV - KD * sp * vy + km * (b.wz * vx - b.wx * vz);
+  const az = -KD * sp * vz + km * (b.wx * vy - b.wy * vx);
   b.vx += ax * dt; b.vy += ay * dt; b.vz += az * dt;
   b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
   const decay = 1 - 0.08 * dt;
@@ -196,10 +201,17 @@ function solveVy(b0, d, aimX, depth, h, top, side, margin, cork) {
   const vyC = hi;
   const r0 = flight(makeShot(b0, d, aimX, depth, h, vyC, top, side, cork), 2.5);
   if (landDepth(r0, d) > depth) return { tooFast: true, vy: vyC, r: r0 };
-  lo = vyC; hi = vyC + 9;
-  const rHi = flight(makeShot(b0, d, aimX, depth, h, hi, top, side, cork), 3);
-  if (landDepth(rHi, d) < depth) return { tooSlow: true };
+  // Con tanto effetto la lunghezza non cresce sempre con vy (il taglio su una
+  // palla che sale la riporta indietro): si cerca a passi il primo vy che
+  // arriva oltre il bersaglio, poi si affina.
   let r = r0;
+  lo = vyC; hi = null;
+  for (let v = vyC + 0.3; v <= vyC + 7; v += 0.3) {
+    const rv = flight(makeShot(b0, d, aimX, depth, h, v, top, side, cork), 3);
+    if (landDepth(rv, d) > depth) { hi = v; break; }
+    lo = v; r = rv;
+  }
+  if (hi === null) return { tooSlow: true };
   for (let i = 0; i < 20; i++) {
     const mid = (lo + hi) / 2;
     const rm = flight(makeShot(b0, d, aimX, depth, h, mid, top, side, cork), 3);
@@ -212,20 +224,28 @@ function solveVy(b0, d, aimX, depth, h, top, side, margin, cork) {
 //  tx: x di atterraggio; depth: distanza dalla rete nel campo avversario;
 //  speed: velocità orizzontale desiderata; top: rad/s (+ topspin, - taglio);
 //  side: rad/s attorno all'asse verticale; margin: altezza minima sulla rete.
-export function solveShot(b0, p, o) {
+export function solveShot(b0, p, o, tries = 0) {
   const d = dirOf(p);
   let aimX = o.tx, h = o.speed, res = null;
   for (let iter = 0; iter < 5; iter++) {
+    // velocità orizzontale: se troppo veloce/lenta si restringe l'intervallo
+    let hLo = 0, hHi = Infinity;
     h = o.speed;
     for (let k = 0; k < 16; k++) {
       res = solveVy(b0, d, aimX, o.depth, h, o.top, o.side, o.margin, o.cork || 0);
       if (res.ok) break;
-      if (res.tooFast) h *= 0.9; else h = Math.min(h * 1.12, 30);
+      if (res.tooFast) { hHi = h; h = hLo > 0 ? (hLo + h) / 2 : h * 0.86; }
+      else { hLo = h; h = hHi < Infinity ? (h + hHi) / 2 : Math.min(h * 1.15, 30); }
     }
-    if (!res.r || !res.r.land) break;
+    if (!res.ok || !res.r || !res.r.land) break;
     const err = o.tx - res.r.x;
     if (Math.abs(err) < 0.01) break;
     aimX = clamp(aimX + err, -3, 3);
+  }
+  // colpo impossibile con tutto quell'effetto (succede solo in casi estremi):
+  // si riprova con un po' meno rotazione
+  if ((!res || !res.ok) && tries < 2) {
+    return solveShot(b0, p, { ...o, top: o.top * 0.65, side: o.side * 0.65, cork: (o.cork || 0) * 0.65 }, tries + 1);
   }
   const vy = res && res.vy !== undefined ? res.vy : 2.5;
   const s = makeShot(b0, d, aimX, o.depth, h, vy, o.top, o.side, o.cork || 0);

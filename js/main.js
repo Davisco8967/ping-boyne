@@ -3,23 +3,25 @@
 import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { Game } from './game.js';
+import { humanServe, makeServe, tracePath } from './shots.js';
 import { hostRoom, joinRoom, normCode } from './net.js';
 import { initAudio, play, setMuted } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
-const renderer = new Renderer(canvas);
+const settings = Object.assign({ sens: 1, level: 'normale', muted: false, gfx: 'auto' },
+  JSON.parse(localStorage.getItem('pingboyne2') || '{}'));
+const renderer = new Renderer(canvas, settings.gfx);
 const input = new Input(canvas, renderer);
 const isTouch = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
 if (isTouch) input.mode = 'touch';
+input.aimZone = () => ($('aimPad').classList.contains('show') ? $('aimPad').querySelector('.pad').getBoundingClientRect() : null);
 
 let game = null;
 let link = null;
 let hosting = null;
 
 // ------------------------------------------------------------ impostazioni
-const settings = Object.assign({ sens: 1, level: 'normale', muted: false },
-  JSON.parse(localStorage.getItem('pingboyne2') || '{}'));
 const save = () => localStorage.setItem('pingboyne2', JSON.stringify(settings));
 input.sens = settings.sens;
 setMuted(settings.muted);
@@ -35,6 +37,8 @@ const levelBtns = [...document.querySelectorAll('#levels button')];
 const showLevel = () => levelBtns.forEach((b) => b.classList.toggle('on', b.dataset.l === settings.level));
 levelBtns.forEach((b) => b.addEventListener('click', () => { settings.level = b.dataset.l; showLevel(); save(); }));
 showLevel();
+$('gfx').value = settings.gfx;
+$('gfx').addEventListener('change', (e) => { settings.gfx = e.target.value; renderer.setQuality(settings.gfx); save(); });
 
 // ------------------------------------------------------------ HUD
 let bannerT = 0, labelT = 0;
@@ -48,7 +52,14 @@ function hint(text) { $('hint').textContent = text; }
 
 const hooks = {
   sound: (t, v) => play(t, v),
-  label: (text) => { $('shotLabel').textContent = text; $('shotLabel').classList.add('show'); labelT = 0.9; },
+  fx: (t, d) => renderer.fx(t, d),
+  label: (text) => {
+    const el = $('shotLabel');
+    el.textContent = text;
+    el.classList.toggle('big', text === 'SMASH!');
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    labelT = text === 'SMASH!' ? 1.2 : 0.9;
+  },
   point: (w, reason) => {
     const mine = w === game.me;
     banner(mine ? 'Punto per te!' : (game.mode === 'cpu' ? 'Punto per la CPU' : 'Punto per l\'avversario'), reason);
@@ -60,7 +71,8 @@ const hooks = {
   serve: (server) => {
     updateScore();
     if (!game) return;
-    if (server === game.me) hint(input.mode === 'touch' ? 'Tocca lo schermo o fai un gesto per servire' : 'Clic, spazio o un gesto per servire');
+    if (server === game.me) hint(input.mode === 'touch' ? 'Tocca per il servizio base, o trascina la levetta per l\'effetto e rilascia'
+      : 'Tieni premuto, trascina per l\'effetto, rilascia per servire');
     else hint(game.mode === 'cpu' ? 'Serve la CPU' : 'Serve l\'avversario');
   },
   over: (w, score) => {
@@ -76,16 +88,52 @@ const hooks = {
 };
 
 function updateScore() {
-  if (!game) return;
+  if (!game) { renderer.setScore(null); return; }
   const me = game.me, op = 1 - me;
   $('pts0').textContent = game.score[me];
   $('pts1').textContent = game.score[op];
   const srv = game.phase === 'over' ? -1 : game.server;
   $('srv0').classList.toggle('on', srv === me);
   $('srv1').classList.toggle('on', srv === op);
+  renderer.setScore({ names: [$('name0').textContent, $('name1').textContent], score: [game.score[me], game.score[op]],
+    server: srv < 0 ? -1 : srv === me ? 0 : 1 });
+}
+
+// ------------------------------------------------------------ servizio: levetta e anteprima
+const AIM_COL = { top: [1, 0.62, 0.26], back: [0.3, 0.79, 0.94], side: [0.78, 0.49, 1] };
+let prevAim = null, prevT = 0, lastAimLabel = '';
+function aimColor(st) {
+  const fw = Math.max(0, st.y), bk = Math.max(0, -st.y), al = Math.abs(st.x), w = Math.max(0, 1 - fw - bk - al);
+  const c = [0, 1, 2].map((i) => AIM_COL.top[i] * fw + AIM_COL.back[i] * bk + AIM_COL.side[i] * al + 0.9 * w);
+  const m = Math.max(...c);
+  return { r: c[0] / m, g: c[1] / m, b: c[2] / m };
+}
+function updateServeUi() {
+  const mine = game && game.phase === 'serve' && game.server === game.me && !game.paused;
+  $('aimPad').classList.toggle('show', !!mine);
+  $('aimPad').classList.toggle('touch', input.mode === 'touch');
+  if (!mine) { if (prevAim) { renderer.setPreview(null); prevAim = null; } $('aimPad').classList.remove('on'); return; }
+  const st = input.aim ? { x: input.aim.x, y: input.aim.y } : { x: 0, y: 0 };
+  $('aimPad').classList.toggle('on', !!input.aim);
+  $('aimDot').style.transform = `translate(${st.x * 46}px, ${-st.y * 46}px)`;
+  const pad = game.pads[game.me];
+  const now = performance.now();
+  const changed = !prevAim || Math.abs(prevAim.x - st.x) > 0.02 || Math.abs(prevAim.y - st.y) > 0.02 || Math.abs(prevAim.px - pad.x) > 0.01;
+  if (changed && now - prevT > 70) {
+    prevT = now;
+    const sv = humanServe(pad, Math.hypot(st.x, st.y) < 0.12 ? null : st, game.me);
+    const path = tracePath(makeServe(pad, game.me, sv.o), 2, 0.18);
+    renderer.setPreview(path, aimColor(st));
+    const label = sv.label || 'Servizio base';
+    if (label !== lastAimLabel && input.aim) play('aim');
+    lastAimLabel = label;
+    $('aimLabel').textContent = label;
+    prevAim = { x: st.x, y: st.y, px: pad.x };
+  }
 }
 
 function updateHud(dt) {
+  updateServeUi();
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('show'); }
   if (labelT > 0) {
     labelT -= dt;
@@ -112,6 +160,7 @@ function startGame(mode, opts = {}) {
   renderer.setView(me);
   $('name0').textContent = 'Tu';
   $('name1').textContent = mode === 'cpu' ? 'CPU ' + settings.level : 'Avversario';
+  prevAim = null;
   $('lobby').hidden = true; $('end').hidden = true; $('pause').hidden = true;
   $('hud').hidden = false;
   document.body.classList.add('playing');
@@ -128,6 +177,9 @@ function leave() {
   game = null;
   input.enabled = false;
   input.unlock();
+  renderer.setPreview(null); prevAim = null;
+  $('aimPad').classList.remove('show');
+  updateScore();
   document.body.classList.remove('playing');
   $('hud').hidden = true; $('pause').hidden = true; $('end').hidden = true;
   $('lobby').hidden = false;

@@ -3,11 +3,12 @@
 // velocità limitata, reagisce con un certo ritardo e a volte sbaglia.
 
 import { TABLE, DT, clamp, copyBall, dirOf, step, incomingTop, incomingSide } from './physics.js';
+import { humanServe } from './shots.js';
 
 export const LEVELS = {
   facile:    { name: 'Facile',    move: 1.6, react: 0.26, posErr: 0.08, err: 0.12, power: 0.78, spin: 0.4, aim: 0.35 },
-  normale:   { name: 'Normale',   move: 2.4, react: 0.19, posErr: 0.05, err: 0.06, power: 0.9, spin: 0.75, aim: 0.5 },
-  difficile: { name: 'Difficile', move: 3.4, react: 0.13, posErr: 0.025, err: 0.025, power: 1.0, spin: 1, aim: 0.62 },
+  normale:   { name: 'Normale',   move: 2.4, react: 0.19, posErr: 0.05, err: 0.06, power: 0.92, spin: 0.75, aim: 0.58 },
+  difficile: { name: 'Difficile', move: 3.4, react: 0.13, posErr: 0.025, err: 0.015, power: 1.05, spin: 1, aim: 0.74 },
 };
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -57,14 +58,17 @@ export class Cpu {
           const pr = this.predict(b);
           if (pr) {
             const off = gauss() * this.L.posErr;
-            this.plan = { x: pr.x + off, z: clamp(pr.z * back, 1.0, 2.6) * back };
+            this.plan = { x: pr.x + off, z: clamp(pr.z * back, 0.45, 2.6) * back };
           }
         }
       }
       if (this.plan) { tx = this.plan.x; tz = this.plan.z; }
       else { tx = pad.x; tz = pad.z; }
     } else if (game.phase === 'serve' && game.server === p) {
-      tx = pad.x; tz = back * (TABLE.HL + 0.25);
+      // sceglie da dove servire
+      const k = game.score[0] + game.score[1];
+      if (this.serveFor !== k) { this.serveFor = k; this.serveX = rnd(-0.55, 0.55); }
+      tx = this.serveX; tz = back * (TABLE.HL + 0.25);
     }
 
     // movimento con velocità massima
@@ -82,8 +86,8 @@ export class Cpu {
     const topIn = incomingTop(ball);
     const r = Math.random();
     let o;
-    if (ball.y > 0.32 && r < 0.6 * L.spin + 0.2) {
-      o = { speed: rnd(15, 22) * L.power, top: 150, depth: rnd(1.0, 1.2) };
+    if (ball.y > 0.28 && r < 0.6 * L.spin + 0.2) {
+      o = { speed: rnd(17, 24) * L.power, top: 250, depth: rnd(1.0, 1.2) };
     } else if (topIn < -350 && r < 0.5) {
       o = { speed: rnd(5, 6.5), top: -rnd(200, 420) * L.spin, depth: rnd(0.65, 0.9) };
     } else if (r < 0.25 * L.spin) {
@@ -95,16 +99,16 @@ export class Cpu {
     }
     o.tx = clamp(gauss() * L.aim * 0.6 + rnd(-L.aim, L.aim) * 0.5, -0.62, 0.62) * rs;
     // a volte un colpo con effetto laterale (curva in aria e scarto al rimbalzo)
-    o.side = Math.random() < 0.3 * L.spin ? rnd(-700, 700) * L.spin * clamp(o.speed / 10, 0.6, 1) : 0;
+    o.side = Math.random() < 0.35 * L.spin ? rnd(-1000, 1000) * L.spin * clamp(o.speed / 10, 0.6, 1) : 0;
     o.cork = -o.side * 0.45;
     o.margin = 0.04;
 
     // Probabilità di errore: base + difficoltà del colpo ricevuto
     let pErr = L.err;
     if (vin > 13) pErr += (vin - 13) * 0.02;
-    if (Math.abs(topIn) > 500) pErr += 0.04;
+    if (Math.abs(topIn) > 700) pErr += 0.03;
     if (Math.abs(ball.x) > 0.65) pErr += 0.03;
-    if (Math.abs(incomingSide(ball)) > 450) pErr += 0.05;
+    if (Math.abs(incomingSide(ball)) > 650) pErr += 0.04;
     let dvy = 0, label = null;
     if (Math.random() < pErr) {
       const k = Math.random();
@@ -113,21 +117,17 @@ export class Cpu {
       else o.tx = (Math.random() < 0.5 ? -1 : 1) * rnd(0.85, 1.0); // larga
     }
     if (o.top < -380) label = 'Taglio';
-    else if (o.speed > 16.5) label = 'Smash!';
+    else if (o.speed > 16.5) label = 'SMASH!';
+    else if (Math.abs(o.side) > 500) label = 'Tiro a giro';
     else if (o.top > 600) label = 'Topspin';
     return { o, dvy, label };
   }
 
-  serve() {
-    const L = this.L, rs = this.p === 0 ? 1 : -1;
-    const r = Math.random();
-    let o;
-    if (r < 0.35 * L.spin) o = { depth: rnd(0.5, 0.7), top: -rnd(250, 450), own: 0.95 };
-    else if (r < 0.6) o = { depth: rnd(1.1, 1.25), top: rnd(250, 450) * L.power, own: 1.1 };
-    else o = { depth: rnd(0.75, 1.0), top: rnd(100, 250), own: 0.95 };
-    o.tx = rnd(-0.55, 0.55) * L.aim * 1.4 * rs;
-    o.side = Math.random() < 0.45 * L.spin ? rnd(-750, 750) * L.spin : 0;
-    o.cork = -o.side * 0.27;
-    return { o, label: o.top < -300 ? 'Servizio tagliato' : null };
+  // Anche la CPU serve con la levetta: più è forte, più osa con l'effetto.
+  serve(pad) {
+    const L = this.L;
+    const a = Math.random() * Math.PI * 2, m = Math.sqrt(Math.random()) * (0.35 + 0.65 * L.spin);
+    const stick = Math.random() < 0.15 ? null : { x: Math.cos(a) * m, y: Math.sin(a) * m };
+    return humanServe(pad, stick, this.p);
   }
 }
