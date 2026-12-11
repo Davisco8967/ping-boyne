@@ -44,7 +44,15 @@ momento. Il gesto si scompone in tre "ingredienti" che si sommano:
 | Diagonale | combinazioni: topspin a effetto, taglio laterale |
 
 Ogni ingrediente cresce col gesto ma si satura: un gesto violento dà più effetto, non manda
-la palla fuori. Il colore della scia mostra l'effetto (arancio topspin, azzurro taglio,
+la palla fuori. Si sbaglia solo con una vera "cavolata":
+
+- **Troppo forte!**: una botta spropositata, ben oltre un topspin deciso (più facile su palla
+  bassa), esce lunga;
+- **Troppo angolata!**: un gesto laterale esagerato manda la palla larga;
+- **Stecca!**: la palla presa con l'ultimo bordo della racchetta parte storta, alta e lenta.
+
+Su un telefono i gesti vengono amplificati, ma quelli più violenti sono compressi, così la
+botta esagerata resta rara. Il colore della scia mostra l'effetto (arancio topspin, azzurro taglio,
 viola laterale). Anche il punto d'impatto conta: col bordo destro la palla va a sinistra e
 viceversa.
 
@@ -67,8 +75,8 @@ Tutto è in unità reali: tavolo 2,74 × 1,525 m, rete 15,25 cm, pallina da 40 m
 - **Effetto in arrivo**: con la racchetta ferma un taglio va in rete, un topspin forte
   esce lungo e un effetto laterale devia la palla di lato.
 - Il colpo viene calcolato simulando la traiettoria completa (curva compresa) fino al punto
-  scelto dal gesto. Gli errori arrivano dall'effetto dell'avversario preso in modo passivo,
-  non dalla forza del gesto.
+  scelto dal gesto. Gli errori arrivano dall'effetto dell'avversario preso in modo passivo
+  e dalle "cavolate" descritte sopra, non da un gesto deciso.
 - Il gioco scorre al 72% della velocità reale per dare il tempo di reagire.
 
 Regole: a 11 con almeno 2 punti di scarto, servizio ogni 2 punti (ogni punto dal 10-10),

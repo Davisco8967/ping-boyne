@@ -138,7 +138,12 @@ export class Input {
       if (Math.abs(fwd) > Math.abs(best.fwd)) best = { fwd, lat };
       else if (Math.abs(fwd) < 1.2 && Math.abs(lat) > Math.abs(best.lat) && Math.abs(best.fwd) < 1.2) best = { fwd: best.fwd, lat };
     }
-    if (this.mode === 'touch') { best.fwd *= this.sens * 2.2; best.lat *= this.sens * 1.6; }
+    if (this.mode === 'touch') {
+      // sul telefono i gesti sono più corti: si amplificano, ma i più violenti
+      // vengono compressi così che una "botta" esagerata resti rara
+      const amp = (v, k) => { const a = Math.abs(v) * this.sens * k; return Math.sign(v) * (a < 17 ? a : 17 + (a - 17) * 0.45); };
+      best = { fwd: amp(best.fwd, 2.2), lat: amp(best.lat, 1.6) };
+    }
     return best;
   }
 

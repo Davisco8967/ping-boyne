@@ -4,7 +4,14 @@
 // fwd > 0 verso la rete, lat > 0 verso destra. Il colpo viene scelto dal gesto,
 // poi physics.solveShot calcola la traiettoria reale che arriva sul bersaglio.
 
-import { TABLE, clamp, dirOf, incomingTop, incomingSide, solveShot, solveServe } from './physics.js';
+import { TABLE, DT, clamp, copyBall, dirOf, incomingTop, incomingSide, solveShot, solveServe, step } from './physics.js';
+
+function landsIn(b, p) {
+  const s = copyBall(b);
+  let e = null;
+  for (let t = 0; t < 2.5 && !e; t += DT) step(s, DT, (ty, sd) => { if (ty !== 'net') e = { ty, sd }; });
+  return !!e && e.ty === 'table' && e.sd === 1 - p;
+}
 
 const rightSign = (p) => (p === 0 ? 1 : -1);
 
@@ -35,7 +42,8 @@ export function humanShot(ball, pad, sw, p) {
   const vin = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz);
   const topIn = incomingTop(ball);
   const sideIn = incomingSide(ball);
-  const bx = ball.x * rs, px = pad.x * rs;
+  const bx = ball.x * rs;
+  const off = (pad.hitOff !== undefined ? pad.hitOff : ball.x - pad.x) * rs; // palla rispetto alla racchetta
   const block = clamp(0.5 * vin + 2, 5.5, 10);
   let speed, top, depth, margin = 0.035, label = null;
   const al = Math.abs(pl);
@@ -71,7 +79,25 @@ export function humanShot(ball, pad, sw, p) {
   }
 
   // Direzione: verso dove muovi la racchetta e con che parte la colpisci.
-  const tx = clamp(bx * 0.2 + pl * 0.42 + (bx - px) * 1.0, -0.62, 0.62);
+  let tx = clamp(bx * 0.2 + pl * 0.42 + off * 1.0, -0.62, 0.62);
+
+  // --- Errori, solo per "cavolate" evidenti -------------------------------
+  let err = 0;
+  // 1. botta spropositata (ben oltre un topspin deciso): esce lunga,
+  //    prima sulle palle basse che su quelle alte
+  const g = sw ? sw.fwd : 0, l = sw ? sw.lat : 0;
+  const over = Math.max(0, g - 25);
+  if (over > 0) { depth += over * (ball.y < 0.12 ? 0.045 : 0.025); label = 'Troppo forte!'; }
+  // 2. gesto laterale esagerato: esce larga
+  if (Math.abs(l) > 25) { tx += Math.sign(l) * (Math.abs(l) - 25) * 0.03; label = 'Troppo angolata!'; }
+  // 3. stecca: la palla presa col bordo della racchetta parte storta, alta e lenta
+  const edge = clamp((Math.abs(off) - 0.24) / 0.035, 0, 1);
+  if (edge > 0) {
+    speed *= 1 - 0.4 * edge;
+    tx += Math.sign(off) * edge * 0.45;
+    err += edge * 1.1;
+    top *= 1 - edge; label = edge > 0.3 ? 'Stecca!' : label;
+  }
 
   // Effetto in arrivo, solo se si colpisce "passivi" (racchetta quasi ferma):
   // il topspin manda la palla lunga, il taglio in rete, l'effetto laterale la
@@ -79,7 +105,7 @@ export function humanShot(ball, pad, sw, p) {
   const active = Math.min(1, Math.max(pw, pb, al) * 1.6);
   const passive = 1 - active;
   depth += passive * clamp(topIn, 0, 900) / 900 * 0.45;
-  const dvy = -passive * clamp(-topIn, 0, 900) / 900 * 1.4;
+  const dvy = -passive * clamp(-topIn, 0, 900) / 900 * 1.4 + err;
   const txIn = passive * clamp(sideIn, -900, 900) / 900 * 0.45;
 
   return { o: { tx: (tx + txIn) * rs, depth, speed, top, side, cork, margin }, dvy, label };
@@ -126,7 +152,14 @@ export function makeServe(pad, p, o, y) {
 const P_clampY = (y) => clamp(y === undefined ? 0.26 : y, 0.22, 0.4);
 
 export function makeShot(ball, p, o, dvy) {
-  const s = solveShot(ball, p, o);
+  // Rete di sicurezza: se un effetto laterale enorme su una palla lenta rende
+  // il colpo impossibile da piazzare, si riduce l'effetto (gli errori devono
+  // venire solo dalle "cavolate" volute, non dal calcolo).
+  let s = solveShot(ball, p, o);
+  for (let k = 0; k < 3 && Math.abs(o.tx) < TABLE.HW && o.depth < TABLE.HL && !landsIn(s, p); k++) {
+    o = { ...o, side: o.side * 0.5, cork: (o.cork || 0) * 0.5 };
+    s = solveShot(ball, p, o);
+  }
   if (dvy) s.vy += dvy;
   return s;
 }

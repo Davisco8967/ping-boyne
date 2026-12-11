@@ -130,6 +130,9 @@ export class Game {
       if (h.z < z0) z0 = h.z; if (h.z > z1) z1 = h.z;
     }
     if (b.x < x0 - REACH || b.x > x1 + REACH) return false;
+    // distanza della palla dal punto più vicino toccato dalla racchetta:
+    // vicino al bordo = colpo angolato, troppo vicino al bordo = stecca
+    pad.hitOff = b.x - P.clamp(b.x, x0, x1);
     return rel * prev <= 0 || (b.z > z0 - 0.12 && b.z < z1 + 0.12);
   }
 
