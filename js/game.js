@@ -5,7 +5,7 @@
 // (decide se ha colpito o se il punto è finito) e lo comunica all'altro.
 
 import * as P from './physics.js';
-import { humanShot, humanServe, makeServe, makeShot, serveStart, SMASH_Y } from './shots.js';
+import { humanShot, humanServe, makeServe, makeShot, serveStart, smashable, SMASH_APEX } from './shots.js';
 import { Cpu } from './cpu.js';
 
 export const REACH = 0.27;       // distanza laterale massima racchetta-pallina
@@ -93,7 +93,9 @@ export class Game {
   applyHit(p, nb, label, serve) {
     nb.roll = false; nb.dead = false; nb.still = 0; nb.floorHit = false;
     this.ball = nb;
-    this.rally = { id: ++this.rallyId, hitter: p, serve, stage: 0, bounces: [0, 0], over: false, net: false };
+    this.rally = { id: ++this.rallyId, hitter: p, serve, stage: 0, bounces: [0, 0], over: false, net: false,
+      // altezza che avrà la palla dopo il rimbalzo dall'altra parte (per la schiacciata)
+      apex: serve ? -1 : P.apexAfterBounce(nb, 1 - p) };
     this.phase = 'rally';
     this.pads[p].hitT = 0;
     const sp = Math.sqrt(nb.vx * nb.vx + nb.vy * nb.vy + nb.vz * nb.vz);
@@ -138,11 +140,36 @@ export class Game {
     return rel * prev <= 0 || (b.z > z0 - 0.12 && b.z < z1 + 0.12);
   }
 
-  // Palla alta in arrivo che si può schiacciare (per l'indicatore a schermo).
+  // Palla alta in arrivo che si potrà schiacciare: si accende già in volo,
+  // appena l'avversario la colpisce, così c'è tempo per prepararsi.
   smashReady(p) {
-    const r = this.rally, b = this.ball, pad = this.pads[p];
-    return this.phase === 'rally' && !!r && !r.over && r.hitter !== p && r.bounces[p] === 1 &&
-      b.y > SMASH_Y && Math.abs(b.z - pad.z) < 0.9;
+    const r = this.rally, b = this.ball;
+    if (this.phase !== 'rally' || !r || r.over || r.hitter === p || r.apex <= SMASH_APEX) return false;
+    return r.bounces[p] === 0 || smashable(b, r.apex);
+  }
+
+  // Anteprima del colpo: dove la racchetta incontrerà la palla e dove la
+  // manderebbe adesso, con il gesto attuale. Serve al mirino sullo schermo.
+  shotPreview(p, sw) {
+    const r = this.rally, pad = this.pads[p];
+    if (this.phase !== 'rally' || !r || r.over || r.hitter === p || r.bounces[p] > 1) return null;
+    const s = P.copyBall(this.ball);
+    let bounces = r.bounces[p], hit = null, stop = false;
+    const back = -P.dirOf(p);
+    for (let t = 0; t < 1.6 && !hit && !stop; t += P.DT) {
+      const pz = s.z;
+      P.step(s, P.DT, (ty, sd) => { if (ty === 'table' && sd === p) bounces++; else if (ty !== 'net') stop = true; });
+      if (bounces >= 2) break;
+      if (bounces === 1 && (pz - pad.z) * (s.z - pad.z) <= 0) hit = s;
+      else if (bounces === 1 && s.z * back > pad.z * back) hit = s;
+    }
+    if (!hit) return null;
+    const off = hit.x - pad.x;
+    const reach = Math.abs(off) <= REACH;
+    const res = humanShot(hit, { x: pad.x, hitOff: off }, sw, p, { apex: r.apex });
+    return { contact: { x: hit.x, y: hit.y, z: hit.z }, reach, tx: res.o.tx, z: P.dirOf(p) * res.o.depth,
+      label: res.label, kind: res.kind, risk: res.dvy < -0.5 || res.o.depth > P.TABLE.HL || Math.abs(res.o.tx) > P.TABLE.HW,
+      top: res.o.top, side: res.o.side };
   }
 
   // ---------------------------------------------------------------- regole
@@ -199,9 +226,15 @@ export class Game {
       case 'pong': {
         const rtt = (performance.now() - m.ts) / 1000;
         this.rtt = this.rtt * 0.7 + rtt * 0.3;
+        // a schermo la mediana degli ultimi campioni: un singolo picco non la sposta
+        const h = this.rttHist || (this.rttHist = []);
+        h.push(rtt); if (h.length > 7) h.shift();
+        this.rttShow = [...h].sort((a, b) => a - b)[Math.floor(h.length / 2)];
         return;
       }
       case 'pad': {
+        // sul canale veloce possono arrivare in disordine: vale solo il più recente
+        if (m.n !== undefined) { if (m.n <= (this.padIn || 0)) return; this.padIn = m.n; }
         const pd = this.pads[this.other];
         pd.tgt = { x: m.x, y: m.y, z: m.z };
         return;
@@ -250,7 +283,7 @@ export class Game {
     if (this.mode === 'online') {
       const pd = this.pads[this.other];
       if (pd.tgt) {
-        const k = 1 - Math.exp(-18 * dt);
+        const k = 1 - Math.exp(-26 * dt);
         pd.x += (pd.tgt.x - pd.x) * k; pd.y += (pd.tgt.y - pd.y) * k; pd.z += (pd.tgt.z - pd.z) * k;
       }
     }
@@ -304,7 +337,7 @@ export class Game {
     } else {
       P.step(this.ball, dt, (t, s) => this.onBallEvent(t, s));
       const me = this.me;
-      if (this.checkHit(me)) this.localHit(me, humanShot(this.ball, this.pads[me], input.swing(), me), false);
+      if (this.checkHit(me)) this.localHit(me, humanShot(this.ball, this.pads[me], input.swing(), me, { apex: this.rally.apex }), false);
       if (this.cpu && this.checkHit(this.cpu.p)) this.localHit(this.cpu.p, this.cpu.shot(this.ball), false);
     }
     if (this.cpu) this.cpu.update(this, dt);
@@ -312,11 +345,13 @@ export class Game {
 
   netTick(dt) {
     this.pingT -= dt; this.padT -= dt;
-    if (this.pingT <= 0) { this.pingT = 1; this.send({ t: 'ping', ts: performance.now() }); }
+    if (this.pingT <= 0) { this.pingT = 0.5; this.send({ t: 'ping', ts: performance.now() }); }
     if (this.padT <= 0) {
-      this.padT = 0.05;
+      // 30 volte al secondo con la connessione diretta, 20 via server
+      this.padT = this.p2p ? 0.033 : 0.05;
       const pd = this.pads[this.me];
-      this.send({ t: 'pad', x: +pd.x.toFixed(3), y: +pd.y.toFixed(3), z: +pd.z.toFixed(3) });
+      this.padOut = (this.padOut || 0) + 1;
+      this.send({ t: 'pad', n: this.padOut, x: +pd.x.toFixed(3), y: +pd.y.toFixed(3), z: +pd.z.toFixed(3) });
     }
   }
 }

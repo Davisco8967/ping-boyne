@@ -16,9 +16,13 @@ const DEFAULT_BROKERS = [
   { url: 'wss://test.mosquitto.org:8081/mqtt' },
 ];
 const ICE = [
-  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] },
   { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:global.stun.twilio.com:3478' },
 ];
+// Messaggi "veloci": se uno si perde arriva subito il successivo, quindi
+// viaggiano su un canale che non aspetta le ritrasmissioni (niente picchi di ping).
+const FAST = { pad: 1, ping: 1, pong: 1 };
 const PREFIX = 'pingboyne/v2/';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -47,7 +51,9 @@ class Link {
     this.peer = null;
     this.primary = null;
     this.dc = null;
+    this.fdc = null;
     this.pc = null;
+    this.rtcTries = 0;
     this.outN = 0;
     this.seen = new Set();
     this.seenMin = 0;
@@ -101,31 +107,40 @@ class Link {
   }
 
   // --------------------------------------------------- messaggi di gioco
+  // Connessione diretta se c'è; altrimenti il messaggio parte da TUTTI i
+  // server collegati e vale la prima copia che arriva (le altre si scartano):
+  // così il ritardo è quello del server più veloce in quel momento.
   send(obj) {
     const env = { f: this.id, k: 'm', i: ++this.outN, d: obj };
-    if (this.dc && this.dc.readyState === 'open') {
-      try { this.dc.send(JSON.stringify(env)); return; } catch (e) { /* passa al relay */ }
+    const fast = FAST[obj.t] && this.fdc && this.fdc.readyState === 'open' ? this.fdc : null;
+    const dc = fast || (this.dc && this.dc.readyState === 'open' ? this.dc : null);
+    if (dc) {
+      try { dc.send(JSON.stringify(env)); return; } catch (e) { /* passa al relay */ }
     }
-    if (this.primary) this.pub(this.primary, env);
-    else this.clients.forEach((c) => this.pub(c, env));
+    this.clients.forEach((c) => this.pub(c, env));
+  }
+
+  // Ogni messaggio arriva una volta sola anche se viaggia su più server.
+  fresh(i) {
+    if (i <= this.seenMin || this.seen.has(i)) return false;
+    this.seen.add(i);
+    return true;
   }
 
   onData(m) {
-    if (m.f !== this.peer) return;
-    if (m.i <= this.seenMin || this.seen.has(m.i)) return;
-    this.seen.add(m.i);
-    if (this.seen.size > 400) {
+    if (m.f !== this.peer || !this.fresh(m.i)) return;
+    if (this.seen.size > 1200) {
       const arr = [...this.seen].sort((a, b) => a - b);
-      for (let k = 0; k < 200; k++) this.seen.delete(arr[k]);
-      this.seenMin = arr[199];
+      for (let k = 0; k < 600; k++) this.seen.delete(arr[k]);
+      this.seenMin = arr[599];
     }
     if (this.onmessage) this.onmessage(m.d);
   }
 
   // --------------------------------------------------- WebRTC
   sig(d) {
-    const env = { f: this.id, k: 'sig', d };
-    if (this.primary) this.pub(this.primary, env); else this.clients.forEach((c) => this.pub(c, env));
+    const env = { f: this.id, k: 'sig', i: ++this.outN, d };
+    this.clients.forEach((c) => this.pub(c, env));
   }
 
   setupPc() {
@@ -134,22 +149,36 @@ class Link {
     this.iceQueue = [];
     pc.onicecandidate = (e) => { if (e.candidate) this.sig({ ice: e.candidate.toJSON() }); };
     pc.ondatachannel = (e) => this.setupDc(e.channel);
+    // se la connessione diretta non parte, si riprova un paio di volte
     setTimeout(() => {
-      if (!this.closed && this.kind !== 'p2p' && this.pc === pc) { try { pc.close(); } catch (e) { /* */ } this.pc = null; }
-    }, 15000);
+      if (this.closed || this.kind === 'p2p' || this.pc !== pc) return;
+      try { pc.close(); } catch (e) { /* */ }
+      this.pc = null;
+      if (this.role === 'host' && this.rtcTries < 3) setTimeout(() => this.startOffer().catch(() => {}), 2000);
+    }, 12000);
     return pc;
   }
 
   setupDc(dc) {
-    dc.onopen = () => { this.dc = dc; this.onkind && this.onkind('p2p'); };
+    const fast = dc.label === 'fast';
+    dc.onopen = () => {
+      if (fast) { this.fdc = dc; return; }
+      this.dc = dc; this.onkind && this.onkind('p2p');
+    };
     dc.onmessage = (e) => { try { this.onData(JSON.parse(e.data)); } catch (err) { /* */ } };
-    dc.onclose = () => { if (this.dc === dc) { this.dc = null; if (!this.closed) this.onkind && this.onkind('relay'); } };
+    dc.onclose = () => {
+      if (fast) { if (this.fdc === dc) this.fdc = null; return; }
+      if (this.dc === dc) { this.dc = null; if (!this.closed) this.onkind && this.onkind('relay'); }
+    };
   }
 
   async startOffer() {
+    if (this.closed) return;
+    this.rtcTries++;
     const pc = this.setupPc();
     if (!pc) return;
     this.setupDc(pc.createDataChannel('game', { ordered: true }));
+    this.setupDc(pc.createDataChannel('fast', { ordered: false, maxRetransmits: 0 }));
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     this.sig({ sdp: pc.localDescription.toJSON ? pc.localDescription.toJSON() : pc.localDescription });
@@ -210,7 +239,7 @@ export async function hostRoom() {
       setTimeout(() => link.startOffer().catch(() => {}), 300);
     }
   };
-  link.handlers.sig = (m) => { if (m.f === link.peer) link.onSig(m.d); };
+  link.handlers.sig = (m) => { if (m.f === link.peer && link.fresh(m.i)) link.onSig(m.d); };
   link.handlers.m = (m) => link.onData(m);
   await link.connectAll();
   return { code: link.code, link, ready };
@@ -219,7 +248,7 @@ export async function hostRoom() {
 // Entra in una stanza con il codice.
 export async function joinRoom(code) {
   const link = new Link('guest', normCode(code));
-  link.handlers.sig = (m) => { if (m.f === link.peer) link.onSig(m.d); };
+  link.handlers.sig = (m) => { if (m.f === link.peer && link.fresh(m.i)) link.onSig(m.d); };
   link.handlers.m = (m) => link.onData(m);
   await link.connectAll();
   return new Promise((resolve, reject) => {

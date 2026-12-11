@@ -81,6 +81,7 @@ export class Renderer {
     this.pads = [this.makePaddle(), this.makePaddle()];
     this.buildFx();
     this.buildPreview();
+    this.buildAim();
 
     // qualità: 'auto' parte alta su computer e media su telefono, poi si
     // abbassa da sola se il gioco non è fluido
@@ -186,8 +187,8 @@ export class Renderer {
     };
     spot(-2.8, -4.5, 0xbfd8ff, 30);
     spot(2.8, 4.5, 0xfff0e0, 30);
-    this.rimL = new THREE.PointLight(0x29d3ff, 3, 9, 1.6); this.rimL.position.set(-3.2, 0.4, 0); s.add(this.rimL);
-    this.rimR = new THREE.PointLight(0xff4fd8, 3, 9, 1.6); this.rimR.position.set(3.2, 0.4, 0); s.add(this.rimR);
+    this.rimL = new THREE.PointLight(0x29d3ff, 1.8, 8, 1.8); this.rimL.position.set(-3.2, 0.4, 0); s.add(this.rimL);
+    this.rimR = new THREE.PointLight(0xff4fd8, 1.8, 8, 1.8); this.rimR.position.set(3.2, 0.4, 0); s.add(this.rimR);
   }
 
   // ------------------------------------------------------------ arena
@@ -257,6 +258,36 @@ export class Renderer {
     addBar(7, -4, -3.5, Math.PI / 2, 1); addBar(7, 4, -3.5, Math.PI / 2, 1);
     addBar(7, -4, 3.5, Math.PI / 2, 0); addBar(7, 4, 3.5, Math.PI / 2, 0);
 
+    // gradinate vuote attorno al campo, con una linea di luce su ogni gradino
+    const tierMat = new THREE.MeshStandardMaterial({ color: 0x0b1019, roughness: 0.55, metalness: 0.35 });
+    const tierLine = [emissive(0x2fc6ff, 1.25), emissive(0x7d6bff, 1.1)];
+    for (let i = 0; i < 7; i++) {
+      const hgt = 0.5 + i * 0.55, d = 0.85, y = F + hgt / 2;
+      const lineM = tierLine[i % 2];
+      for (const sx of [-1, 1]) {           // lati lunghi
+        const x = sx * (5.1 + i * d), len = 15 + i * 2 * d;
+        const t = new THREE.Mesh(new THREE.BoxGeometry(d, hgt, len), tierMat);
+        t.position.set(x, y, 0); s.add(t);
+        const l = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, len), lineM);
+        l.position.set(x - sx * d / 2, F + hgt + 0.005, 0); s.add(l);
+      }
+      for (const sz of [-1, 1]) {           // fondi
+        const z = sz * (8.1 + i * d), len = 10.2 + i * 2 * d;
+        const t = new THREE.Mesh(new THREE.BoxGeometry(len, hgt, d), tierMat);
+        t.position.set(0, y, z); s.add(t);
+        const l = new THREE.Mesh(new THREE.BoxGeometry(len, 0.02, 0.03), lineM);
+        l.position.set(0, F + hgt + 0.005, z - sz * d / 2); s.add(l);
+      }
+    }
+    // anello olografico sospeso sopra il tavolo
+    this.holoRing = new THREE.Group();
+    const hr1 = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.012, 8, 160), emissive(0x7fe3ff, 2.2));
+    const hr2 = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.006, 8, 160), emissive(0xff6ad5, 1.8));
+    hr1.rotation.x = hr2.rotation.x = Math.PI / 2;
+    this.holoRing.add(hr1, hr2);
+    this.holoRing.position.y = 2.9;
+    s.add(this.holoRing);
+
     // pareti buie con colonne di luce
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x0a0d15, roughness: 0.85, metalness: 0.2 });
     for (const z of [-15, 15]) {
@@ -300,10 +331,10 @@ export class Renderer {
       const c = document.createElement('canvas'); c.width = 1024; c.height = 384;
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.4), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.3, 1.3, 1.3) }));
-      m.position.set(0, F + 4.4, z); m.rotation.y = z > 0 ? Math.PI : 0;
+      m.position.set(0, F + 5.6, z); m.rotation.y = z > 0 ? Math.PI : 0;
       s.add(m);
       const edge = new THREE.Mesh(new THREE.BoxGeometry(6.6, 2.6, 0.05), new THREE.MeshStandardMaterial({ color: 0x111620, metalness: 0.7, roughness: 0.3 }));
-      edge.position.set(0, F + 4.4, z + (z > 0 ? 0.04 : -0.04)); s.add(edge);
+      edge.position.set(0, F + 5.6, z + (z > 0 ? 0.04 : -0.04)); s.add(edge);
       this.screens.push({ c, t });
     }
     this.setScore(null);
@@ -651,6 +682,48 @@ export class Renderer {
     });
   }
 
+  // ------------------------------------------------------------ mirino del colpo
+  // Un mirino sul tavolo avversario mostra dove andrebbe la palla con la
+  // posizione e il gesto di adesso; un anello mostra dove la racchetta
+  // incontrerà la palla.
+  buildAim() {
+    const mk = (geo) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    const g = this.aimMark = new THREE.Group();
+    g.add(mk(new THREE.RingGeometry(0.085, 0.1, 48)), mk(new THREE.CircleGeometry(0.016, 16)));
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2, t = mk(new THREE.PlaneGeometry(0.045, 0.012));
+      t.position.set(Math.cos(a) * 0.13, Math.sin(a) * 0.13, 0); t.rotation.z = a; g.add(t);
+    }
+    g.rotation.x = -Math.PI / 2; g.visible = false; g.renderOrder = 3;
+    this.scene.add(g);
+    this.aimMats = g.children.map((m) => m.material);
+    this.contactMark = mk(new THREE.RingGeometry(0.03, 0.037, 40));
+    this.contactMark.visible = false;
+    this.scene.add(this.contactMark);
+    this.aimCol = new THREE.Color();
+    this.shotPv = null;
+  }
+
+  setShotPreview(pv) { this.shotPv = pv; }
+
+  drawAim() {
+    const pv = this.shotPv;
+    this.aimMark.visible = this.contactMark.visible = !!pv;
+    if (!pv) return;
+    const col = this.aimCol.copy(pv.risk || pv.kind === 'smash' ? COL.smash : Math.abs(pv.side) > 300 ? COL.side
+      : pv.top > 250 ? COL.top : pv.top < -200 ? COL.back : COL.none);
+    const a = pv.reach ? 1 : 0.3;
+    const pulse = 1 + 0.08 * Math.sin(this.time * 10);
+    this.aimMark.position.set(pv.tx, 0.005, pv.z);
+    this.aimMark.scale.setScalar((pv.kind === 'smash' ? 1.35 : 1) * pulse);
+    this.aimMark.rotation.z = this.time * 0.9;
+    for (const m of this.aimMats) { m.color.copy(col).multiplyScalar(1.5); m.opacity = 0.85 * a; }
+    this.contactMark.position.set(pv.contact.x, pv.contact.y + BALL_VIS - R, pv.contact.z);
+    this.contactMark.material.color.copy(col).multiplyScalar(pv.reach ? 2 : 0.7);
+    this.contactMark.material.opacity = pv.reach ? 0.9 : 0.35;
+  }
+
   // ------------------------------------------------------------ vista
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
@@ -682,7 +755,7 @@ export class Renderer {
     // la propria racchetta è semitrasparente per non coprire la pallina
     this.pads.forEach((P, p) => {
       P.mats.forEach((m, i) => {
-        m.transparent = p === me; m.opacity = p === me ? (i === 0 ? 0.25 : 0.5) : 1; m.depthWrite = p !== me; m.needsUpdate = true;
+        m.transparent = p === me; m.opacity = p === me ? [0.18, 0.3, 0.5][i] : 1; m.depthWrite = p !== me; m.needsUpdate = true;
       });
       P.col.copy(p === me ? ME_COL : OP_COL);
     });
@@ -707,14 +780,20 @@ export class Renderer {
 
   updateCamera(game, dt) {
     const cam = this.camera;
+    const w = window.innerWidth, h = window.innerHeight;
     if (!game) {
-      // in attesa nel menu: giro lento attorno al tavolo
-      this.idleT += dt * 0.1;
+      // in attesa nel menu: giro lento attorno al tavolo, spostato a destra
+      // per lasciare spazio al pannello del menu
+      this.idleT += dt * 0.08;
       const a = this.idleT;
-      cam.position.set(Math.sin(a) * 5.2, 1.9 + Math.sin(a * 0.7) * 0.3, Math.cos(a) * 5.2);
-      cam.lookAt(0, -0.15, 0);
+      cam.position.set(Math.sin(a) * 4.6, 1.35 + Math.sin(a * 0.7) * 0.25, Math.cos(a) * 4.6);
+      cam.lookAt(0, -0.1, 0);
+      if (w > 860 && w > h) cam.setViewOffset(w, h, -w * 0.17, 0, w, h);
+      else if (h > w) cam.setViewOffset(w, h, 0, h * 0.22, w, h);   // telefono: tavolo in alto, menu sotto
+      else if (cam.view && cam.view.enabled) cam.clearViewOffset();
       return;
     }
+    if (cam.view && cam.view.enabled) cam.clearViewOffset();
     const s = this.me === 0 ? 1 : -1;
     const pad = game.pads[this.me];
     const tx = clamp(pad.x * s, -1, 1) * 0.3;
@@ -781,19 +860,37 @@ export class Renderer {
 
     this.updateTrail(on && game.phase !== 'serve', b, sp);
     this.drawPreview();
+    if (!on) this.shotPv = null;
+    this.drawAim();
 
     // racchette
     for (let p = 0; p < 2; p++) {
       const P = this.pads[p], pd = game ? game.pads[p] : { x: 0, y: 0.15, z: p === 0 ? 1.9 : -1.9, hitT: 9 };
       const dirz = p === 0 ? -1 : 1;
       P.group.visible = on;
-      P.group.position.set(pd.x, pd.y, pd.z);
+      // Sopra il tavolo la racchetta non può entrare nel piano: la paletta
+      // resta sopra e il manico ruota di lato (come quando si gioca una palla
+      // bassa vicino alla rete), così non passa mai sotto il tavolo.
+      const over = Math.abs(pd.x) < TABLE.HW + 0.18 && Math.abs(pd.z) < TABLE.HL + 0.12;
+      const yv = over ? Math.max(pd.y, 0.13) : Math.max(pd.y, F + 0.32);
+      P.group.position.set(pd.x, yv, pd.z);
       P.group.rotation.set(0, p === 0 ? 0 : Math.PI, 0);
       const t = pd.hitT;
       const sw = t < 0.22 ? Math.sin(Math.PI * t / 0.22) : 0;
       const side = game ? clamp((game.ball.x - pd.x) * -dirz * 3, -1, 1) : 0;
+      const pitch = -0.25 - sw * 0.5;
+      const HANDLE = 0.185 * PAD_SCALE;
+      const need = over ? Math.acos(clamp((yv - 0.015) / (HANDLE * Math.cos(pitch)), 0, 1)) : 0;
+      // il manico va verso il centro del corpo del giocatore
+      const lx = pd.x * -dirz;
+      if (Math.abs(lx) > 0.08 || !P.sgn) P.sgn = lx > 0 ? -1 : 1;
+      const sgn = P.sgn;
+      const roll = sgn * Math.max(Math.abs(side) * 0.4, need);
+      P.roll = P.roll === undefined ? roll : P.roll + (roll - P.roll) * (1 - Math.exp(-16 * dt));
+      // mai meno del necessario, anche mentre ruota
+      if (Math.abs(P.roll) < need) P.roll = Math.sign(P.roll || sgn) * need;
       P.inner.position.set(0, 0, -sw * 0.1);
-      P.inner.rotation.set(-0.25 - sw * 0.5, 0, side * 0.5);
+      P.inner.rotation.set(pitch, 0, P.roll);
       P.flash = Math.max(0, P.flash - dt * 4);
       P.rim.color.copy(P.col).multiplyScalar(1.6 + P.flash * 4);
       this.placeBlob(P.blob, pd.x, pd.y, pd.z, on);
@@ -878,6 +975,8 @@ export class Renderer {
         if (m.map) m.map.offset.x = (this.time * 0.05 * (side ? -1 : 1)) % 1;
       }
     }
+    this.holoRing.rotation.y += dt * 0.15;
+    this.holoRing.position.y = 2.9 + Math.sin(this.time * 0.6) * 0.06;
     this.netFlash = Math.max(0, (this.netFlash || 0) - dt * 3);
     this.tapeMat.emissiveIntensity = this.netFlash * 3;
     this.tableLed.color.setRGB(0.22, 0.85, 1).multiplyScalar(1.25 + 0.15 * Math.sin(this.time * 1.5));

@@ -9,7 +9,7 @@ import { initAudio, play, setMuted } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
-const settings = Object.assign({ sens: 1, level: 'normale', muted: false, gfx: 'auto' },
+const settings = Object.assign({ sens: 1, level: 'normale', muted: false, gfx: 'auto', aim: true },
   JSON.parse(localStorage.getItem('pingboyne2') || '{}'));
 const renderer = new Renderer(canvas, settings.gfx);
 const input = new Input(canvas, renderer);
@@ -38,6 +38,15 @@ const showLevel = () => levelBtns.forEach((b) => b.classList.toggle('on', b.data
 levelBtns.forEach((b) => b.addEventListener('click', () => { settings.level = b.dataset.l; showLevel(); save(); }));
 showLevel();
 $('gfx').value = settings.gfx;
+$('aimOpt').checked = settings.aim;
+$('aimOpt').addEventListener('change', (e) => { settings.aim = e.target.checked; save(); });
+// pagine del menu: principale, impostazioni, come si gioca
+function showMenuPage(id) {
+  for (const el of document.querySelectorAll('#lobby .menu-panel')) el.hidden = el.id !== id;
+}
+$('btnSettings').addEventListener('click', () => showMenuPage('menuSettings'));
+$('btnHelp').addEventListener('click', () => showMenuPage('menuHelp'));
+for (const b of document.querySelectorAll('[data-back]')) b.addEventListener('click', () => showMenuPage('menuMain'));
 $('gfx').addEventListener('change', (e) => { settings.gfx = e.target.value; renderer.setQuality(settings.gfx); save(); });
 
 // ------------------------------------------------------------ HUD
@@ -134,6 +143,9 @@ function updateServeUi() {
 
 function updateHud(dt) {
   updateServeUi();
+  // mirino: dove la racchetta incontrerà la palla e dove la manderebbe adesso
+  renderer.setShotPreview(settings.aim && game.phase === 'rally' && !game.paused ? game.shotPreview(game.me, input.swing()) : null);
+  if (link) game.p2p = link.kind === 'p2p';
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('show'); }
   if (labelT > 0) {
     labelT -= dt;
@@ -144,7 +156,7 @@ function updateHud(dt) {
     if (labelT <= 0) el.classList.remove('show');
   }
   if (game.mode === 'online' && link) {
-    const ms = Math.round(game.rtt * 1000);
+    const ms = Math.round((game.rttShow || game.rtt) * 1000);
     $('conn').textContent = `${ms} ms · ${link.kind === 'p2p' ? 'diretto' : 'via server'}`;
     if (performance.now() - game.lastRecv > 8000) opponentLeft();
   } else $('conn').textContent = '';
@@ -182,7 +194,7 @@ function leave() {
   updateScore();
   document.body.classList.remove('playing');
   $('hud').hidden = true; $('pause').hidden = true; $('end').hidden = true;
-  $('lobby').hidden = false;
+  $('lobby').hidden = false; showMenuPage('menuMain');
   resetOnlineUi();
 }
 

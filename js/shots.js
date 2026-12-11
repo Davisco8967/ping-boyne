@@ -32,12 +32,16 @@ export function gestureParts(sw) {
 
 export const MAX_SIDE = 1100;   // rad/s (~175 giri al secondo)
 export const MAX_CORK = 480;
-export const SMASH_Y = 0.24;    // sopra questa altezza (24 cm sul tavolo) si può schiacciare
+// Schiacciata: si può fare quando la palla dopo il rimbalzo sale oltre 24 cm
+// sopra il tavolo, purché la si colpisca prima che ricada (oltre 6 cm).
+export const SMASH_APEX = 0.24;
+export const SMASH_MIN_Y = 0.06;
+export const smashable = (ball, apex) => (apex > SMASH_APEX || ball.y > SMASH_APEX) && ball.y > SMASH_MIN_Y;
 
 // Sceglie il colpo del giocatore umano. Restituisce { o, dvy, label }:
 // o = parametri per solveShot (coordinate mondo), dvy = errore verticale
 // dovuto all'effetto in arrivo se si colpisce in modo passivo.
-export function humanShot(ball, pad, sw, p) {
+export function humanShot(ball, pad, sw, p, ctx = {}) {
   const rs = rightSign(p);
   const { pw, pb, pl } = gestureParts(sw);
   const vin = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz);
@@ -49,7 +53,9 @@ export function humanShot(ball, pad, sw, p) {
   const short = Math.abs(ball.z) < 1.0;            // palla corta, vicino alla rete
   let speed, top, depth, margin = 0.035, label = null, kind = 'drive';
   const al = Math.abs(pl);
-  let tx = clamp(bx * 0.2 + pl * 0.42 + off * 1.0, -0.62, 0.62);
+  // Direzione: dove muovi la racchetta (pl) e con che punto la colpisci (off):
+  // col bordo destro della racchetta la palla va a sinistra e viceversa.
+  let tx = clamp(bx * 0.2 + pl * 0.42 + off * 1.5, -0.64, 0.64);
 
   if (pb > 0.2 && pb < 0.6 && short && pw === 0) {
     // smorzata: tocco leggero all'indietro su una palla corta, la palla
@@ -61,11 +67,11 @@ export function humanShot(ball, pad, sw, p) {
     // taglio: più tiri indietro, più la palla frena e "galleggia"
     kind = 'chop';
     speed = 4.3 + pb * 1.7; top = -(220 + pb * 560); depth = 0.72 + pb * 0.25; margin = 0.06;
-  } else if (ball.y > SMASH_Y && pw > 0.45) {
+  } else if (smashable(ball, ctx.apex || -1) && pw > 0.35) {
     // schiacciata su palla alta: velocissima, quasi piatta, angoli larghi
     kind = 'smash';
-    speed = 18 + (pw - 0.45) * 20; top = 260; depth = 1.08 + pw * 0.08; margin = 0.025;
-    tx = clamp(bx * 0.15 + pl * 0.6 + off * 1.0, -0.68, 0.68);
+    speed = 17 + (pw - 0.35) * 18; top = 260; depth = 1.08 + pw * 0.08; margin = 0.025;
+    tx = clamp(bx * 0.15 + pl * 0.6 + off * 1.5, -0.68, 0.68);
     label = 'SMASH!';
   } else {
     // dal blocco al topspin, senza salti

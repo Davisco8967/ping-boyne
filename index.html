@@ -9,6 +9,7 @@
 </head>
 <body>
 <canvas id="scene"></canvas>
+<div id="vignette"></div>
 
 <div id="hud" hidden>
   <div id="score">
@@ -35,61 +36,73 @@
   </div>
 </div>
 
-<div id="lobby" class="overlay">
-  <div class="card">
-    <h1>Ping Boyne</h1>
-    <p class="sub">Ping pong 3D: contro il computer o online con un amico</p>
+<div id="lobby" class="overlay menu">
+  <div class="menu-panel" id="menuMain">
+    <header class="brand">
+      <div class="logo"><i class="mark"></i><span class="thin">PING</span><span class="bold">BOYNE</span></div>
+      <p class="tag">Table tennis 3D · online</p>
+    </header>
 
-    <section>
-      <h3>Contro il computer</h3>
+    <section class="block">
+      <div class="label">Contro il computer</div>
       <div class="seg" id="levels">
         <button data-l="facile">Facile</button><button data-l="normale">Normale</button><button data-l="difficile">Difficile</button>
       </div>
-      <button id="btnCpu" class="primary wide">Gioca</button>
+      <button id="btnCpu" class="primary wide">Gioca <span class="arr">&rarr;</span></button>
     </section>
 
-    <section>
-      <h3>Online con un amico</h3>
+    <section class="block">
+      <div class="label">Online 1 contro 1</div>
       <div id="onlineBtns">
-        <button id="btnHost" class="wide">Crea partita</button>
-        <div class="row"><input id="codeInput" maxlength="5" placeholder="CODICE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="btnJoin">Entra</button></div>
+        <button id="btnHost" class="line wide">Crea partita</button>
+        <div class="row join"><input id="codeInput" maxlength="5" placeholder="CODICE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="btnJoin" class="line">Entra</button></div>
       </div>
       <div id="hostBox" hidden>
-        <p class="small-t">Dai questo codice al tuo amico:</p>
+        <p class="small-t">Dai questo codice al tuo amico</p>
         <div id="roomCode">-----</div>
-        <div class="row"><button id="btnCopy">Copia link invito</button><button id="btnCancel" class="ghost">Annulla</button></div>
+        <div class="row"><button id="btnCopy" class="line">Copia link invito</button><button id="btnCancel" class="ghost">Annulla</button></div>
       </div>
       <p id="lobbyStatus" class="status"></p>
     </section>
 
-    <section>
-      <label class="sens">Sensibilità <input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="1"><output id="sensOut">1.0</output></label>
-      <label class="sens">Grafica <select id="gfx"><option value="auto">Automatica</option><option value="alta">Alta</option><option value="media">Media</option><option value="bassa">Bassa (veloce)</option></select></label>
-      <label class="check"><input type="checkbox" id="mute"> Senza audio</label>
-    </section>
+    <footer class="menu-foot">
+      <button id="btnSettings" class="link"><i class="ico gear"></i>Impostazioni</button>
+      <button id="btnHelp" class="link"><i class="ico help"></i>Come si gioca</button>
+    </footer>
+  </div>
 
-    <details>
-      <summary>Come si gioca</summary>
+  <div class="menu-panel" id="menuSettings" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Impostazioni</h2>
+    <div class="set">
+      <label>Sensibilità <output id="sensOut">1.0</output></label>
+      <input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="1">
+    </div>
+    <div class="set">
+      <label for="gfx">Grafica</label>
+      <select id="gfx"><option value="auto">Automatica</option><option value="alta">Alta</option><option value="media">Media</option><option value="bassa">Bassa (più veloce)</option></select>
+    </div>
+    <label class="toggle"><input type="checkbox" id="aimOpt"><span></span>Mirino del colpo <small>mostra dove andrà la palla</small></label>
+    <label class="toggle"><input type="checkbox" id="mute"><span></span>Senza audio</label>
+  </div>
+
+  <div class="menu-panel" id="menuHelp" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Come si gioca</h2>
+    <div class="help">
+      <p><b>Muovi</b> mouse, touchpad o dito: la racchetta ti segue, l'altezza è automatica. La palla si colpisce da sola quando arriva sulla racchetta. <b>Esc</b> = pausa.</p>
+      <p><b>Mira</b>: l'anello mostra dove la racchetta incontrerà la palla, il mirino sul tavolo dove la manderai. Colpirla col bordo destro della racchetta la manda a sinistra e viceversa.</p>
+      <p><b>Il gesto decide il colpo</b> (si combinano):</p>
       <ul>
-        <li><b>Muovi il mouse, il touchpad o il dito</b>: la racchetta ti segue. L'altezza si regola da sola. Con il mouse il cursore sparisce; premi <b>Esc</b> per la pausa.</li>
-        <li>La pallina si colpisce <b>da sola</b> quando arriva sulla racchetta dopo il rimbalzo nel tuo campo. Il colpo dipende dal <b>gesto</b> che fai in quel momento, e i gesti si possono combinare:
-          <ul>
-            <li>racchetta ferma → <b>blocco</b>, sicuro;</li>
-            <li>spingi in avanti → <b>drive</b>, più veloce = <b>topspin</b> (la palla scende e scappa dopo il rimbalzo);</li>
-            <li>quando la pallina <b>si illumina di rosso</b> è alta: spingi in avanti per la <b>schiacciata</b>;</li>
-            <li>tira indietro → <b>taglio</b>: la palla galleggia e frena; un tocco leggero all'indietro su una palla corta è una <b>smorzata</b> che muore vicino alla rete;</li>
-            <li>muoviti di lato → <b>effetto laterale</b>: la palla curva in aria e scarta di lato quando rimbalza;</li>
-            <li>in diagonale → effetti combinati: <b>tiro a giro</b> (avanti + lato) o <b>taglio laterale</b> (indietro + lato).</li>
-          </ul>
-          Un gesto più violento dà più effetto. La palla esce solo se fai una vera cavolata: una botta spropositata ("Troppo forte!"), un gesto laterale esagerato ("Troppo angolata!") o se la prendi con l'ultimo bordo della racchetta ("Stecca!").
-        </li>
-        <li>Il colore della scia mostra l'effetto: <span style="color:#ff9f43">arancio</span> = topspin, <span style="color:#4cc9f0">azzurro</span> = taglio, <span style="color:#c77dff">viola</span> = laterale.</li>
-        <li>Anche il punto della racchetta conta: colpire col bordo destro manda la palla a sinistra e viceversa.</li>
-        <li><b>Servizio</b>: scegli da dove servire muovendo la racchetta, poi <b>tieni premuto</b> (tasto del mouse, dito o barra spaziatrice) e <b>trascina</b> per scegliere l'effetto: avanti = lungo e veloce, indietro = corto e tagliato, di lato = a effetto, che curva e scarta al rimbalzo; in diagonale si combinano. Vedi in anteprima dove andrà la palla. <b>Rilascia</b> per servire; un clic o un tocco veloce = servizio base.</li>
-        <li>L'effetto dell'avversario conta: con la racchetta ferma un taglio va in rete, un topspin forte esce lungo e un effetto laterale ti devia la palla. Rispondi con un gesto deciso.</li>
-        <li>Vince chi arriva a 11 con almeno 2 punti di vantaggio.</li>
+        <li>fermo → <b>blocco</b></li>
+        <li>avanti → <b>topspin</b>, più forte = più veloce</li>
+        <li>palla <span class="red">rossa</span> (alta) + avanti → <b>schiacciata</b></li>
+        <li>indietro → <b>taglio</b>; piano su palla corta → <b>smorzata</b></li>
+        <li>di lato → <b>effetto laterale</b>, in diagonale → <b>tiro a giro</b></li>
       </ul>
-    </details>
+      <p><b>Servizio</b>: tieni premuto (mouse, spazio o levetta sul telefono), trascina per l'effetto e guarda l'anteprima, rilascia. Avanti = veloce, indietro = corto tagliato, di lato = a effetto.</p>
+      <p>Scia: <span class="c-top">arancio</span> topspin, <span class="c-back">azzurro</span> taglio, <span class="c-side">viola</span> laterale. Si sbaglia solo con una vera cavolata: botta spropositata, gesto laterale esagerato o palla presa col bordo estremo. A 11, con 2 punti di scarto.</p>
+    </div>
   </div>
 </div>
 

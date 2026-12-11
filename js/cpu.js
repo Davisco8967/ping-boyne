@@ -6,9 +6,9 @@ import { TABLE, DT, clamp, copyBall, dirOf, step, incomingTop, incomingSide } fr
 import { humanServe } from './shots.js';
 
 export const LEVELS = {
-  facile:    { name: 'Facile',    move: 1.6, react: 0.26, posErr: 0.08, err: 0.12, power: 0.78, spin: 0.4, aim: 0.35 },
-  normale:   { name: 'Normale',   move: 2.4, react: 0.19, posErr: 0.05, err: 0.06, power: 0.92, spin: 0.75, aim: 0.58 },
-  difficile: { name: 'Difficile', move: 3.4, react: 0.13, posErr: 0.025, err: 0.015, power: 1.05, spin: 1, aim: 0.74 },
+  facile:    { name: 'Facile',    move: 1.6, react: 0.26, posErr: 0.08, err: 0.12, power: 0.78, spin: 0.4, aim: 0.35, pop: 0.3 },
+  normale:   { name: 'Normale',   move: 2.4, react: 0.19, posErr: 0.05, err: 0.06, power: 0.92, spin: 0.75, aim: 0.58, pop: 0.2 },
+  difficile: { name: 'Difficile', move: 3.4, react: 0.13, posErr: 0.025, err: 0.015, power: 1.05, spin: 1, aim: 0.74, pop: 0.12 },
 };
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -86,7 +86,7 @@ export class Cpu {
     const topIn = incomingTop(ball);
     const r = Math.random();
     let o;
-    if (ball.y > 0.28 && r < 0.6 * L.spin + 0.2) {
+    if (ball.y > 0.24 && r < 0.6 * L.spin + 0.2) {
       o = { speed: rnd(17, 24) * L.power, top: 250, depth: rnd(1.0, 1.2) };
     } else if (topIn < -350 && r < 0.5) {
       o = { speed: rnd(5, 6.5), top: -rnd(200, 420) * L.spin, depth: rnd(0.65, 0.9) };
@@ -102,15 +102,23 @@ export class Cpu {
     o.side = Math.random() < 0.35 * L.spin ? rnd(-1000, 1000) * L.spin * clamp(o.speed / 10, 0.6, 1) : 0;
     o.cork = -o.side * 0.45;
     o.margin = 0.04;
+    // sotto pressione (palla veloce, tanto effetto, angolata) a volte si
+    // difende alzando la palla: occasione per la schiacciata
+    const pressure = (vin > 11 ? 1 : 0) + (Math.abs(topIn) > 600 ? 1 : 0) + (Math.abs(ball.x) > 0.55 ? 1 : 0) + (Math.abs(incomingSide(ball)) > 600 ? 1 : 0);
+    let popped = false;
+    if (Math.random() < 0.04 + L.pop * pressure * 0.5) {
+      o = { speed: rnd(5, 6.5), top: rnd(80, 250), depth: rnd(0.85, 1.15), margin: rnd(0.3, 0.5), side: 0, cork: 0, tx: o.tx * 0.6 };
+      popped = true;
+    }
 
     // Probabilità di errore: base + difficoltà del colpo ricevuto
-    let pErr = L.err;
+    let pErr = popped ? 0 : L.err;
     if (vin > 13) pErr += (vin - 13) * 0.02;
     if (Math.abs(topIn) > 700) pErr += 0.03;
     if (Math.abs(ball.x) > 0.65) pErr += 0.03;
     if (Math.abs(incomingSide(ball)) > 650) pErr += 0.04;
     let dvy = 0, label = null;
-    if (Math.random() < pErr) {
+    if (!popped && Math.random() < pErr) {
       const k = Math.random();
       if (k < 0.45) dvy = -rnd(0.7, 1.3);                 // in rete
       else if (k < 0.8) o.depth = rnd(1.5, 1.8);          // lunga

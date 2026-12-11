@@ -40,7 +40,7 @@ momento. Il gesto si scompone in tre "ingredienti" che si sommano:
 |---|---|
 | Racchetta ferma | blocco (sicuro, sfrutta la velocità della palla in arrivo) |
 | Spinta in avanti | drive, e più veloce topspin |
-| Spinta in avanti su palla alta (la palla si illumina di rosso) | schiacciata: velocissima, angoli larghi |
+| Spinta in avanti su palla alta (la palla si illumina di rosso già in volo) | schiacciata: velocissima, angoli larghi |
 | Tirare indietro | taglio: la palla galleggia e frena dopo il rimbalzo |
 | Tocco leggero all'indietro su palla corta | smorzata: muore vicino alla rete |
 | Movimento laterale | effetto laterale: curva in aria e scarta di lato al rimbalzo |
@@ -53,6 +53,15 @@ la palla fuori. Si sbaglia solo con una vera "cavolata":
   bassa; la schiacciata ne sopporta di più), esce lunga;
 - **Troppo angolata!**: un gesto laterale esagerato manda la palla larga;
 - **Stecca!**: la palla presa proprio con l'ultimo bordo della racchetta parte storta, alta e lenta.
+
+**Mirino**: mentre la palla arriva, un anello mostra dove la racchetta la incontrerà e un
+mirino sul tavolo avversario mostra dove la manderesti con la posizione e il gesto di quel
+momento (rosso = rischio di sbagliare). Si può spegnere nelle impostazioni.
+
+**Schiacciata**: si può fare quando la palla, dopo il rimbalzo nel tuo campo, sale oltre
+24 cm sopra il tavolo; la palla si illumina di rosso appena l'avversario la colpisce, così
+c'è tempo per prepararsi. Basta una spinta in avanti media, prima che la palla ricada. La
+CPU, quando è sotto pressione, a volte si difende alzando la palla.
 
 Su un telefono i gesti vengono amplificati, ma quelli più violenti sono compressi, così la
 botta esagerata resta rara. Il colore della scia mostra l'effetto (arancio topspin, azzurro taglio,
@@ -74,7 +83,7 @@ viceversa.
 Sul telefono: un tocco veloce fa il servizio base; per l'effetto si trascina la levetta in
 basso a sinistra (anche col pollice dell'altra mano) e si rilascia.
 
-La sensibilità e la qualità della grafica si regolano nel menu.
+Nel menu, in **Impostazioni**: sensibilità, qualità della grafica, mirino, audio.
 
 ## Fisica
 
@@ -117,9 +126,12 @@ Come funziona:
 
 - I due giocatori si trovano tramite **server MQTT pubblici e gratuiti** (EMQX, HiveMQ,
   Eclipse, shiftr.io, Mosquitto). Il gioco si collega a tutti quelli che rispondono, quindi
-  funziona anche se uno è fuori servizio.
-- Poi prova una **connessione diretta WebRTC** (più veloce). In alto a destra compare
-  "diretto".
+  funziona anche se uno è fuori servizio. Senza connessione diretta ogni messaggio parte da
+  tutti i server e vale la prima copia che arriva: il ritardo è quello del server più veloce.
+- Poi prova una **connessione diretta WebRTC** (più veloce), e se non riesce riprova. In
+  alto a destra compare "diretto". Le posizioni delle racchette viaggiano su un canale che
+  non aspetta i pacchetti persi (niente picchi di ritardo); colpi e punti su un canale
+  affidabile. Il ping mostrato è la mediana delle ultime misure.
 - Se la connessione diretta non riesce (alcune reti di scuole o uffici, reti mobili), i
   messaggi continuano a passare dal server: compare "via server" e si gioca lo stesso, con
   un po' più di ritardo.

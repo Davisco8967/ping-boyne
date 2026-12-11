@@ -333,6 +333,25 @@ export function solveServe(b0, p, o) {
   return aimMake(best.h, best.vy);
 }
 
+// Altezza massima che la pallina raggiungerà dopo il prossimo rimbalzo nel
+// campo `side` (-1 se non ci rimbalza): serve a capire in anticipo se sarà
+// una palla da schiacciare.
+export function apexAfterBounce(b, side, maxT = 2) {
+  const s = copyBall(b);
+  let bounced = false, apex = -1, done = false;
+  for (let t = 0; t < maxT && !done; t += DT) {
+    step(s, DT, (ty, sd) => {
+      if (ty === 'table') { if (bounced || sd !== side) done = true; else { bounced = true; apex = s.y; } }
+      else if (ty !== 'net') done = true;
+    });
+    if (bounced) {
+      if (s.y > apex) apex = s.y;
+      if (s.vy <= 0 && s.y < apex) done = true;
+    }
+  }
+  return bounced ? apex : -1;
+}
+
 // Componente di topspin (+) o taglio (-) di una pallina rispetto a chi la
 // riceve: positivo = topspin in arrivo.
 export function incomingTop(b) {
