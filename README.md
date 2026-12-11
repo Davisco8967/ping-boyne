@@ -33,19 +33,23 @@ Poi apri `http://localhost:8000`.
 
 L'altezza della racchetta è automatica. La pallina si colpisce da sola quando arriva sulla
 racchetta dopo il rimbalzo nel proprio campo; il colpo dipende dal **gesto** fatto in quel
-momento:
+momento. Il gesto si scompone in tre "ingredienti" che si sommano:
 
-| Gesto | Colpo |
+| Gesto | Effetto |
 |---|---|
 | Racchetta ferma | blocco (sicuro, sfrutta la velocità della palla in arrivo) |
-| Spinta in avanti | drive |
-| Spinta veloce | topspin |
-| Spinta su palla alta | schiacciata |
-| Tirare indietro | taglio (palla lenta che frena dopo il rimbalzo) |
-| Movimento laterale | palla angolata con effetto laterale |
+| Spinta in avanti | drive, e più veloce topspin; su palla alta schiacciata |
+| Tirare indietro | taglio: la palla galleggia e frena dopo il rimbalzo |
+| Movimento laterale | effetto laterale: curva in aria e scarta di lato al rimbalzo |
+| Diagonale | combinazioni: topspin a effetto, taglio laterale |
 
-Anche il punto d'impatto conta: col bordo destro la palla va a sinistra e viceversa.
-Servizio: clic, tocco o spazio; oppure un gesto (avanti = veloce, indietro = tagliato).
+Ogni ingrediente cresce col gesto ma si satura: un gesto violento dà più effetto, non manda
+la palla fuori. Il colore della scia mostra l'effetto (arancio topspin, azzurro taglio,
+viola laterale). Anche il punto d'impatto conta: col bordo destro la palla va a sinistra e
+viceversa.
+
+Servizio: clic, tocco o spazio per quello base; oppure un gesto (avanti = lungo e veloce,
+indietro = corto e tagliato, di lato = a effetto che scarta al rimbalzo, anche combinati).
 La sensibilità si regola nel menu.
 
 ## Fisica
@@ -53,14 +57,18 @@ La sensibilità si regola nel menu.
 Tutto è in unità reali: tavolo 2,74 × 1,525 m, rete 15,25 cm, pallina da 40 mm.
 
 - Gravità, resistenza dell'aria ed **effetto Magnus**: il topspin fa scendere la palla,
-  il taglio la sostiene, l'effetto laterale la fa curvare.
+  il taglio la sostiene, l'effetto laterale la fa curvare (fino a circa 135 giri al
+  secondo, come i giocatori veri).
+- **Effetto a cavatappi** (rotazione attorno alla direzione di volo): in aria non si vede,
+  ma al rimbalzo fa scartare la palla di lato.
 - **Rimbalzo con attrito**: la rotazione cambia il rimbalzo (il topspin scappa in avanti
   e basso, il taglio frena e si alza).
 - **Rete** e nastro: la palla può fermarsi sulla rete o scavalcarla.
-- **Effetto in arrivo**: un taglio preso con la racchetta ferma va in rete, un topspin
-  forte bloccato esce lungo.
-- Il colpo viene calcolato simulando la traiettoria completa fino al punto scelto dal
-  gesto. Gli errori arrivano solo con gesti esagerati o contro molto effetto.
+- **Effetto in arrivo**: con la racchetta ferma un taglio va in rete, un topspin forte
+  esce lungo e un effetto laterale devia la palla di lato.
+- Il colpo viene calcolato simulando la traiettoria completa (curva compresa) fino al punto
+  scelto dal gesto. Gli errori arrivano dall'effetto dell'avversario preso in modo passivo,
+  non dalla forza del gesto.
 - Il gioco scorre al 72% della velocità reale per dare il tempo di reagire.
 
 Regole: a 11 con almeno 2 punti di scarto, servizio ogni 2 punti (ogni punto dal 10-10),

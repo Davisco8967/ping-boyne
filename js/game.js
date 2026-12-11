@@ -112,15 +112,25 @@ export class Game {
     }
   }
 
+  // La racchetta colpisce la palla se, negli ultimi 150 ms, è passata
+  // attraverso la sua traiettoria: così un gesto laterale o all'indietro
+  // "spazza" la palla invece di mancarla.
   checkHit(p) {
     const r = this.rally, b = this.ball, pad = this.pads[p];
     const rel = b.z - pad.z, prev = pad.prevRel;
     pad.prevRel = rel;
     if (this.phase !== 'rally' || !r || r.over || r.hitter === p || r.bounces[p] !== 1) return false;
     if (b.vz * P.dirOf(p) > 0.5) return false;                 // si allontana
-    if (Math.abs(b.x - pad.x) > REACH) return false;
     if (b.y < P.TABLE.FLOOR + 0.12 || b.y > 1.3) return false;
-    return rel * prev <= 0 || Math.abs(rel) < 0.12;
+    let x0 = pad.x, x1 = pad.x, z0 = pad.z, z1 = pad.z;
+    const now = performance.now();
+    for (const h of pad.hist || []) {
+      if (now - h.t > 150) continue;
+      if (h.x < x0) x0 = h.x; if (h.x > x1) x1 = h.x;
+      if (h.z < z0) z0 = h.z; if (h.z > z1) z1 = h.z;
+    }
+    if (b.x < x0 - REACH || b.x > x1 + REACH) return false;
+    return rel * prev <= 0 || (b.z > z0 - 0.12 && b.z < z1 + 0.12);
   }
 
   // ---------------------------------------------------------------- regole
@@ -216,6 +226,9 @@ export class Game {
     const tap = input.takeServe();
     const t = input.target(me);
     myPad.x = t.x; myPad.z = t.z;
+    const now = performance.now();
+    (myPad.hist || (myPad.hist = [])).push({ t: now, x: t.x, z: t.z });
+    while (myPad.hist.length && now - myPad.hist[0].t > 200) myPad.hist.shift();
 
     if (this.mode === 'online') {
       const pd = this.pads[this.other];
@@ -229,8 +242,8 @@ export class Game {
     if (this.phase === 'serve') {
       if (this.server === me && this.serveT > 0.35) {
         const sw = input.swing();
-        if (tap || Math.abs(sw.fwd) > 2.5) {
-          this.localHit(me, humanServe(myPad, tap && Math.abs(sw.fwd) < 2.5 ? null : sw, me), true);
+        if (tap || Math.abs(sw.fwd) > 2.5 || Math.abs(sw.lat) > 6) {
+          this.localHit(me, humanServe(myPad, tap && Math.abs(sw.fwd) < 2.5 && Math.abs(sw.lat) < 6 ? null : sw, me), true);
         }
       } else if (this.cpu && this.server === this.cpu.p) {
         this.cpuServeT -= dt;

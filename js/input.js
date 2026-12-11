@@ -124,14 +124,17 @@ export class Input {
   }
 
   // Velocità della mano (m/s): il valore con |fwd| massimo negli ultimi 160 ms,
-  // misurato su finestre di 70 ms. fwd > 0 = verso la rete.
+  // misurato su finestre di 45 ms. fwd > 0 = verso la rete.
   swing() {
     const now = performance.now(), S = this.samples;
     let best = { fwd: 0, lat: 0 };
     for (let i = S.length - 1; i >= 0 && now - S[i].t < 160; i--) {
-      let dx = 0, dz = 0;
-      for (let j = i; j >= 0 && S[i].t - S[j].t < 70; j--) { dx += S[j].dx; dz += S[j].dz; }
-      const fwd = -dz / 0.07, lat = dx / 0.07;
+      let dx = 0, dz = 0, j = i;
+      for (; j >= 0 && S[i].t - S[j].t < 45; j--) { dx += S[j].dx; dz += S[j].dz; }
+      // durata reale del tratto: dall'evento precedente al primo considerato
+      const t0 = j >= 0 ? S[j].t : S[j + 1].t - 16;
+      const span = Math.max((S[i].t - t0) / 1000, 0.012);
+      const fwd = -dz / span, lat = dx / span;
       if (Math.abs(fwd) > Math.abs(best.fwd)) best = { fwd, lat };
       else if (Math.abs(fwd) < 1.2 && Math.abs(lat) > Math.abs(best.lat) && Math.abs(best.fwd) < 1.2) best = { fwd: best.fwd, lat };
     }

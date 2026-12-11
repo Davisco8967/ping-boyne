@@ -2,7 +2,7 @@
 // Usa la stessa fisica e le stesse regole del giocatore: si sposta con una
 // velocità limitata, reagisce con un certo ritardo e a volte sbaglia.
 
-import { TABLE, DT, clamp, copyBall, dirOf, step, incomingTop } from './physics.js';
+import { TABLE, DT, clamp, copyBall, dirOf, step, incomingTop, incomingSide } from './physics.js';
 
 export const LEVELS = {
   facile:    { name: 'Facile',    move: 1.6, react: 0.26, posErr: 0.08, err: 0.12, power: 0.78, spin: 0.4, aim: 0.35 },
@@ -94,7 +94,9 @@ export class Cpu {
       o = { speed: rnd(11, 16) * L.power, top: rnd(450, 750) * L.spin, depth: rnd(1.0, 1.2) };
     }
     o.tx = clamp(gauss() * L.aim * 0.6 + rnd(-L.aim, L.aim) * 0.5, -0.62, 0.62) * rs;
-    o.side = Math.random() < 0.25 * L.spin ? rnd(-300, 300) : 0;
+    // a volte un colpo con effetto laterale (curva in aria e scarto al rimbalzo)
+    o.side = Math.random() < 0.3 * L.spin ? rnd(-700, 700) * L.spin * clamp(o.speed / 10, 0.6, 1) : 0;
+    o.cork = -o.side * 0.45;
     o.margin = 0.04;
 
     // Probabilità di errore: base + difficoltà del colpo ricevuto
@@ -102,6 +104,7 @@ export class Cpu {
     if (vin > 13) pErr += (vin - 13) * 0.02;
     if (Math.abs(topIn) > 500) pErr += 0.04;
     if (Math.abs(ball.x) > 0.65) pErr += 0.03;
+    if (Math.abs(incomingSide(ball)) > 450) pErr += 0.05;
     let dvy = 0, label = null;
     if (Math.random() < pErr) {
       const k = Math.random();
@@ -123,7 +126,8 @@ export class Cpu {
     else if (r < 0.6) o = { depth: rnd(1.1, 1.25), top: rnd(250, 450) * L.power, own: 1.1 };
     else o = { depth: rnd(0.75, 1.0), top: rnd(100, 250), own: 0.95 };
     o.tx = rnd(-0.55, 0.55) * L.aim * 1.4 * rs;
-    o.side = Math.random() < 0.4 * L.spin ? rnd(-300, 300) : 0;
+    o.side = Math.random() < 0.45 * L.spin ? rnd(-750, 750) * L.spin : 0;
+    o.cork = -o.side * 0.27;
     return { o, label: o.top < -300 ? 'Servizio tagliato' : null };
   }
 }

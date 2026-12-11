@@ -4,75 +4,109 @@
 // fwd > 0 verso la rete, lat > 0 verso destra. Il colpo viene scelto dal gesto,
 // poi physics.solveShot calcola la traiettoria reale che arriva sul bersaglio.
 
-import { TABLE, clamp, dirOf, incomingTop, solveShot, solveServe } from './physics.js';
+import { TABLE, clamp, dirOf, incomingTop, incomingSide, solveShot, solveServe } from './physics.js';
 
 const rightSign = (p) => (p === 0 ? 1 : -1);
+
+// Il gesto viene tradotto in tre "ingredienti" che si sommano, come nel ping
+// pong vero:
+//   pw = spinta in avanti  -> velocità e topspin
+//   pb = tirare indietro   -> taglio (backspin)
+//   pl = moto laterale     -> effetto laterale (la palla curva in aria) più un
+//                             po' di effetto "a cavatappi" (devia al rimbalzo)
+// Ogni ingrediente cresce col gesto ma si satura: un gesto più violento non
+// manda la palla fuori, dà solo un po' più di effetto.
+const sat = (v, k) => 1 - Math.exp(-Math.max(0, v) / k);
+
+export function gestureParts(sw) {
+  const g = sw ? sw.fwd : 0, l = sw ? sw.lat : 0;
+  return { pw: sat(g, 6), pb: sat(-g - 0.8, 4), pl: Math.sign(l) * sat(Math.abs(l) - 0.8, 5) };
+}
+
+export const MAX_SIDE = 850;    // rad/s (~135 giri al secondo)
+export const MAX_CORK = 380;
 
 // Sceglie il colpo del giocatore umano. Restituisce { o, dvy, label }:
 // o = parametri per solveShot (coordinate mondo), dvy = errore verticale
 // dovuto all'effetto in arrivo se si colpisce in modo passivo.
 export function humanShot(ball, pad, sw, p) {
   const rs = rightSign(p);
-  const g = sw.fwd, lat = sw.lat;
+  const { pw, pb, pl } = gestureParts(sw);
   const vin = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz);
   const topIn = incomingTop(ball);
+  const sideIn = incomingSide(ball);
   const bx = ball.x * rs, px = pad.x * rs;
+  const block = clamp(0.5 * vin + 2, 5.5, 10);
   let speed, top, depth, margin = 0.035, label = null;
+  const al = Math.abs(pl);
 
-  if (g < -1.2) {                       // tira indietro: taglio
-    const k = Math.min(-g, 8);
-    speed = 5 + k * 0.3; top = -(220 + k * 50); depth = 0.7 + k * 0.04; margin = 0.06;
-    if (k > 2.5) label = 'Taglio';
-  } else if (g < 1.5) {                 // racchetta quasi ferma: blocco
-    speed = clamp(0.55 * vin + 2, 5.5, 12);
-    top = 60 + Math.max(0, topIn) * 0.25; depth = 0.95;
-  } else if (ball.y > 0.27 && g > 4.5) { // palla alta e gesto deciso: schiacciata
-    speed = Math.min(17 + (g - 4.5) * 0.9, 27); top = 150; depth = 1.15;
+  if (pb > 0.2) {
+    // taglio: più tiri indietro, più la palla frena e "galleggia"
+    speed = 5 + pb * 2.2; top = -(180 + pb * 720); depth = 0.7 + pb * 0.25; margin = 0.06;
+  } else if (ball.y > 0.27 && pw > 0.55) {
+    // schiacciata su palla alta: veloce e quasi piatta
+    speed = 16 + (pw - 0.55) * 22; top = 160; depth = 1.12;
     label = 'Smash!';
-  } else if (g < 5.5) {                 // spinta in avanti: drive
-    speed = 8 + (g - 1.5) * 1.3; top = 250 + (g - 1.5) * 70; depth = 1.0 + (g - 1.5) * 0.03;
-  } else {                              // gesto ampio: topspin
-    speed = Math.min(13 + (g - 5.5) * 0.6, 19); top = Math.min(560 + (g - 5.5) * 40, 820); depth = 1.15;
-    label = 'Topspin';
+  } else {
+    // dal blocco al topspin, senza salti
+    speed = block + (16 - block) * pw;
+    top = 60 + pw * 820 + Math.max(0, topIn) * 0.2 * (1 - pw);
+    depth = 0.95 + pw * 0.2;
   }
-  // troppa forza: la palla esce lunga
-  if (g > 15) depth += (g - 15) * 0.09;
 
-  // Direzione: dove sposti la racchetta e con che parte la colpisci.
-  let tx = bx * 0.25 + lat * 0.15 + (bx - px) * 1.2;
-  tx = clamp(tx, -0.63, 0.63);
-  if (Math.abs(lat) > 8) tx += Math.sign(lat) * (Math.abs(lat) - 8) * 0.05; // troppo angolato
-  const side = clamp(-lat * 50, -380, 380);
-  if (!label && Math.abs(side) > 220) label = 'Effetto';
+  // effetto laterale: la palla parte da un lato e rientra curvando; il
+  // cavatappi la fa scartare di lato quando rimbalza
+  if (pb > 0.2) speed = Math.max(speed, 5 + al * 2);
+  else speed -= al * 2;           // l'effetto toglie un po' di velocità
+  // sulle palle lente la stessa rotazione curva di più: la limitiamo un po'
+  const sk = clamp(speed / 10, 0.6, 1) * (label === 'Smash!' ? 0.4 : 1);
+  const side = -pl * MAX_SIDE * sk, cork = pl * MAX_CORK * sk;
 
-  // Effetto in arrivo: se si colpisce "passivi" il topspin fa uscire la palla
-  // alta e lunga, il taglio la manda in rete.
-  const active = clamp((Math.abs(g) - 0.6) / 3, 0, 1);
+  if (!label) {
+    if (al > 0.45 && pb > 0.2) label = 'Taglio laterale';
+    else if (al > 0.45 && pw > 0.35) label = 'Topspin a effetto';
+    else if (al > 0.5) label = 'Effetto laterale';
+    else if (pw > 0.5) label = 'Topspin';
+    else if (pb > 0.6) label = 'Taglio';
+  }
+
+  // Direzione: verso dove muovi la racchetta e con che parte la colpisci.
+  const tx = clamp(bx * 0.2 + pl * 0.42 + (bx - px) * 1.0, -0.62, 0.62);
+
+  // Effetto in arrivo, solo se si colpisce "passivi" (racchetta quasi ferma):
+  // il topspin manda la palla lunga, il taglio in rete, l'effetto laterale la
+  // devia di lato. Con un gesto deciso lo si annulla.
+  const active = Math.min(1, Math.max(pw, pb, al) * 1.6);
   const passive = 1 - active;
-  depth += passive * clamp(topIn, 0, 800) / 800 * 0.3;
-  const dvy = -passive * clamp(-topIn, 0, 800) / 800 * 1.3;
+  depth += passive * clamp(topIn, 0, 900) / 900 * 0.45;
+  const dvy = -passive * clamp(-topIn, 0, 900) / 900 * 1.4;
+  const txIn = passive * clamp(sideIn, -900, 900) / 900 * 0.45;
 
-  return { o: { tx: tx * rs, depth, speed, top, side, margin }, dvy, label };
+  return { o: { tx: (tx + txIn) * rs, depth, speed, top, side, cork, margin }, dvy, label };
 }
 
 // Servizio del giocatore umano, dal gesto (o da un clic/tocco = servizio base).
+//   avanti  -> lungo e veloce con topspin
+//   indietro-> corto e tagliato (può tornare indietro verso la rete)
+//   di lato -> effetto laterale fortissimo che curva e scarta al rimbalzo
+// Le combinazioni (indietro + lato, avanti + lato) si sommano.
 export function humanServe(pad, sw, p) {
   const rs = rightSign(p);
-  const g = sw ? sw.fwd : 0, lat = sw ? sw.lat : 0;
-  let o, label = null;
-  if (g > 2.5) {
-    const k = Math.min(g - 2.5, 7);
-    o = { depth: 1.12 + k * 0.025, top: 260 + k * 40, own: 1.1 };
-    if (k > 3) label = 'Servizio veloce';
-  } else if (g < -2.5) {
-    const k = Math.min(-g - 2.5, 7);
-    o = { depth: 0.55, top: -(320 + k * 40), own: 0.95 };
-    label = 'Servizio tagliato';
-  } else {
-    o = { depth: 0.85, top: 150, own: 0.95 };
-  }
-  o.tx = clamp(pad.x * rs * 0.3 + lat * 0.12, -0.6, 0.6) * rs;
-  o.side = clamp(-lat * 45, -350, 350);
+  const { pw, pb, pl } = gestureParts(sw);
+  const al = Math.abs(pl);
+  const o = {
+    depth: 0.85 + pw * 0.38 - pb * 0.33,
+    own: 0.95 + pw * 0.2 - pb * 0.05,
+    top: 120 + pw * 600 - pb * 900 - (1 - pw - pb) * al * 80,
+    side: -pl * 800,
+    cork: pl * 220,
+  };
+  o.tx = clamp(pad.x * rs * 0.25 + pl * 0.4, -0.6, 0.6) * rs;
+  let label = null;
+  if (al > 0.45 && pb > 0.3) label = 'Servizio laterale tagliato';
+  else if (al > 0.45) label = 'Servizio a effetto';
+  else if (pb > 0.45) label = 'Servizio tagliato';
+  else if (pw > 0.6) label = 'Servizio veloce';
   return { o, label };
 }
 

@@ -170,7 +170,7 @@ function flight(s, maxT) {
   return { land: false, clear };
 }
 
-function makeShot(b0, d, aimX, depth, h, vy, top, side) {
+function makeShot(b0, d, aimX, depth, h, vy, top, side, cork = 0) {
   const s = copyBall(b0);
   s.roll = false; s.dead = false; s.still = 0; s.floorHit = false;
   let dx = aimX - b0.x, dz = d * depth - b0.z;
@@ -178,14 +178,15 @@ function makeShot(b0, d, aimX, depth, h, vy, top, side) {
   dx /= n; dz /= n;
   s.vx = dx * h; s.vy = vy; s.vz = dz * h;
   // asse del topspin = su × direzione orizzontale
-  s.wx = top * dz; s.wy = side; s.wz = -top * dx;
+  // + effetto "a cavatappi" attorno alla direzione di volo: devia al rimbalzo
+  s.wx = top * dz + cork * dx; s.wy = side; s.wz = -top * dx + cork * dz;
   return s;
 }
 
 function landDepth(r, d) { return r.land ? r.z * d : r.own ? -10 : 99; }
 
-function solveVy(b0, d, aimX, depth, h, top, side, margin) {
-  const clearAt = (vy) => flight(makeShot(b0, d, aimX, depth, h, vy, top, side), 2.5).clear;
+function solveVy(b0, d, aimX, depth, h, top, side, margin, cork) {
+  const clearAt = (vy) => flight(makeShot(b0, d, aimX, depth, h, vy, top, side, cork), 2.5).clear;
   let lo = -14, hi = 9;
   if (clearAt(hi) < margin) return { tooSlow: true };
   for (let i = 0; i < 22; i++) {
@@ -193,15 +194,15 @@ function solveVy(b0, d, aimX, depth, h, top, side, margin) {
     if (clearAt(mid) >= margin) hi = mid; else lo = mid;
   }
   const vyC = hi;
-  const r0 = flight(makeShot(b0, d, aimX, depth, h, vyC, top, side), 2.5);
+  const r0 = flight(makeShot(b0, d, aimX, depth, h, vyC, top, side, cork), 2.5);
   if (landDepth(r0, d) > depth) return { tooFast: true, vy: vyC, r: r0 };
   lo = vyC; hi = vyC + 9;
-  const rHi = flight(makeShot(b0, d, aimX, depth, h, hi, top, side), 3);
+  const rHi = flight(makeShot(b0, d, aimX, depth, h, hi, top, side, cork), 3);
   if (landDepth(rHi, d) < depth) return { tooSlow: true };
   let r = r0;
   for (let i = 0; i < 20; i++) {
     const mid = (lo + hi) / 2;
-    const rm = flight(makeShot(b0, d, aimX, depth, h, mid, top, side), 3);
+    const rm = flight(makeShot(b0, d, aimX, depth, h, mid, top, side, cork), 3);
     if (landDepth(rm, d) > depth) hi = mid; else { lo = mid; r = rm; }
   }
   return { ok: true, vy: lo, r };
@@ -214,20 +215,20 @@ function solveVy(b0, d, aimX, depth, h, top, side, margin) {
 export function solveShot(b0, p, o) {
   const d = dirOf(p);
   let aimX = o.tx, h = o.speed, res = null;
-  for (let iter = 0; iter < 2; iter++) {
+  for (let iter = 0; iter < 5; iter++) {
     h = o.speed;
     for (let k = 0; k < 16; k++) {
-      res = solveVy(b0, d, aimX, o.depth, h, o.top, o.side, o.margin);
+      res = solveVy(b0, d, aimX, o.depth, h, o.top, o.side, o.margin, o.cork || 0);
       if (res.ok) break;
       if (res.tooFast) h *= 0.9; else h = Math.min(h * 1.12, 30);
     }
     if (!res.r || !res.r.land) break;
     const err = o.tx - res.r.x;
     if (Math.abs(err) < 0.01) break;
-    aimX += err;
+    aimX = clamp(aimX + err, -3, 3);
   }
   const vy = res && res.vy !== undefined ? res.vy : 2.5;
-  const s = makeShot(b0, d, aimX, o.depth, h, vy, o.top, o.side);
+  const s = makeShot(b0, d, aimX, o.depth, h, vy, o.top, o.side, o.cork || 0);
   return s;
 }
 
@@ -251,7 +252,7 @@ function serveFlight(s) {
       const f = pz / (pz - s.z);
       clear = py + (s.y - py) * f - (TABLE.NET_H + R);
     }
-    if (s.vy < 0 && s.y < R && Math.abs(s.x) <= HW + 0.5 && Math.abs(s.z) <= HL + 0.5) {
+    if (s.vy < 0 && s.y < R && Math.abs(s.x) <= HW + 3 && Math.abs(s.z) <= HL + 0.5) {
       s.y = R; bounce(s, E_TABLE, MU_TABLE); s.roll = false;
       ev('table', sideOfZ(s.z));
     }
@@ -270,7 +271,8 @@ export function solveServe(b0, p, o) {
     let dx = aimX - b0.x, dz = d * o.depth - b0.z;
     const n = Math.sqrt(dx * dx + dz * dz); dx /= n; dz /= n;
     s.vx = dx * h; s.vy = vy; s.vz = dz * h;
-    s.wx = o.top * dz; s.wy = o.side; s.wz = -o.top * dx;
+    const ck = o.cork || 0;
+    s.wx = o.top * dz + ck * dx; s.wy = o.side; s.wz = -o.top * dx + ck * dz;
     s.roll = false;
     return s;
   };
@@ -286,7 +288,7 @@ export function solveServe(b0, p, o) {
     return lo;
   };
   let best = null;
-  for (let iter = 0; iter < 2; iter++) {
+  for (let iter = 0; iter < 5; iter++) {
     let lo = 1.5, hi = 14;
     for (let i = 0; i < 18; i++) {
       const h = (lo + hi) / 2;
@@ -306,7 +308,7 @@ export function solveServe(b0, p, o) {
     if (!best.r.second) break;
     const err = o.tx - best.r.second.x;
     if (Math.abs(err) < 0.01) break;
-    aimX += err * 0.9;
+    aimX = clamp(aimX + err, -3, 3);
   }
   return aimMake(best.h, best.vy);
 }
@@ -318,3 +320,8 @@ export function incomingTop(b) {
   const dx = b.vx / h, dz = b.vz / h;
   return b.wx * dz - b.wz * dx;
 }
+
+// Effetto laterale in arrivo: positivo = la palla curva verso la destra di chi
+// la riceve (wy < 0 la fa curvare a destra rispetto al verso di volo, che per
+// chi la riceve è la sinistra).
+export function incomingSide(b) { return b.wy; }

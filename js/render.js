@@ -6,7 +6,11 @@ import * as THREE from './vendor/three.module.min.js';
 import { TABLE, R, clamp } from './physics.js';
 
 const BALL_VIS = 0.028;     // raggio disegnato (un po' più grande del reale per vederla bene)
-const PAD_SCALE = 1.45;     // racchette un po' più grandi del reale
+const PAD_SCALE = 1.45;
+const COL = {
+  top: new THREE.Color(0xff9f43), back: new THREE.Color(0x4cc9f0),
+  side: new THREE.Color(0xc77dff), none: new THREE.Color(0xffffff),
+};     // racchette un po' più grandi del reale
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -186,6 +190,7 @@ export class Renderer {
       m.visible = false; this.scene.add(m); this.trail.push(m);
     }
     this.hist = [];
+    this.spinColor = new THREE.Color(0xffffff);
   }
 
   makePaddle() {
@@ -275,14 +280,20 @@ export class Renderer {
     this.ball.visible = !!game;
     this.placeShadow(this.ballShadow, b.x, b.y, b.z, 0.07, !!game);
 
-    // scia
+    // scia, colorata in base all'effetto: arancio = topspin, azzurro = taglio,
+    // viola = effetto laterale, bianco = poco effetto
     const sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+    const hs = Math.sqrt(b.vx * b.vx + b.vz * b.vz) || 1;
+    const top = (b.wx * b.vz - b.wz * b.vx) / hs, sd = Math.abs(b.wy);
+    const target = sd > 280 && sd > Math.abs(top) * 0.7 ? COL.side
+      : top > 250 ? COL.top : top < -250 ? COL.back : COL.none;
+    this.spinColor.lerp(target, 0.25);
     this.hist.unshift([b.x, b.y + BALL_VIS - R, b.z]);
     if (this.hist.length > 20) this.hist.pop();
     this.trail.forEach((m, i) => {
       const h = this.hist[(i + 1) * 2];
       m.visible = !!game && !!h && sp > 4;
-      if (m.visible) { m.position.set(h[0], h[1], h[2]); m.material.opacity = 0.28 * (1 - i / 10); }
+      if (m.visible) { m.position.set(h[0], h[1], h[2]); m.material.opacity = 0.55 * (1 - i / 10); m.material.color.copy(this.spinColor); }
     });
 
     // racchette
