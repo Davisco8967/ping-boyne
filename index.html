@@ -3,34 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#121721">
+<meta name="theme-color" content="#05070c">
 <title>Ping Boyne — ping pong 3D online</title>
+<meta name="description" content="Ping pong 3D nel browser con fisica reale degli effetti: gioca contro il computer, allenati sui bersagli o sfida un amico online. Gratis, senza installare nulla.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Ping Boyne — ping pong 3D online">
+<meta property="og:description" content="Effetti veri, schiacciate, super colpi e partite online 1 contro 1. Nel browser, gratis.">
+<meta property="og:image" content="img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <canvas id="scene"></canvas>
 <div id="vignette"></div>
 
+<div id="loading">
+  <div class="logo"><i class="mark"></i><span class="thin">PING</span><span class="bold">BOYNE</span></div>
+  <div class="bar"><i></i></div>
+</div>
+
 <div id="hud" hidden>
   <div id="score">
     <div class="pl me"><i class="srv" id="srv0"></i><span class="name" id="name0">Tu</span><span class="pts" id="pts0">0</span></div>
     <div class="pl op"><span class="pts" id="pts1">0</span><span class="name" id="name1">CPU</span><i class="srv" id="srv1"></i></div>
   </div>
+  <div id="rally"><span id="rallyN">0</span><small>colpi</small></div>
   <div id="conn"></div>
+  <div id="replayTag" hidden>REPLAY <small>clic o tocco per saltare</small></div>
   <div id="banner"><div id="bannerMain"></div><div id="bannerSub"></div></div>
   <div id="shotLabel"></div>
+  <div id="floats"></div>
   <div id="aimPad">
     <div class="pad"><span class="ax up">Veloce</span><span class="ax down">Corto tagliato</span><span class="ax left">Effetto</span><span class="ax right">Effetto</span><i id="aimDot"></i></div>
     <div id="aimLabel">Servizio base</div>
   </div>
+  <div id="superBar" hidden><div class="track"><i id="superFill"></i></div><span id="superTxt">SUPER</span></div>
+  <button id="btnSuper" hidden>SUPER</button>
+  <div id="emoteBar" hidden>
+    <button id="btnEmote" class="round" aria-label="Reazioni">&#9786;</button>
+    <div id="emoteList" hidden><button data-e="0">👍</button><button data-e="1">🔥</button><button data-e="2">😮</button><button data-e="3">🤝</button></div>
+  </div>
   <div id="hint"></div>
-  <button id="btnPause" class="icon" aria-label="Pausa">&#10074;&#10074;</button>
+  <div id="topBtns">
+    <button id="btnFull" class="round" aria-label="Schermo intero">&#x26F6;</button>
+    <button id="btnPause" class="round" aria-label="Pausa">&#10074;&#10074;</button>
+  </div>
 </div>
 
 <div id="pause" class="overlay" hidden>
   <div class="card small">
     <h2 id="pauseTitle">Pausa</h2>
     <p id="pauseText">Clicca su Riprendi per continuare.</p>
+    <div class="mini-set">
+      <label>Effetti <input type="range" id="pSfx" min="0" max="1" step="0.05"></label>
+      <label>Musica <input type="range" id="pMusic" min="0" max="1" step="0.05"></label>
+    </div>
     <button id="btnResume" class="primary">Riprendi</button>
     <button id="btnLeave" class="ghost">Esci al menu</button>
   </div>
@@ -43,24 +75,35 @@
       <p class="tag">Table tennis 3D · online</p>
     </header>
 
+    <label class="namefield"><span>Il tuo nome</span><input id="nameInput" maxlength="14" placeholder="Giocatore" autocomplete="nickname" spellcheck="false"></label>
+
     <section class="block">
-      <div class="label">Contro il computer</div>
+      <div class="label">Gioca</div>
+      <div class="seg two" id="rules">
+        <button data-r="classic">Classica</button><button data-r="arcade">Arcade <small>super colpi</small></button>
+      </div>
       <div class="seg" id="levels">
         <button data-l="facile">Facile</button><button data-l="normale">Normale</button><button data-l="difficile">Difficile</button>
       </div>
-      <button id="btnCpu" class="primary wide">Gioca <span class="arr">&rarr;</span></button>
+      <button id="btnCpu" class="primary wide">Contro il computer <span class="arr">&rarr;</span></button>
+      <button id="btnTrain" class="line wide mt">Allenamento: bersagli <small id="bestTrain"></small></button>
     </section>
 
     <section class="block">
       <div class="label">Online 1 contro 1</div>
       <div id="onlineBtns">
-        <button id="btnHost" class="line wide">Crea partita</button>
+        <button id="btnQuick" class="line wide accent">Partita rapida <small>contro chi è online</small></button>
+        <button id="btnHost" class="line wide mt">Crea partita con un amico</button>
         <div class="row join"><input id="codeInput" maxlength="5" placeholder="CODICE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="btnJoin" class="line">Entra</button></div>
       </div>
       <div id="hostBox" hidden>
         <p class="small-t">Dai questo codice al tuo amico</p>
         <div id="roomCode">-----</div>
-        <div class="row"><button id="btnCopy" class="line">Copia link invito</button><button id="btnCancel" class="ghost">Annulla</button></div>
+        <div class="row"><button id="btnCopy" class="line">Invita</button><button id="btnCancel" class="ghost">Annulla</button></div>
+      </div>
+      <div id="quickBox" hidden>
+        <div class="radar"><i></i><i></i><i></i></div>
+        <div class="row"><button id="btnQuickCancel" class="ghost">Annulla</button></div>
       </div>
       <p id="lobbyStatus" class="status"></p>
     </section>
@@ -68,6 +111,7 @@
     <footer class="menu-foot">
       <button id="btnSettings" class="link"><i class="ico gear"></i>Impostazioni</button>
       <button id="btnHelp" class="link"><i class="ico help"></i>Come si gioca</button>
+      <button id="btnInfo" class="link"><i class="ico info"></i>Info</button>
     </footer>
   </div>
 
@@ -79,10 +123,20 @@
       <input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="1">
     </div>
     <div class="set">
+      <label>Volume effetti <output id="sfxOut"></output></label>
+      <input type="range" id="sfxVol" min="0" max="1" step="0.05">
+    </div>
+    <div class="set">
+      <label>Volume musica <output id="musicOut"></output></label>
+      <input type="range" id="musicVol" min="0" max="1" step="0.05">
+    </div>
+    <div class="set">
       <label for="gfx">Grafica</label>
       <select id="gfx"><option value="auto">Automatica</option><option value="alta">Alta</option><option value="media">Media</option><option value="bassa">Bassa (più veloce)</option></select>
     </div>
     <label class="toggle"><input type="checkbox" id="aimOpt"><span></span>Mirino del colpo <small>mostra dove andrà la palla</small></label>
+    <label class="toggle"><input type="checkbox" id="replayOpt"><span></span>Replay dei punti più belli <small>contro il computer</small></label>
+    <label class="toggle"><input type="checkbox" id="shakeOpt"><span></span>Scossoni e lampi <small>sulle schiacciate</small></label>
     <label class="toggle"><input type="checkbox" id="mute"><span></span>Senza audio</label>
   </div>
 
@@ -91,7 +145,7 @@
     <h2>Come si gioca</h2>
     <div class="help">
       <p><b>Muovi</b> mouse, touchpad o dito: la racchetta ti segue, l'altezza è automatica. La palla si colpisce da sola quando arriva sulla racchetta. <b>Esc</b> = pausa.</p>
-      <p><b>Mira</b>: l'anello mostra dove la racchetta incontrerà la palla, il mirino sul tavolo dove la manderai. Colpirla col bordo destro della racchetta la manda a sinistra e viceversa.</p>
+      <p><b>Mira</b>: l'anello mostra dove la racchetta incontrerà la palla, il mirino sul tavolo dove la manderai. Col bordo destro della racchetta la palla va a sinistra e viceversa.</p>
       <p><b>Il gesto decide il colpo</b> (si combinano):</p>
       <ul>
         <li>fermo → <b>blocco</b></li>
@@ -100,8 +154,22 @@
         <li>indietro → <b>taglio</b>; piano su palla corta → <b>smorzata</b></li>
         <li>di lato → <b>effetto laterale</b>, in diagonale → <b>tiro a giro</b></li>
       </ul>
-      <p><b>Servizio</b>: tieni premuto (mouse, spazio o levetta sul telefono), trascina per l'effetto e guarda l'anteprima, rilascia. Avanti = veloce, indietro = corto tagliato, di lato = a effetto.</p>
-      <p>Scia: <span class="c-top">arancio</span> topspin, <span class="c-back">azzurro</span> taglio, <span class="c-side">viola</span> laterale. Si sbaglia solo con una vera cavolata: botta spropositata, gesto laterale esagerato o palla presa col bordo estremo. A 11, con 2 punti di scarto.</p>
+      <p><b>Servizio</b>: tieni premuto (mouse, spazio o levetta sul telefono), trascina per l'effetto e guarda l'anteprima, rilascia.</p>
+      <p><b>Arcade</b>: giocando bene si carica la barra <b>SUPER</b>. Quando è piena premi <b>E</b>, <b>Shift</b>, il tasto destro del mouse o il pulsante SUPER: il colpo dopo è speciale e il gesto sceglie quale. Avanti = <b>Fulmine</b> (velocissimo), di lato = <b>Boomerang</b> (curva enorme), indietro = <b>Fantasma</b> (sparisce dopo la rete).</p>
+      <p><b>Scambi lunghi</b>: il contatore dei colpi sale e l'arena si accende. <b>Allenamento</b>: 60 secondi per colpire i bersagli; quelli di fila moltiplicano i punti, i dorati valgono di più.</p>
+      <p><b>Online</b>: tasti <b>1-4</b> (o il pulsante ☺ sul telefono) per mandare una reazione.</p>
+      <p>Scia: <span class="c-top">arancio</span> topspin, <span class="c-back">azzurro</span> taglio, <span class="c-side">viola</span> laterale. A 11, con 2 punti di scarto.</p>
+    </div>
+  </div>
+
+  <div class="menu-panel" id="menuInfo" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Info</h2>
+    <div class="help">
+      <p><b>Ping Boyne</b> <span id="version"></span> — ping pong 3D nel browser, con fisica reale di effetti, rimbalzi e rete.</p>
+      <p>Si può installare come app: dal menu del browser scegli "Installa" o "Aggiungi a schermata Home". Contro il computer e in allenamento funziona anche senza internet.</p>
+      <p><b>Online e privacy</b>: i giocatori si trovano tramite server pubblici gratuiti (MQTT) e poi, quando possibile, si collegano direttamente. Passano solo il nome scelto e le posizioni di gioco; nessun account, nessun dato salvato su server.</p>
+      <p><b>Crediti</b>: grafica 3D con Three.js (licenza MIT). Suoni e musica generati dal gioco stesso.</p>
     </div>
   </div>
 </div>
@@ -110,6 +178,8 @@
   <div class="card small">
     <h2 id="endTitle"></h2>
     <p id="endText"></p>
+    <div id="endStats"></div>
+    <p id="endNote" class="note"></p>
     <button id="btnAgain" class="primary">Rivincita</button>
     <button id="btnMenu" class="ghost">Menu</button>
   </div>

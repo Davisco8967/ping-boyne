@@ -5,7 +5,7 @@
 // (decide se ha colpito o se il punto è finito) e lo comunica all'altro.
 
 import * as P from './physics.js';
-import { humanShot, humanServe, makeServe, makeShot, serveStart, smashable, SMASH_APEX } from './shots.js';
+import { humanShot, humanServe, makeServe, makeShot, serveStart, smashable, superShot, SMASH_APEX } from './shots.js';
 import { Cpu } from './cpu.js';
 
 export const REACH = 0.27;       // distanza laterale massima racchetta-pallina
@@ -25,6 +25,10 @@ export function isOver(score) {
   return Math.max(score[0], score[1]) >= WIN && Math.abs(score[0] - score[1]) >= 2;
 }
 
+// Modalità Arcade: l'energia si carica giocando bene; piena = super colpo.
+export const ENERGY = { point: 0.22, rally: 0.03, spin: 0.05, smash: 0.1, ace: 0.15 };
+const SPIN_LABELS = { 'Tiro a giro': 1, 'Controtopspin': 1, 'Taglio laterale': 1, 'Effetto laterale': 1 };
+
 const REASONS = {
   miss: 'Non presa',
   double: 'Doppio rimbalzo',
@@ -35,8 +39,9 @@ const REASONS = {
 };
 
 export class Game {
-  constructor({ mode, me = 0, level = 'normale', send = null, hooks = {} }) {
+  constructor({ mode, me = 0, level = 'normale', send = null, hooks = {}, arcade = false }) {
     this.mode = mode;
+    this.arcade = arcade;
     this.me = me;
     this.send = send;
     this.hooks = hooks;
@@ -60,7 +65,31 @@ export class Game {
     this.rallyId = 0;
     this.simAcc = 0;
     this.winner = -1;
+    this.rallyHits = 0;
+    this.longest = 0;
+    this.stats = [0, 1].map(() => ({ winners: 0, errors: 0, aces: 0, smashes: 0, supers: 0, top: 0 }));
+    this.energy = [0, 0];
+    this.armed = [false, false];
+    this.cd = this.mode === 'training' ? 0 : 3;   // conto alla rovescia 3-2-1 a inizio partita
+    this.cdShown = 4;
     this.startServe();
+  }
+
+  addEnergy(p, v) {
+    if (!this.arcade || this.armed[p]) return;
+    const was = this.energy[p];
+    this.energy[p] = Math.min(1, was + v);
+    if (was < 1 && this.energy[p] >= 1) this.hooks.charged && this.hooks.charged(p);
+  }
+
+  // super colpo: si "arma" e parte al colpo successivo
+  armSuper(p) {
+    if (!this.arcade || this.energy[p] < 1 || this.armed[p]) return false;
+    this.armed[p] = true;
+    this.hooks.armed && this.hooks.armed(p);
+    // l'avversario vede la racchetta che si illumina
+    if (this.mode === 'online' && p === this.me) this.send({ t: 'arm' });
+    return true;
   }
 
   get server() { return serverFor(this.score, this.first); }
@@ -90,17 +119,32 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- colpi
-  applyHit(p, nb, label, serve) {
+  applyHit(p, nb, label, serve, sp = '') {
     nb.roll = false; nb.dead = false; nb.still = 0; nb.floorHit = false;
+    nb.sp = sp; nb.spT = 0;
     this.ball = nb;
+    this.rallyHits = serve ? 1 : this.rallyHits + 1;
+    this.hooks.rally && this.hooks.rally(this.rallyHits);
     this.rally = { id: ++this.rallyId, hitter: p, serve, stage: 0, bounces: [0, 0], over: false, net: false,
       // altezza che avrà la palla dopo il rimbalzo dall'altra parte (per la schiacciata)
       apex: serve ? -1 : P.apexAfterBounce(nb, 1 - p) };
     this.phase = 'rally';
     this.pads[p].hitT = 0;
-    const sp = Math.sqrt(nb.vx * nb.vx + nb.vy * nb.vy + nb.vz * nb.vz);
-    this.hooks.sound && this.hooks.sound(label === 'SMASH!' ? 'smash' : 'hit', Math.min(1, sp / 20));
-    this.hooks.fx && this.hooks.fx('hit', { p, x: nb.x, y: nb.y, z: nb.z, sp, smash: label === 'SMASH!', serve });
+    const speed = Math.sqrt(nb.vx * nb.vx + nb.vy * nb.vy + nb.vz * nb.vz);
+    const spin = Math.sqrt(nb.wx * nb.wx + nb.wy * nb.wy + nb.wz * nb.wz);
+    const smash = label === 'SMASH!';
+    this.hooks.sound && this.hooks.sound(sp ? 'super' : smash ? 'smash' : 'hit', Math.min(1, speed / 20), { x: nb.x, z: nb.z, sp: speed, spin });
+    this.hooks.fx && this.hooks.fx('hit', { p, x: nb.x, y: nb.y, z: nb.z, sp: speed, smash, serve, special: sp });
+    // statistiche e energia
+    const st = this.stats[p];
+    st.top = Math.max(st.top, speed * 3.6);   // km/h
+    if (smash) st.smashes++;
+    if (sp) { st.supers++; this.energy[p] = 0; this.armed[p] = false; }
+    if (!serve) {
+      if (this.rallyHits > 4) this.addEnergy(p, ENERGY.rally);
+      if (smash) this.addEnergy(p, ENERGY.smash);
+      if (SPIN_LABELS[label]) this.addEnergy(p, ENERGY.spin);
+    }
     if (label && this.hooks.label) this.hooks.label(label, p);
     if (serve && this.hooks.served) this.hooks.served();
   }
@@ -108,11 +152,11 @@ export class Game {
   localHit(p, res, serve) {
     const nb = serve ? makeServe(this.pads[p], p, res.o)
                      : makeShot(this.ball, p, res.o, res.dvy);
-    this.applyHit(p, nb, res.label, serve);
+    this.applyHit(p, nb, res.label, serve, res.sp || '');
     if (this.mode === 'online') {
       this.seq++;
       const pd = this.pads[p];
-      this.send({ t: 'hit', n: this.seq, b: P.packBall(nb), pad: [pd.x, pd.y, pd.z], s: serve ? 1 : 0, lb: res.label || '' });
+      this.send({ t: 'hit', n: this.seq, b: P.packBall(nb), pad: [pd.x, pd.y, pd.z], s: serve ? 1 : 0, lb: res.label || '', sp: res.sp || '' });
     }
   }
 
@@ -174,13 +218,20 @@ export class Game {
 
   // ---------------------------------------------------------------- regole
   onBallEvent(type, side) {
-    const h = this.hooks, b = this.ball;
-    if (type === 'table') {
-      h.sound && h.sound('table', Math.min(1, Math.abs(b.vy) / 4 + 0.2));
-      h.fx && h.fx('bounce', { x: b.x, z: b.z, v: Math.abs(b.vy) });
-    } else if (type === 'net') { h.sound && h.sound('net', 0.6); h.fx && h.fx('net', { x: b.x }); }
-    else if (type === 'floor') h.sound && h.sound('floor', 0.5);
+    this.ballFx(type);
+    this.rules(type, side);
+  }
 
+  ballFx(type) {
+    const h = this.hooks, b = this.ball, d = { x: b.x, z: b.z };
+    if (type === 'table') {
+      h.sound && h.sound('table', Math.min(1, Math.abs(b.vy) / 4 + 0.2), d);
+      h.fx && h.fx('bounce', { x: b.x, z: b.z, v: Math.abs(b.vy) });
+    } else if (type === 'net') { h.sound && h.sound('net', 0.6, d); h.fx && h.fx('net', { x: b.x }); }
+    else if (type === 'floor') h.sound && h.sound('floor', Math.min(1, Math.abs(b.vy) / 4), d);
+  }
+
+  rules(type, side) {
     const r = this.rally;
     if (this.phase !== 'rally' || !r || r.over) return;
     if (type === 'net') { r.net = true; return; }
@@ -210,7 +261,15 @@ export class Game {
   }
 
   awardPoint(w, reason) {
-    if (this.rally) this.rally.over = true;
+    const r = this.rally;
+    if (r) {
+      r.over = true;
+      // vincente (l'altro non l'ha presa) o errore di chi ha perso il punto
+      if (reason === 'miss' || reason === 'double') { this.stats[w].winners++; if (r.serve || this.rallyHits <= 1) this.stats[w].aces++; }
+      else this.stats[1 - w].errors++;
+    }
+    this.longest = Math.max(this.longest, this.rallyHits);
+    this.addEnergy(w, ENERGY.point + (r && r.serve && (reason === 'miss' || reason === 'double') ? ENERGY.ace : 0));
     this.score[w]++;
     this.hooks.fx && this.hooks.fx('point', { w });
     this.phase = 'point';
@@ -239,6 +298,7 @@ export class Game {
         pd.tgt = { x: m.x, y: m.y, z: m.z };
         return;
       }
+      case 'arm': this.armed[this.other] = true; return;
       case 'hit': case 'pt':
         if (m.n <= this.seq) return;
         this.pending[m.n] = m;
@@ -257,7 +317,7 @@ export class Game {
     if (m.t === 'pt') { this.awardPoint(m.w, m.r); return; }
     const o = this.other, pd = this.pads[o];
     pd.x = m.pad[0]; pd.y = m.pad[1]; pd.z = m.pad[2]; pd.tgt = null;
-    this.applyHit(o, P.unpackBall(m.b), m.lb, !!m.s);
+    this.applyHit(o, P.unpackBall(m.b), m.lb, !!m.s, m.sp || '');
     // compensa il ritardo di rete
     const lag = Math.min(this.rtt / 2, 0.25) * P.TIME_SCALE;
     P.advance(this.ball, lag, (t, s) => this.onBallEvent(t, s));
@@ -271,9 +331,19 @@ export class Game {
     if (this.paused) return;
     const me = this.me, myPad = this.pads[me];
 
-    const myServe = this.phase === 'serve' && this.server === me;
+    // conto alla rovescia a inizio partita: niente servizio finché non finisce
+    if (this.cd > 0) {
+      this.cd -= dt;
+      const n = Math.max(0, Math.ceil(this.cd));
+      if (n !== this.cdShown) { this.cdShown = n; this.hooks.count && this.hooks.count(n); }
+    }
+    const myServe = this.phase === 'serve' && this.server === me && this.cd <= 0;
     input.serveMode = myServe;
-    const req = input.takeServe();
+    // una richiesta di servizio arrivata troppo presto non si perde: aspetta
+    const req = input.takeServe() || this.heldReq;
+    this.heldReq = null;
+    if (input.takeSuper && input.takeSuper()) this.armSuper(me);
+    if (this.ball.sp) this.ball.spT += dt;
     const t = input.target(me);
     myPad.x = t.x; myPad.z = t.z;
     const now = performance.now();
@@ -291,9 +361,10 @@ export class Game {
     // servizio
     // servizio: tieni premuto, trascina per scegliere l'effetto, rilascia
     if (this.phase === 'serve') {
-      if (myServe && this.serveT > 0.35 && req) {
-        this.localHit(me, humanServe(myPad, req === true ? null : req, me), true);
-      } else if (this.cpu && this.server === this.cpu.p) {
+      if (myServe && req) {
+        if (this.serveT > 0.35) this.localHit(me, humanServe(myPad, req === true ? null : req, me), true);
+        else this.heldReq = req;
+      } else if (this.cpu && this.server === this.cpu.p && this.cd <= 0) {
         this.cpuServeT -= dt;
         if (this.cpuServeT <= 0) this.localHit(this.cpu.p, this.cpu.serve(this.pads[this.cpu.p]), true);
       }
@@ -337,8 +408,22 @@ export class Game {
     } else {
       P.step(this.ball, dt, (t, s) => this.onBallEvent(t, s));
       const me = this.me;
-      if (this.checkHit(me)) this.localHit(me, humanShot(this.ball, this.pads[me], input.swing(), me, { apex: this.rally.apex }), false);
-      if (this.cpu && this.checkHit(this.cpu.p)) this.localHit(this.cpu.p, this.cpu.shot(this.ball), false);
+      if (this.checkHit(me)) {
+        const sw = input.swing();
+        let res = humanShot(this.ball, this.pads[me], sw, me, { apex: this.rally.apex });
+        if (this.armed[me]) res = superShot(this.ball, sw, me);
+        this.localHit(me, res, false);
+      }
+      if (this.cpu && this.checkHit(this.cpu.p)) {
+        const c = this.cpu.p;
+        let res = this.cpu.shot(this.ball);
+        // anche la CPU usa i super colpi, ogni tanto
+        if (this.arcade && this.energy[c] >= 1 && Math.random() < 0.35) {
+          const k = Math.random();
+          res = superShot(this.ball, k < 0.45 ? { fwd: 10, lat: 0 } : k < 0.8 ? { fwd: 4, lat: (Math.random() < 0.5 ? -1 : 1) * 10 } : { fwd: -8, lat: 0 }, c);
+        }
+        this.localHit(c, res, false);
+      }
     }
     if (this.cpu) this.cpu.update(this, dt);
   }

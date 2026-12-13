@@ -73,14 +73,7 @@ class Link {
     return new Promise((resolve, reject) => {
       let pending = list.length, first = true;
       list.forEach((b) => {
-        const c = new MqttClient(b.url, b);
-        c.connect().then(() => {
-          if (this.closed) { c.close(); return; }
-          c.subscribe(this.topic(this.role));
-          c.onmessage = (t, s) => this.onRaw(c, s);
-          c.onclose = () => this.onBrokerClose(c);
-          this.clients.push(c);
-          if (this.handlers.connected) this.handlers.connected(c);
+        this.connectOne(b).then(() => {
           if (first) { first = false; resolve(); }
         }).catch(() => {
           pending--;
@@ -90,12 +83,33 @@ class Link {
     });
   }
 
+  // Un server: se la connessione cade durante la partita si ricollega da solo.
+  connectOne(b, tries = 0) {
+    const c = new MqttClient(b.url, b);
+    return c.connect().then(() => {
+      if (this.closed) { c.close(); return; }
+      c.subscribe(this.topic(this.role));
+      c.onmessage = (t, s) => this.onRaw(c, s);
+      c.onclose = () => {
+        this.onBrokerClose(c);
+        if (!this.closed && tries < 6) setTimeout(() => { if (!this.closed) this.connectOne(b, tries + 1).catch(() => {}); }, 1500 * (tries + 1));
+      };
+      this.clients.push(c);
+      if (this.handlers.connected) this.handlers.connected(c);
+    });
+  }
+
   pub(c, obj) { c.publish(this.topic(this.role === 'host' ? 'guest' : 'host'), JSON.stringify(obj)); }
 
   onBrokerClose(c) {
     this.clients = this.clients.filter((x) => x !== c);
     if (this.primary === c) this.primary = null;
-    if (!this.clients.length && this.kind !== 'p2p' && this.onlost) this.onlost();
+    // nessun server e nessuna connessione diretta: si prova a ricollegarsi per
+    // qualche secondo prima di dichiarare la partita persa
+    if (!this.clients.length && this.kind !== 'p2p' && this.onlost) {
+      clearTimeout(this.lostTimer);
+      this.lostTimer = setTimeout(() => { if (!this.clients.length && this.kind !== 'p2p' && !this.closed) this.onlost(); }, 12000);
+    }
   }
 
   onRaw(c, s) {
@@ -224,8 +238,8 @@ class Link {
 
 // Crea una stanza. Restituisce { code, link, ready } dove ready si risolve
 // quando un avversario entra.
-export async function hostRoom() {
-  const link = new Link('host', newCode());
+export async function hostRoom(code = null) {
+  const link = new Link('host', code || newCode());
   let resolveReady;
   const ready = new Promise((r) => { resolveReady = r; });
   link.handlers.hello = (m, c) => {
@@ -274,4 +288,62 @@ export async function joinRoom(code) {
       reject(new Error('Partita non trovata. Controlla il codice e che l\'altro giocatore abbia la stanza aperta.'));
     }, 15000);
   });
+}
+
+// ---------------------------------------------------------------- partita rapida
+// Chi cerca un avversario annuncia la sua presenza su un canale comune. Tra
+// due giocatori liberi quello con l'identificativo più piccolo propone una
+// stanza, l'altro accetta: il primo la crea, il secondo ci entra.
+export function quickMatch(onStatus = () => {}) {
+  const id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3);
+  const topic = PREFIX + 'queue';
+  const clients = [];
+  let state = 'free', offerTo = null, offerCode = null, offerTimer = null, seekTimer = null, done = false;
+  let resolveP, rejectP;
+  const result = new Promise((res, rej) => { resolveP = res; rejectP = rej; });
+  const send = (obj) => clients.forEach((c) => c.publish(topic, JSON.stringify({ ...obj, f: id })));
+  const finish = () => { done = true; clearInterval(seekTimer); clearTimeout(offerTimer); setTimeout(() => clients.forEach((c) => c.close()), 300); };
+  const seen = new Set();
+  const onMsg = (raw) => {
+    let m;
+    try { m = JSON.parse(raw); } catch (e) { return; }
+    if (!m || m.f === id || done) return;
+    const key = m.k + m.f + (m.code || '');
+    if (m.k !== 'seek') { if (seen.has(key)) return; seen.add(key); }
+    if (m.k === 'seek' && state === 'free' && id < m.f) {
+      // propongo io una stanza
+      state = 'offering'; offerTo = m.f; offerCode = newCode();
+      send({ k: 'offer', to: m.f, code: offerCode });
+      offerTimer = setTimeout(() => { if (state === 'offering') { state = 'free'; offerTo = null; } }, 4000);
+    } else if (m.k === 'offer' && m.to === id && state === 'free') {
+      state = 'matched';
+      send({ k: 'accept', to: m.f, code: m.code });
+      finish();
+      onStatus('Avversario trovato! Collegamento…');
+      joinRoom(m.code).then(resolveP, rejectP);
+    } else if (m.k === 'accept' && m.to === id && state === 'offering' && m.code === offerCode && m.f === offerTo) {
+      state = 'matched';
+      finish();
+      onStatus('Avversario trovato! Collegamento…');
+      hostRoom(offerCode).then((h) => h.ready).then(resolveP, rejectP);
+    }
+  };
+  let pending = brokers().length;
+  brokers().forEach((b) => {
+    const c = new MqttClient(b.url, b);
+    c.connect().then(() => {
+      if (done) { c.close(); return; }
+      c.subscribe(topic);
+      c.onmessage = (t, raw) => onMsg(raw);
+      clients.push(c);
+      if (clients.length === 1) {
+        onStatus('Cerco un avversario…');
+        send({ k: 'seek' });
+        seekTimer = setInterval(() => { if (state === 'free') send({ k: 'seek' }); }, 1500);
+      }
+    }).catch(() => {
+      if (--pending === 0 && !clients.length) { finish(); rejectP(new Error('Impossibile raggiungere i server di gioco. Controlla la connessione a internet.')); }
+    });
+  });
+  return { result, cancel: () => { if (!done) { finish(); rejectP(new Error('')); } } };
 }

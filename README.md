@@ -1,8 +1,30 @@
 # Ping Boyne
 
-Ping pong 3D nel browser: contro il computer (3 livelli) o online 1 contro 1 con un amico.
-Scritto da zero in HTML, CSS e JavaScript con [Three.js](https://threejs.org/), senza
-passaggi di compilazione.
+Ping pong 3D nel browser: contro il computer (3 livelli), allenamento sui bersagli o
+online 1 contro 1 (con un amico o con chi è online). Scritto da zero in HTML, CSS e
+JavaScript con [Three.js](https://threejs.org/), senza passaggi di compilazione. Si può
+installare come app (PWA) e contro il computer funziona anche senza rete.
+
+## Modalità
+
+- **Classica**: ping pong vero, a 11 punti.
+- **Arcade**: come la classica, più la barra **SUPER** che si carica giocando bene (punti
+  vinti, scambi lunghi, schiacciate, colpi con effetto). Piena, si arma con **E**,
+  **Shift**, il tasto destro del mouse o il pulsante SUPER sul telefono; il colpo dopo è
+  speciale e il gesto sceglie quale:
+  - avanti: **Fulmine**, oltre 100 km/h, radente;
+  - di lato: **Boomerang**, parte verso l'esterno e rientra con una curva enorme;
+  - indietro: **Fantasma**, taglio lento che diventa quasi invisibile dopo la rete.
+- **Allenamento: bersagli**: un lanciapalle manda palle sempre diverse e sempre più
+  difficili; in 60 secondi si colpiscono i bersagli sul tavolo. Il centro vale di più,
+  quelli dorati di più ancora, i bersagli di fila moltiplicano i punti (fino a ×5). Il
+  record resta salvato.
+
+In ogni partita: contatore dei colpi dello scambio (l'arena si accende e la musica cresce
+negli scambi lunghi), conto alla rovescia iniziale, statistiche a fine partita (vincenti,
+errori, ace, schiacciate, super colpi, velocità massima, scambio più lungo) e, contro il
+computer, **replay al rallentatore** dei punti più belli da una telecamera laterale (si salta
+con un clic).
 
 ## Giocare
 
@@ -108,6 +130,21 @@ Tutto è in unità reali: tavolo 2,74 × 1,525 m, rete 15,25 cm, pallina da 40 m
 Regole: a 11 con almeno 2 punti di scarto, servizio ogni 2 punti (ogni punto dal 10-10),
 il servizio deve rimbalzare prima nel proprio campo.
 
+## Suoni
+
+Nessun file audio: tutto è sintetizzato dal gioco.
+
+- Colpi, rimbalzi, rete e pavimento con **sintesi modale**: le frequenze di risonanza del
+  guscio della pallina, della gomma e del legno della racchetta, del piano del tavolo. Ogni
+  suono ha più varianti, così non si sente sempre lo stesso.
+- I colpi con tanto effetto hanno il "fruscio" della gomma, quelli veloci lo spostamento
+  d'aria; la schiacciata un colpo profondo.
+- **Posizione**: il suono arriva da destra o da sinistra, più piano e con più eco quando è
+  dalla parte dell'avversario; riverbero del palazzetto.
+- Jingle per punti, vittoria e sconfitta, suoni dell'interfaccia, conto alla rovescia.
+- **Musica elettronica generativa**, discreta, che si intensifica con lo scambio.
+- Volumi separati per effetti e musica (impostazioni e menu di pausa).
+
 ## Grafica
 
 Arena futuristica: pavimento lucido che riflette, luci al neon, ombre vere in tempo reale,
@@ -118,6 +155,16 @@ automatico parte alta sul computer e media sul telefono, e si abbassa da sola se
 non è fluido.
 
 ## Online
+
+- **Partita rapida**: ti abbina a un altro giocatore che sta cercando in quel momento.
+- **Crea partita**: un codice di 5 lettere o un link da mandare a un amico (sul telefono si
+  apre la condivisione).
+- I due giocatori vedono i nomi scelti; valgono le regole (Classica o Arcade) di chi crea
+  la partita. Tasti **1-4** (o il pulsante ☺ sul telefono) per mandare una reazione 👍 🔥 😮 🤝.
+- La rivincita parte quando la vogliono tutti e due.
+- Indicatore della connessione (verde, giallo, rosso); se la rete ha un buco il gioco
+  aspetta e si ricollega da solo ai server per qualche secondo prima di chiudere.
+
 
 1. Un giocatore preme **Crea partita** e manda il codice (o il link) all'amico.
 2. L'amico inserisce il codice e preme **Entra**.
@@ -154,17 +201,26 @@ http://localhost:8000/?broker=ws://localhost:9001
 Il parametro `broker` accetta più indirizzi separati da virgole e viene copiato anche nel
 link d'invito.
 
+## Pubblicazione
+
+- `manifest.webmanifest` e `sw.js`: il sito si installa come app e funziona senza rete
+  (contro il computer e in allenamento). A ogni nuova versione conviene cambiare il nome
+  della cache in `sw.js` (`CACHE`).
+- `img/`: icone dell'app e `og.jpg`, l'anteprima che compare quando si condivide il link.
+- Tutte le impostazioni restano salvate nel browser (`localStorage`), nessun account.
+
 ## File
 
 - `index.html`, `css/style.css`: pagina, menu e HUD
 - `js/main.js`: menu, pausa, HUD, collegamento online
-- `js/game.js`: regole, turni, sincronizzazione online
+- `js/game.js`: regole, turni, statistiche, modalità Arcade, sincronizzazione online
+- `js/training.js`: allenamento sui bersagli
 - `js/physics.js`: fisica della pallina e calcolo delle traiettorie
 - `js/shots.js`: dal gesto al colpo
 - `js/cpu.js`: avversario controllato dal computer
 - `js/input.js`: mouse (Pointer Lock), touchpad, touch, tastiera
 - `js/render.js`: grafica 3D
-- `js/audio.js`: suoni sintetizzati
-- `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC)
+- `js/audio.js`: suoni sintetizzati, riverbero, musica generativa
+- `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC), partita rapida
 - `js/vendor/three.module.min.js`: Three.js r170 (licenza MIT in `three.LICENSE`)
 - `js/vendor/addons/`: moduli aggiuntivi di Three.js r170 (bloom, specchio), stessa licenza

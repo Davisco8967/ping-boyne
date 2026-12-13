@@ -127,6 +127,34 @@ export function humanShot(ball, pad, sw, p, ctx = {}) {
   return { o: { tx: (tx + txIn) * rs, depth, speed, top, side, cork, margin }, dvy, label, kind };
 }
 
+// Super colpi (modalità Arcade). Il gesto sceglie quale:
+//   avanti   -> FULMINE: velocissimo e radente
+//   di lato  -> BOOMERANG: parte fuori dal tavolo e rientra con una curva enorme
+//   indietro -> FANTASMA: taglio lento che diventa quasi invisibile dopo la rete
+export const SUPER_LABELS = { bolt: 'FULMINE!', boom: 'BOOMERANG!', ghost: 'FANTASMA!' };
+
+export function superShot(ball, sw, p) {
+  const rs = rightSign(p);
+  const { pw, pb, pl } = gestureParts(sw);
+  const al = Math.abs(pl);
+  const bx = ball.x * rs;
+  let o, sp;
+  if (pb > 0.2 && pb >= al) {
+    sp = 'ghost';
+    o = { speed: 6.2, top: -520, depth: 0.78, side: 0, cork: 0, margin: 0.05, tx: clamp(-bx * 0.6, -0.5, 0.5) };
+  } else if (al > 0.25 && al > pw * 0.6) {
+    sp = 'boom';
+    const s = Math.sign(pl);
+    // l'effetto laterale enorme la fa partire verso l'esterno e rientrare
+    o = { speed: 9.5, top: 250, depth: 1.0, side: -s * 2500, cork: s * 350, margin: 0.05, tx: clamp(s * 0.42, -0.55, 0.55) };
+  } else {
+    sp = 'bolt';
+    o = { speed: 30, top: 1000, depth: 1.22, side: 0, cork: 0, margin: 0.015, tx: clamp(-bx * 0.5 + pl * 0.5, -0.62, 0.62) };
+  }
+  o.tx *= rs;
+  return { o, dvy: 0, label: SUPER_LABELS[sp], kind: 'super', sp };
+}
+
 // Servizio: si sceglie l'effetto con una "levetta" (stick, x e y tra -1 e 1)
 // tenendo premuto e trascinando, come se si spazzolasse la palla:
 //   su (avanti)  -> lungo e veloce, con topspin

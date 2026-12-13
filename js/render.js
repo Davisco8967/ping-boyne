@@ -20,6 +20,7 @@ const OP_COL = new THREE.Color(0x3d9bff);   // blu: l'avversario
 const COL = {
   top: new THREE.Color(0xff9f43), back: new THREE.Color(0x4cc9f0),
   side: new THREE.Color(0xc77dff), none: new THREE.Color(0xdfe8ff), smash: new THREE.Color(0xff3b30),
+  bolt: new THREE.Color(0x9ff3ff), boom: new THREE.Color(0xff5cf0), ghost: new THREE.Color(0xb8c8ff), gold: new THREE.Color(0xffc94d),
 };
 
 export const QUALITY = {
@@ -28,6 +29,7 @@ export const QUALITY = {
   bassa: { dpr: 1,   bloom: false, reflect: false, shadow: 0,    dust: 0 },
 };
 const ORDER = ['alta', 'media', 'bassa'];
+const P_DIR = (p) => (p === 0 ? -1 : 1);
 
 function canvasTex(w, h, draw, srgb = true) {
   const c = document.createElement('canvas');
@@ -69,6 +71,7 @@ export class Renderer {
     this.idleT = 0;
     this.time = 0;
     this.shakeA = 0;
+    this.tmpCol = new THREE.Color();
     this.flash = 0;
     this.glow = glowTex();
     this.ledPulse = [0, 0];
@@ -82,6 +85,7 @@ export class Renderer {
     this.buildFx();
     this.buildPreview();
     this.buildAim();
+    this.buildTraining();
 
     // qualità: 'auto' parte alta su computer e media su telefono, poi si
     // abbassa da sola se il gioco non è fluido
@@ -260,7 +264,8 @@ export class Renderer {
 
     // gradinate vuote attorno al campo, con una linea di luce su ogni gradino
     const tierMat = new THREE.MeshStandardMaterial({ color: 0x0b1019, roughness: 0.55, metalness: 0.35 });
-    const tierLine = [emissive(0x2fc6ff, 1.25), emissive(0x7d6bff, 1.1)];
+    const tierLine = this.tierLine = [emissive(0x2fc6ff, 1.25), emissive(0x7d6bff, 1.1)];
+    this.heat = 0;
     for (let i = 0; i < 7; i++) {
       const hgt = 0.5 + i * 0.55, d = 0.85, y = F + hgt / 2;
       const lineM = tierLine[i % 2];
@@ -489,7 +494,7 @@ export class Renderer {
     });
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_VIS, 32, 20),
       new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2,
-        emissive: 0xffffff, emissiveIntensity: 0.18 }));
+        emissive: 0xffffff, emissiveIntensity: 0.18, transparent: true }));
     this.ball.castShadow = true;
     this.scene.add(this.ball);
     this.ballBlob = this.makeBlob(0.08);
@@ -600,8 +605,8 @@ export class Renderer {
   // Eventi dal gioco: colpi, rimbalzi, rete, punti.
   fx(type, d) {
     if (type === 'hit') {
-      const col = d.smash ? COL.smash : d.p === this.me ? ME_COL : OP_COL;
-      const n = d.smash ? 70 : d.serve ? 14 : Math.round(10 + d.sp * 1.2);
+      const col = d.special ? COL[d.special] || COL.gold : d.smash ? COL.smash : d.p === this.me ? ME_COL : OP_COL;
+      const n = d.smash || d.special ? 70 : d.serve ? 14 : Math.round(10 + d.sp * 1.2);
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, sp = (d.smash ? 3 : 1.4) * (0.4 + Math.random());
         const k = Math.sqrt(1 - u * u);
@@ -609,10 +614,9 @@ export class Renderer {
       }
       const P = this.pads[d.p];
       P.flash = 1;
-      if (d.smash) {
-        this.ring(d.x, d.y, d.z, COL.smash, 0.9, 0.35, false);
-        this.shakeA = Math.max(this.shakeA, 0.05);
-        this.flash = 1;
+      if (d.smash || d.special) {
+        this.ring(d.x, d.y, d.z, d.special ? COL[d.special] || COL.gold : COL.smash, 0.9, 0.35, false);
+        if (this.shakeOn !== false) { this.shakeA = Math.max(this.shakeA, d.special ? 0.06 : 0.05); this.flash = 1; }
       }
     } else if (type === 'bounce') {
       const v = clamp(d.v / 4, 0.2, 1);
@@ -622,6 +626,14 @@ export class Renderer {
       this.netFlash = 1;
     } else if (type === 'point') {
       this.ledPulse[d.w] = 1;
+    } else if (type === 'target' && d.x !== undefined) {
+      // bersaglio colpito: onda e scintille dorate o azzurre
+      const c = d.miss ? COL.none : d.gold ? COL.gold : COL.back;
+      this.ring(d.x, 0.006, d.z, c, d.miss ? 0.12 : 0.45, 0.5, true);
+      if (!d.miss) for (let i = 0; i < 40; i++) {
+        const a = Math.random() * Math.PI * 2, v = 0.6 + Math.random() * 1.6;
+        this.spark(d.x, 0.02, d.z, Math.cos(a) * v, 1 + Math.random() * 2, Math.sin(a) * v, c, 0.4 + Math.random() * 0.4);
+      }
     }
   }
 
@@ -679,6 +691,66 @@ export class Renderer {
       const pulse = 1 + 0.25 * Math.sin(this.time * 8 + i);
       m.scale.set(pulse * (i ? 1.4 : 1), pulse * (i ? 1.4 : 1), 1);
       m.material.color.copy(this.prevColor).multiplyScalar(i === 1 ? 2.2 : 1.2);
+    });
+  }
+
+  // ------------------------------------------------------------ allenamento
+  buildTraining() {
+    // bersagli sul tavolo
+    this.targets = [];
+    for (let i = 0; i < 4; i++) {
+      const g = new THREE.Group();
+      const mat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide });
+      const outer = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 64), mat());
+      const mid = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.62, 64), mat());
+      const core = new THREE.Mesh(new THREE.CircleGeometry(0.2, 32), mat());
+      const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 64), mat());
+      fill.material.opacity = 0.12;
+      g.add(fill, outer, mid, core);
+      g.rotation.x = -Math.PI / 2; g.visible = false; g.renderOrder = 2;
+      this.scene.add(g);
+      this.targets.push(g);
+    }
+    // lanciapalle: corpo scuro con la bocca luminosa
+    const m = this.machine = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.34, 24),
+      new THREE.MeshStandardMaterial({ color: 0x151b27, metalness: 0.7, roughness: 0.3 }));
+    body.position.y = 0.1;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 16),
+      new THREE.MeshStandardMaterial({ color: 0x1b2433, metalness: 0.6, roughness: 0.25 }));
+    head.position.y = 0.32;
+    const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 8, 32), emissive(0x7fe3ff, 2.5));
+    mouth.position.set(0, 0.32, 0.14);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 12), new THREE.MeshStandardMaterial({ color: 0x2a2f3a, metalness: 0.8, roughness: 0.3 }));
+    leg.position.y = -0.4;
+    m.add(body, head, mouth, leg);
+    m.visible = false;
+    this.scene.add(m);
+  }
+
+  drawTraining(game) {
+    const tr = game && game.tr;
+    this.machine.visible = !!tr;
+    this.targets.forEach((t) => { t.visible = false; });
+    if (!tr) return;
+    const op = 1 - this.me, pd = game.pads[op];
+    this.machine.position.set(pd.x, 0, P_DIR(this.me) * (TABLE.HL + 0.3));
+    this.machine.rotation.y = this.me === 0 ? 0 : Math.PI;
+    tr.targets.forEach((tg, i) => {
+      const g = this.targets[i];
+      if (!g) return;
+      g.visible = true;
+      const age = (performance.now() - tg.born) / 1000;
+      const pop = Math.min(1, age * 4);
+      const s = tg.r * (0.6 + 0.4 * pop) * (1 + 0.04 * Math.sin(this.time * 5 + i));
+      g.position.set(tg.x, 0.004, tg.z);
+      g.scale.set(s, s, s);
+      const c = tg.gold ? COL.gold : COL.back;
+      g.children.forEach((ch, k) => {
+        ch.material.color.copy(c).multiplyScalar(k === 0 ? 1 : 1.8);
+        if (k > 0) ch.material.opacity = 0.9 * pop;
+      });
     });
   }
 
@@ -794,6 +866,18 @@ export class Renderer {
       return;
     }
     if (cam.view && cam.view.enabled) cam.clearViewOffset();
+    if (this.cine) {
+      // replay: telecamera di lato che segue la palla, come in TV
+      const b = game.ball, s0 = this.me === 0 ? 1 : -1;
+      const want = this.cineTmp || (this.cineTmp = { x: 0, y: 0, z: 0 });
+      const tx = 3.1 * s0, ty = 0.8, tz = b.z * 0.5;
+      const k = 1 - Math.exp(-3 * dt);
+      want.x += (tx - want.x) * k; want.y += (ty - want.y) * k; want.z += (tz - want.z) * k;
+      cam.position.set(want.x, want.y, want.z);
+      cam.lookAt(b.x * 0.4, Math.max(0, b.y * 0.5), b.z * 0.85);
+      return;
+    }
+    this.cineTmp = null;
     const s = this.me === 0 ? 1 : -1;
     const pad = game.pads[this.me];
     const tx = clamp(pad.x * s, -1, 1) * 0.3;
@@ -830,13 +914,28 @@ export class Renderer {
     const hs = Math.sqrt(b.vx * b.vx + b.vz * b.vz) || 1;
     const top = (b.wx * b.vz - b.wz * b.vx) / hs, sd = Math.abs(b.wy);
     const fast = sp > 15;
-    const target = fast ? COL.smash : sd > 280 && sd > Math.abs(top) * 0.7 ? COL.side
+    const special = on && game.phase !== 'serve' ? b.sp : '';
+    let target = fast ? COL.smash : sd > 280 && sd > Math.abs(top) * 0.7 ? COL.side
       : top > 250 ? COL.top : top < -250 ? COL.back : COL.none;
-    this.spinColor.lerp(target, 0.2);
+    if (special === 'bolt') target = COL.bolt;
+    else if (special === 'ghost') target = COL.ghost;
+    else if (special === 'boom') target = this.tmpCol.setHSL((this.time * 1.5) % 1, 1, 0.6);
+    this.spinColor.lerp(target, special ? 0.5 : 0.2);
+    // Fantasma: dopo la rete la palla diventa quasi invisibile per un attimo
+    let alpha = 1;
+    if (special === 'ghost' && game.rally) {
+      const hit = game.rally.hitter, across = b.z * P_DIR(hit) > 0.15;
+      if (across && b.spT < 0.75) alpha = 0.1 + 0.08 * Math.sin(this.time * 40);
+    }
+    this.ball.material.opacity = alpha;
+    // Fulmine: scintille elettriche lungo la scia
+    if (special === 'bolt' && sp > 5) {
+      for (let i = 0; i < 3; i++) this.spark(b.x, b.y, b.z, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, COL.bolt, 0.15 + Math.random() * 0.15);
+    }
 
     // alone: rosso pulsante se la palla è da schiacciare
     const smash = game && game.smashReady && game.smashReady(this.me);
-    this.halo.visible = on;
+    this.halo.visible = on && alpha > 0.5;
     this.halo.position.copy(this.ball.position);
     if (smash) {
       const p = 0.5 + 0.5 * Math.sin(this.time * 18);
@@ -858,7 +957,8 @@ export class Renderer {
       this.holo.scale.set(s, s, 1);
     }
 
-    this.updateTrail(on && game.phase !== 'serve', b, sp);
+    this.updateTrail(on && game.phase !== 'serve' && alpha > 0.5, b, sp);
+    this.drawTraining(game);
     this.drawPreview();
     if (!on) this.shotPv = null;
     this.drawAim();
@@ -892,7 +992,15 @@ export class Renderer {
       P.inner.position.set(0, 0, -sw * 0.1);
       P.inner.rotation.set(pitch, 0, P.roll);
       P.flash = Math.max(0, P.flash - dt * 4);
-      P.rim.color.copy(P.col).multiplyScalar(1.6 + P.flash * 4);
+      // racchetta "armata" per il super colpo: bordo dorato pulsante e scintille
+      const armed = game && game.armed && game.armed[p];
+      if (armed) {
+        const k = 0.5 + 0.5 * Math.sin(this.time * 14);
+        P.rim.color.copy(COL.gold).multiplyScalar(2.5 + k * 3);
+        if (Math.random() < 0.5) this.spark(pd.x + (Math.random() - 0.5) * 0.25, yv + (Math.random() - 0.3) * 0.25, pd.z, 0, 0.6, 0, COL.gold, 0.3);
+      } else P.rim.color.copy(P.col).multiplyScalar(1.6 + P.flash * 4);
+      // in allenamento l'avversario è il lanciapalle
+      if (game && game.tr && p !== this.me) P.group.visible = false;
       this.placeBlob(P.blob, pd.x, pd.y, pd.z, on);
     }
     this.placeBlob(this.ballBlob, b.x, b.y, b.z, on);
@@ -975,7 +1083,11 @@ export class Renderer {
         if (m.map) m.map.offset.x = (this.time * 0.05 * (side ? -1 : 1)) % 1;
       }
     }
-    this.holoRing.rotation.y += dt * 0.15;
+    // più lo scambio è lungo, più l'arena si accende
+    const H = this.heat;
+    this.tierLine[0].color.setRGB(0.18, 0.78, 1).lerp(this.tmpCol.setRGB(1, 0.45, 0.2), H).multiplyScalar(1.25 + H * 1.8);
+    this.tierLine[1].color.setRGB(0.49, 0.42, 1).lerp(this.tmpCol.setRGB(1, 0.25, 0.6), H).multiplyScalar(1.1 + H * 1.8);
+    this.holoRing.rotation.y += dt * (0.15 + H * 1.2);
     this.holoRing.position.y = 2.9 + Math.sin(this.time * 0.6) * 0.06;
     this.netFlash = Math.max(0, (this.netFlash || 0) - dt * 3);
     this.tapeMat.emissiveIntensity = this.netFlash * 3;
