@@ -123,6 +123,13 @@
       <input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="1">
     </div>
     <div class="set">
+      <label>Mouse</label>
+      <div class="seg two" id="mouseMode">
+        <button data-m="lock">Bloccato <small>movimenti senza limiti</small></button><button data-m="free">Libero <small>consigliato su Safari</small></button>
+      </div>
+      <p class="set-note">Con il mouse bloccato il tasto Esc libera il mouse (lo decide il browser). Con quello libero la racchetta sta sotto il cursore ed Esc non fa uscire dal gioco. In tutti e due i casi la pausa è il tasto <b>P</b>.</p>
+    </div>
+    <div class="set">
       <label>Volume effetti <output id="sfxOut"></output></label>
       <input type="range" id="sfxVol" min="0" max="1" step="0.05">
     </div>
@@ -144,7 +151,7 @@
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Come si gioca</h2>
     <div class="help">
-      <p><b>Muovi</b> mouse, touchpad o dito: la racchetta ti segue, l'altezza è automatica. La palla si colpisce da sola quando arriva sulla racchetta. <b>Esc</b> = pausa.</p>
+      <p><b>Muovi</b> mouse, touchpad o dito: la racchetta ti segue, l'altezza è automatica. La palla si colpisce da sola quando arriva sulla racchetta. <b>P</b> = pausa.</p>
       <p><b>Mira</b>: l'anello mostra dove la racchetta incontrerà la palla, il mirino sul tavolo dove la manderai. Col bordo destro della racchetta la palla va a sinistra e viceversa.</p>
       <p><b>Il gesto decide il colpo</b> (si combinano):</p>
       <ul>

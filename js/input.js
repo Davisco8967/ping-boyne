@@ -31,8 +31,13 @@ export class Input {
     this.keys = {};
     this.onLockChange = null;
     this.enabled = false;
-    // browser senza Pointer Lock: il mouse comanda in modo assoluto
-    this.absMouse = !('requestPointerLock' in Element.prototype);
+    // Mouse "bloccato" (Pointer Lock: movimenti senza limiti, cursore nascosto)
+    // oppure "libero": la racchetta sta sotto il cursore, che resta nascosto
+    // sopra il gioco. Il libero non usa il blocco del puntatore, quindi il
+    // tasto Esc non fa uscire dal gioco (utile su Safari).
+    this.canLock = 'requestPointerLock' in Element.prototype;
+    this.absMouse = !this.canLock;
+    this.onPause = null;
 
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.el;
@@ -87,6 +92,13 @@ export class Input {
 
     window.addEventListener('keydown', (e) => {
       if (!this.enabled) return;
+      // pausa: P sempre; Esc quando il mouse non è bloccato (se è bloccato
+      // Esc lo usa il browser per liberare il mouse)
+      if ((e.code === 'KeyP' || (e.code === 'Escape' && !this.locked)) && !e.repeat) {
+        e.preventDefault();
+        this.onPause && this.onPause(e.code);
+        return;
+      }
       if (e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault();
         if (!e.repeat) this.startAim('key');
@@ -131,6 +143,11 @@ export class Input {
   }
 
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
+
+  setMouseMode(m) {
+    this.absMouse = m === 'free' || !this.canLock;
+    if (this.absMouse) this.unlock();
+  }
 
   reset(me) {
     this.me = me; this.lx = 0; this.lz = 1.75; this.samples = []; this.serveReq = null; this.lastAbs = null; this.aim = null; this.padTouch = null;

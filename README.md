@@ -48,8 +48,14 @@ Poi apri `http://localhost:8000`.
 
 ## Comandi
 
-- **Mouse / touchpad**: il puntatore viene bloccato e nascosto, la racchetta segue i
-  movimenti senza limiti di bordo schermo. **Esc** mette in pausa.
+- **Mouse / touchpad**, due modi (Impostazioni → Mouse):
+  - **Bloccato**: il puntatore viene bloccato e nascosto, la racchetta segue i movimenti
+    senza limiti di bordo schermo. Esc libera il mouse (lo decide il browser) e apre la pausa.
+  - **Libero** (predefinito su Safari): niente blocco del puntatore, la racchetta sta sotto
+    il cursore, che resta nascosto sopra il gioco. Esc non fa uscire dal gioco.
+- **P** mette in pausa e riprende, in tutti e due i modi, senza toccare lo schermo intero.
+  Su Chrome ed Edge, a schermo intero (pulsante in alto a destra), anche Esc mette in pausa
+  invece di uscire; per uscire dallo schermo intero si tiene premuto Esc.
 - **Touchscreen**: la racchetta sta sopra il dito.
 - **Tastiera** (facoltativa): frecce o WASD per muoversi; per servire tieni premuto spazio,
   scegli l'effetto con le frecce e rilascia.

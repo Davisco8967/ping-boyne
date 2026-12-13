@@ -14,11 +14,14 @@ const SPECIAL = new Set(['SMASH!', ...Object.values(SUPER_LABELS)]);
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Safari: Esc fa uscire dallo schermo intero e dal blocco del mouse insieme,
+// quindi lì il mouse "libero" è più comodo
+const isSafari = /^((?!chrome|chromium|crios|fxios|android|edg).)*safari/i.test(navigator.userAgent);
 
 const canvas = $('scene');
 const settings = Object.assign({
   sens: 1, level: 'normale', muted: false, gfx: 'auto', aim: true, rules: 'classic', name: '',
-  sfx: 0.9, music: 0.35, replay: true, shake: !reduceMotion, bestTrain: 0,
+  sfx: 0.9, music: 0.35, replay: true, shake: !reduceMotion, bestTrain: 0, mouse: isSafari ? 'free' : 'lock',
 }, JSON.parse(localStorage.getItem('pingboyne2') || '{}'));
 const save = () => localStorage.setItem('pingboyne2', JSON.stringify(settings));
 
@@ -62,10 +65,12 @@ document.addEventListener('click', (e) => { if (e.target.closest && e.target.clo
 
 // ------------------------------------------------------------ impostazioni
 input.sens = settings.sens;
+input.setMouseMode(settings.mouse);
 $('sens').value = settings.sens;
 $('sensOut').textContent = (+settings.sens).toFixed(1);
 $('sens').addEventListener('input', (e) => {
   settings.sens = +e.target.value; input.sens = settings.sens;
+input.setMouseMode(settings.mouse);
   $('sensOut').textContent = settings.sens.toFixed(1); save();
 });
 function bindVolume(kind, ids) {
@@ -101,6 +106,9 @@ function segment(id, key, attr) {
 }
 segment('levels', 'level', 'l');
 segment('rules', 'rules', 'r');
+segment('mouseMode', 'mouse', 'm');
+for (const b of document.querySelectorAll('#mouseMode button')) b.addEventListener('click', () => input.setMouseMode(settings.mouse));
+if (!input.canLock) document.querySelector('#mouseMode').closest('.set').hidden = true;
 $('version').textContent = 'v' + VERSION;
 const showBest = () => { $('bestTrain').textContent = settings.bestTrain ? 'record ' + settings.bestTrain : ''; };
 showBest();
@@ -479,9 +487,10 @@ function rematch(g) {
 }
 
 // ------------------------------------------------------------ pausa
+const PAUSE_TXT = () => (input.mode === 'touch' ? 'Tocca Riprendi per continuare.' : 'Premi P o clicca su Riprendi per continuare.');
 function showPause(title, text) {
   $('pauseTitle').textContent = title;
-  $('pauseText').textContent = text;
+  $('pauseText').textContent = text || PAUSE_TXT();
   $('pause').hidden = false;
   if (game && game.mode !== 'online') game.paused = true;
 }
@@ -499,20 +508,34 @@ input.onLockChange = (locked, error) => {
   } else if (error) {
     showPause('Pausa', 'Il browser non ha bloccato il mouse. Clicca di nuovo su Riprendi.');
   } else if (game.phase !== 'over' && $('end').hidden) {
-    showPause('Pausa', game.mode === 'online' ? 'La partita online continua: torna presto!' : 'Clicca su Riprendi per continuare.');
+    showPause('Pausa', game.mode === 'online' ? 'La partita online continua: torna presto!' : '');
   }
+};
+// tasto P (o Esc col mouse libero): apre e chiude la pausa senza toccare lo schermo intero
+input.onPause = (code) => {
+  if (!game || !$('end').hidden || replay) return;
+  if ($('pause').hidden) { input.unlock(); showPause('Pausa', game.mode === 'online' ? 'La partita online continua: torna presto!' : ''); }
+  else if (code === 'KeyP') resume();
 };
 $('btnResume').addEventListener('click', resume);
 $('btnLeave').addEventListener('click', leave);
-$('btnPause').addEventListener('click', () => { input.unlock(); showPause('Pausa', 'Clicca su Riprendi per continuare.'); });
+$('btnPause').addEventListener('click', () => { input.unlock(); showPause('Pausa'); });
 $('btnFull').addEventListener('click', () => {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  if (!document.documentElement.requestFullscreen) return;
+  document.documentElement.requestFullscreen().then(() => {
+    // Chrome ed Edge: a schermo intero Esc arriva al gioco (pausa) invece di
+    // farti uscire; per uscire basta tenerlo premuto
+    if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {});
+  }).catch(() => {});
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
 });
 if (!document.documentElement.requestFullscreen) $('btnFull').hidden = true;
 canvas.addEventListener('click', () => { if (game && input.mode === 'mouse' && !input.locked && $('pause').hidden && $('end').hidden) input.lock(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && game && game.mode !== 'online' && game.phase !== 'over' && $('end').hidden) { input.unlock(); showPause('Pausa', 'Clicca su Riprendi per continuare.'); }
+  if (document.hidden && game && game.mode !== 'online' && game.phase !== 'over' && $('end').hidden) { input.unlock(); showPause('Pausa'); }
 });
 
 // ------------------------------------------------------------ menu
