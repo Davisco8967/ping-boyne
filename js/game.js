@@ -3,6 +3,15 @@
 // Modalità 'cpu': tutto in locale. Modalità 'online': ogni giocatore calcola i
 // propri colpi; chi deve rispondere alla pallina è l'arbitro dello scambio
 // (decide se ha colpito o se il punto è finito) e lo comunica all'altro.
+//
+// Come si nasconde il ritardo di rete (online):
+// - gli orologi dei due giocatori vengono allineati con i ping;
+// - mentre la palla va verso l'avversario il tempo di gioco rallenta appena
+//   (fino a ~25%), così quando arriva il suo colpo la palla è proprio sulla
+//   sua racchetta e non deve "saltare"; mentre torna verso di te il tempo
+//   accelera un poco e recupera il ritardo accumulato;
+// - le piccole correzioni rimaste si vedono come uno scivolamento morbido;
+// - la racchetta dell'avversario è interpolata tra posizioni con l'orario.
 
 import * as P from './physics.js';
 import { humanShot, humanServe, makeServe, makeShot, serveStart, smashable, superShot, SMASH_APEX } from './shots.js';
@@ -50,6 +59,12 @@ export class Game {
     this.rtt = 0.08;
     this.lastRecv = performance.now();
     this.pingT = 0; this.padT = 0;
+    this.clock = [];          // campioni [rtt, scarto] per allineare gli orologi
+    this.clockOff = null;     // millisecondi: mio orologio - orologio avversario
+    this.debt = 0;            // secondi di cui la simulazione è indietro
+    this.visOff = { x: 0, y: 0, z: 0 };
+    this.vb = {};
+    this.padBuf = [];
     this.paused = false;
     this.reset(0);
   }
@@ -102,6 +117,8 @@ export class Game {
   startServe() {
     this.phase = 'serve';
     this.rally = null;
+    this.debt = 0;
+    this.visOff.x = this.visOff.y = this.visOff.z = 0;
     this.serveT = 0;
     this.cpuServeT = 1.0 + Math.random() * 0.5;
     this.ball = P.newBall();
@@ -122,6 +139,7 @@ export class Game {
   applyHit(p, nb, label, serve, sp = '') {
     nb.roll = false; nb.dead = false; nb.still = 0; nb.floorHit = false;
     nb.sp = sp; nb.spT = 0;
+    if (this.streamOut) this.streamOut({ t: 'hit', p, b: P.packBall(nb), lb: label || '', s: serve ? 1 : 0, sp });
     this.ball = nb;
     this.rallyHits = serve ? 1 : this.rallyHits + 1;
     this.hooks.rally && this.hooks.rally(this.rallyHits);
@@ -156,7 +174,7 @@ export class Game {
     if (this.mode === 'online') {
       this.seq++;
       const pd = this.pads[p];
-      this.send({ t: 'hit', n: this.seq, b: P.packBall(nb), pad: [pd.x, pd.y, pd.z], s: serve ? 1 : 0, lb: res.label || '', sp: res.sp || '' });
+      this.send({ t: 'hit', n: this.seq, ts: Math.round(performance.now()), b: P.packBall(nb), pad: [pd.x, pd.y, pd.z], s: serve ? 1 : 0, lb: res.label || '', sp: res.sp || '' });
     }
   }
 
@@ -271,6 +289,7 @@ export class Game {
     this.longest = Math.max(this.longest, this.rallyHits);
     this.addEnergy(w, ENERGY.point + (r && r.serve && (reason === 'miss' || reason === 'double') ? ENERGY.ace : 0));
     this.score[w]++;
+    if (this.streamOut) this.streamOut({ t: 'pt', w, r: reason, score: this.score.slice() });
     this.hooks.fx && this.hooks.fx('point', { w });
     this.phase = 'point';
     this.timer = 1.6;
@@ -281,10 +300,20 @@ export class Game {
   onMessage(m) {
     this.lastRecv = performance.now();
     switch (m.t) {
-      case 'ping': this.send({ t: 'pong', ts: m.ts }); return;
+      case 'ping': this.send({ t: 'pong', ts: m.ts, tr: Math.round(performance.now()) }); return;
       case 'pong': {
-        const rtt = (performance.now() - m.ts) / 1000;
+        const now = performance.now();
+        const rtt = (now - m.ts) / 1000;
         this.rtt = this.rtt * 0.7 + rtt * 0.3;
+        if (m.tr !== undefined) {
+          // scarto tra gli orologi: vale il campione con il ping più basso
+          // (è quello misurato con meno incertezza)
+          this.clock.push([rtt, (m.ts + now) / 2 - m.tr]);
+          if (this.clock.length > 12) this.clock.shift();
+          let best = this.clock[0];
+          for (const c of this.clock) if (c[0] < best[0]) best = c;
+          this.clockOff = best[1];
+        }
         // a schermo la mediana degli ultimi campioni: un singolo picco non la sposta
         const h = this.rttHist || (this.rttHist = []);
         h.push(rtt); if (h.length > 7) h.shift();
@@ -296,6 +325,10 @@ export class Game {
         if (m.n !== undefined) { if (m.n <= (this.padIn || 0)) return; this.padIn = m.n; }
         const pd = this.pads[this.other];
         pd.tgt = { x: m.x, y: m.y, z: m.z };
+        if (m.ts !== undefined && this.clockOff !== null) {
+          this.padBuf.push({ t: m.ts + this.clockOff, x: m.x, y: m.y, z: m.z });
+          if (this.padBuf.length > 30) this.padBuf.shift();
+        }
         return;
       }
       case 'arm': this.armed[this.other] = true; return;
@@ -316,11 +349,78 @@ export class Game {
   applyRemote(m) {
     if (m.t === 'pt') { this.awardPoint(m.w, m.r); return; }
     const o = this.other, pd = this.pads[o];
+    // dove si vedeva la palla un attimo prima del colpo (o del servizio)
+    const vis = this.phase === 'rally' || this.phase === 'serve' ? this.viewBall() : null;
+    const wx = vis && vis.x, wy = vis && vis.y, wz = vis && vis.z;
     pd.x = m.pad[0]; pd.y = m.pad[1]; pd.z = m.pad[2]; pd.tgt = null;
     this.applyHit(o, P.unpackBall(m.b), m.lb, !!m.s, m.sp || '');
-    // compensa il ritardo di rete
-    const lag = Math.min(this.rtt / 2, 0.25) * P.TIME_SCALE;
-    P.advance(this.ball, lag, (t, s) => this.onBallEvent(t, s));
+    // quanto tempo fa ha colpito (orologi allineati) e quanto ritardo la
+    // simulazione ha già accumulato rallentando: si recupera solo la differenza
+    const ago = m.ts !== undefined && this.clockOff !== null
+      ? P.clamp((performance.now() - (m.ts + this.clockOff)) / 1000, 0, 0.4)
+      : Math.min(this.rtt / 2, 0.25);
+    const adv = Math.max(0, ago - this.debt);
+    this.debt = Math.min(this.debt, ago);
+    P.advance(this.ball, adv * P.TIME_SCALE, (t, s) => this.onBallEvent(t, s));
+    // il piccolo salto che resta diventa uno scivolamento morbido
+    const v = this.visOff, b = this.ball;
+    v.x = v.y = v.z = 0;
+    if (vis) {
+      v.x = wx - b.x; v.y = wy - b.y; v.z = wz - b.z;
+      if (v.x * v.x + v.y * v.y + v.z * v.z > 1.2 * 1.2) v.x = v.y = v.z = 0;
+    }
+  }
+
+  // Posizione della palla da disegnare (simulazione + correzione che sfuma).
+  viewBall() {
+    const b = this.ball, v = this.visOff, o = Object.assign(this.vb, b);
+    o.x = b.x + v.x; o.y = b.y + v.y; o.z = b.z + v.z;
+    return o;
+  }
+
+  // Velocità del tempo di gioco online (vedi in cima al file).
+  timeRate() {
+    const r = this.rally, b = this.ball;
+    if (this.mode !== 'online' || this.phase !== 'rally' || !r || r.over) return 1;
+    const TS = P.TIME_SCALE, me = this.me, op = this.other;
+    const toOp = b.vz * P.dirOf(me) > 0;
+    if (toOp) {
+      const dz = this.pads[op].z - b.z;
+      const T = b.vz ? dz / b.vz / TS : Infinity;
+      // oltre la racchetta dell'avversario e senza notizie del suo colpo:
+      // la palla quasi si ferma ad aspettare (niente palla che vola via e torna)
+      if (T <= 0) return r.bounces[op] >= 1 ? 0.3 : 1;
+      const want = P.clamp(this.rtt / 2 + 0.012, 0, 0.24);
+      if (this.debt >= want || T < 0.04) return 1;
+      return P.clamp(1 - (want - this.debt) / T, 0.62, 1);
+    }
+    if (this.debt <= 0) return 1;
+    const T = b.vz ? (this.pads[me].z - b.z) / b.vz / TS : 0;
+    return P.clamp(1 + this.debt / Math.max(T, 0.12), 1, 1.4);
+  }
+
+  // Racchetta dell'avversario: posizione interpolata nel passato recente,
+  // allineata con la palla (che da quel lato è indietro di "debt").
+  remotePad(dt) {
+    const pd = this.pads[this.other], B = this.padBuf;
+    if (B.length >= 2 && this.clockOff !== null) {
+      const interval = this.p2p ? 16.7 : 50;
+      const t = performance.now() - Math.max(this.debt, this.rtt / 2) * 1000 - interval * 1.6 - 8;
+      let i = B.length - 1;
+      while (i > 0 && B[i - 1].t > t) i--;
+      const a = B[Math.max(0, i - 1)], c = B[i];
+      if (t >= c.t) { pd.x = c.x; pd.y = c.y; pd.z = c.z; }
+      else if (t <= a.t || c.t === a.t) { pd.x = a.x; pd.y = a.y; pd.z = a.z; }
+      else {
+        const k = (t - a.t) / (c.t - a.t);
+        pd.x = a.x + (c.x - a.x) * k; pd.y = a.y + (c.y - a.y) * k; pd.z = a.z + (c.z - a.z) * k;
+      }
+      return;
+    }
+    if (pd.tgt) {
+      const k = 1 - Math.exp(-26 * dt);
+      pd.x += (pd.tgt.x - pd.x) * k; pd.y += (pd.tgt.y - pd.y) * k; pd.z += (pd.tgt.z - pd.z) * k;
+    }
   }
 
   // ---------------------------------------------------------------- ciclo
@@ -350,13 +450,7 @@ export class Game {
     (myPad.hist || (myPad.hist = [])).push({ t: now, x: t.x, z: t.z });
     while (myPad.hist.length && now - myPad.hist[0].t > 200) myPad.hist.shift();
 
-    if (this.mode === 'online') {
-      const pd = this.pads[this.other];
-      if (pd.tgt) {
-        const k = 1 - Math.exp(-26 * dt);
-        pd.x += (pd.tgt.x - pd.x) * k; pd.y += (pd.tgt.y - pd.y) * k; pd.z += (pd.tgt.z - pd.z) * k;
-      }
-    }
+    if (this.mode === 'online') this.remotePad(dt);
 
     // servizio
     // servizio: tieni premuto, trascina per scegliere l'effetto, rilascia
@@ -370,7 +464,11 @@ export class Game {
       }
     }
 
-    this.simAcc += dt * P.TIME_SCALE;
+    const rate = this.timeRate();
+    this.debt = Math.max(0, this.debt + dt * (1 - rate));
+    this.simAcc += dt * rate * P.TIME_SCALE;
+    const vk = Math.exp(-dt / 0.09), v = this.visOff;
+    v.x *= vk; v.y *= vk; v.z *= vk;
     while (this.simAcc >= P.DT) {
       this.simAcc -= P.DT;
       this.stepSim(P.DT, input);
@@ -430,13 +528,21 @@ export class Game {
 
   netTick(dt) {
     this.pingT -= dt; this.padT -= dt;
+    if (this.streamOut) {
+      this.specT = (this.specT || 0) - dt;
+      if (this.specT <= 0) {
+        this.specT = 0.1;
+        const a = this.pads[0], b = this.pads[1], r3 = (v) => Math.round(v * 1000) / 1000;
+        this.streamOut({ t: 'pads', a: [r3(a.x), r3(a.y), r3(a.z)], b: [r3(b.x), r3(b.y), r3(b.z)] });
+      }
+    }
     if (this.pingT <= 0) { this.pingT = 0.5; this.send({ t: 'ping', ts: performance.now() }); }
     if (this.padT <= 0) {
-      // 30 volte al secondo con la connessione diretta, 20 via server
-      this.padT = this.p2p ? 0.033 : 0.05;
+      // 60 volte al secondo con la connessione diretta, 20 via server
+      this.padT = this.p2p ? 0.0166 : 0.05;
       const pd = this.pads[this.me];
       this.padOut = (this.padOut || 0) + 1;
-      this.send({ t: 'pad', n: this.padOut, x: +pd.x.toFixed(3), y: +pd.y.toFixed(3), z: +pd.z.toFixed(3) });
+      this.send({ t: 'pad', n: this.padOut, ts: Math.round(performance.now()), x: +pd.x.toFixed(3), y: +pd.y.toFixed(3), z: +pd.z.toFixed(3) });
     }
   }
 }

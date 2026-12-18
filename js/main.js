@@ -5,10 +5,12 @@ import { Input } from './input.js';
 import { Game } from './game.js';
 import { Training } from './training.js';
 import { humanServe, makeServe, tracePath, SUPER_LABELS } from './shots.js';
-import { hostRoom, joinRoom, normCode, quickMatch } from './net.js';
+import { hostRoom, joinRoom, normCode, quickMatch, watchLobby, watchRoom } from './net.js';
+import { Watch } from './watch.js';
+import { profile, tierOf, startRanked, finishRanked, settlePending, noteOpponent, board } from './profile.js';
 import * as A from './audio.js';
 
-const VERSION = '0.5';
+const VERSION = '0.6';
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
 const SPECIAL = new Set(['SMASH!', ...Object.values(SUPER_LABELS)]);
 const $ = (id) => document.getElementById(id);
@@ -26,6 +28,9 @@ const settings = Object.assign({
 const save = () => localStorage.setItem('pingboyne2', JSON.stringify(settings));
 
 const renderer = new Renderer(canvas, settings.gfx);
+// shader compilati prima del primo fotogramma (dietro la schermata di caricamento)
+let ready = false;
+renderer.warmup().then(() => { ready = true; });
 renderer.shakeOn = settings.shake;
 const input = new Input(canvas, renderer);
 const isTouch = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
@@ -40,6 +45,9 @@ let opName = 'Avversario';
 let msgQueue = [];
 
 const myName = () => (settings.name || '').trim() || 'Giocatore';
+let opInfo = { name: 'Avversario', pid: '', rating: 1000 };
+let watching = null, lobbyW = null, netTimer = null, waitingPeer = false;
+settlePending();
 const opLabel = () => (game && game.mode === 'cpu' ? 'la CPU' : opName);
 
 // ------------------------------------------------------------ audio
@@ -116,7 +124,37 @@ showBest();
 // pagine del menu
 function showMenuPage(id) {
   for (const el of document.querySelectorAll('#lobby .menu-panel')) el.hidden = el.id !== id;
+  if (id === 'menuOnline') { if (!lobbyW) lobbyW = watchLobby(renderRooms); }
+  else if (lobbyW) { lobbyW.stop(); lobbyW = null; }
+  if (id === 'menuRank') renderRank();
+  if (id === 'menuMain') showRank();
 }
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tierHtml = (r) => `<i class="tier ${tierOf(r).cls}"></i>`;
+function showRank() { $('rankChip').innerHTML = `${tierHtml(profile.rating)}${profile.rating}`; }
+function renderRank() {
+  const t = tierOf(profile.rating);
+  $('rankMe').innerHTML = `${tierHtml(profile.rating)}<div><div class="big">${profile.rating}</div><small>${t.name} · ${profile.w} vinte, ${profile.l} perse · record ${profile.best || profile.rating}</small></div>`;
+  const rows = board(myName());
+  $('rankList').innerHTML = rows.map((r, i) => `<div class="rank-row${r.me ? ' me' : ''}"><span class="n">${i + 1}</span><span>${tierHtml(r.rating)} ${esc(r.name)}${r.me ? ' (tu)' : ''}</span><span class="wl">${r.me ? '' : `${r.w}-${r.l} con te`}</span><span class="r">${r.rating}</span></div>`).join('')
+    || '<p class="empty">Gioca una partita online per entrare in classifica.</p>';
+  $('histList').innerHTML = profile.hist.slice(0, 10).map((h) => `<div class="rank-row"><span class="n">${h.won ? 'V' : 'P'}</span><span>${esc(h.op)}${h.s ? ` · ${h.s[0]}-${h.s[1]}` : ' · abbandonata'}</span><span></span><span class="r ${h.d >= 0 ? 'up' : 'down'}">${h.d >= 0 ? '+' : ''}${h.d}</span></div>`).join('')
+    || '<p class="empty">Nessuna partita classificata.</p>';
+}
+function renderRooms({ open, live }) {
+  $('openList').innerHTML = open.length ? open.map((r) => `<div class="room"><span class="who">${tierHtml(r.r | 0)} ${esc(String(r.name || '').slice(0, 14))}<small>${r.r | 0} · ${r.arcade ? 'Arcade' : 'Classica'}</small></span><button class="line" data-join="${esc(r.code)}">Gioca</button></div>`).join('')
+    : '<p class="empty">Nessuna partita in attesa: creane una!</p>';
+  $('liveList').innerHTML = live.length ? live.map((r) => { const n = (r.names || []).map((x) => esc(String(x).slice(0, 14))); const sc = r.score || [0, 0];
+    return `<div class="room"><span class="who">${n[0] || '?'} <b>${sc[0] | 0}-${sc[1] | 0}</b> ${n[1] || '?'}<small>${r.w ? '👁 ' + (r.w | 0) : ''}</small></span><button class="line" data-watch="${esc(r.code)}">Guarda</button></div>`; }).join('')
+    : '<p class="empty">Nessuna partita in corso.</p>';
+}
+$('openList').addEventListener('click', (e) => { const b = e.target.closest('[data-join]'); if (b) { showMenuPage('menuMain'); join(b.dataset.join); } });
+$('liveList').addEventListener('click', (e) => { const b = e.target.closest('[data-watch]'); if (b) startWatch(b.dataset.watch); });
+$('btnOnline').addEventListener('click', () => showMenuPage('menuOnline'));
+$('rankChip').addEventListener('click', (e) => { e.preventDefault(); showMenuPage('menuRank'); });
+$('btnWatch').addEventListener('click', () => { const c = normCode($('watchInput').value); if (c.length === 5) startWatch(c); });
+$('watchInput').addEventListener('input', (e) => { e.target.value = normCode(e.target.value); });
+showRank();
 $('btnSettings').addEventListener('click', () => showMenuPage('menuSettings'));
 $('btnHelp').addEventListener('click', () => showMenuPage('menuHelp'));
 $('btnInfo').addEventListener('click', () => showMenuPage('menuInfo'));
@@ -166,6 +204,7 @@ function cpuReact(k, delay = 600) {
 }
 
 const hooks = {
+  state: (m) => { if (game && game.mode === 'watch') { $('name0').textContent = String(m.names[0]).slice(0, 14); $('name1').textContent = String(m.names[1]).slice(0, 14); updateScore(); } },
   sound: (t, v, d) => { A.play(t, v, d); rec.event(t, v, d); },
   fx: (t, d) => renderer.fx(t, d),
   label: (text, p) => {
@@ -199,9 +238,11 @@ const hooks = {
     else if (d.x !== undefined) floatText('Mancata', game.ball.x, 0.2, game.ball.z, 'pts miss');
   },
   point: (w, reason) => {
+    if (game.mode === 'watch') { banner(`Punto per ${game.names[w]}`, reason); A.play('point'); updateScore(); return; }
     const mine = w === game.me;
     banner(mine ? 'Punto per te!' : `Punto per ${opLabel()}`, reason);
     A.play(mine ? 'point' : 'lost');
+    saveResume();
     hint('');
     updateScore();
     // replay dei punti spettacolari (solo contro il computer)
@@ -221,7 +262,8 @@ const hooks = {
     renderer.heat = 0;
     A.setMusicIntensity(0.25);
     if (game.mode === 'training') { hint('Rispondi e colpisci i bersagli!'); return; }
-    if (server === game.me) hint(input.mode === 'touch' ? 'Tocca: servizio base · Levetta: con effetto'
+    if (game.mode === 'watch') hint(`Serve ${game.names[server]}`);
+    else if (server === game.me) hint(input.mode === 'touch' ? 'Tocca: servizio base · Levetta: con effetto'
       : 'Tieni premuto, trascina per l\'effetto, rilascia per servire');
     else hint(game.mode === 'cpu' ? 'Serve la CPU' : `Serve ${opName}`);
   },
@@ -230,11 +272,19 @@ const hooks = {
     input.unlock();
     document.body.classList.remove('playing');
     if (game.mode === 'training') return trainingOver();
+    if (game.mode === 'watch') {
+      $('endTitle').textContent = `Vince ${game.names[w]}`;
+      $('endText').textContent = `${game.score[0]} - ${game.score[1]}`;
+      $('endStats').innerHTML = ''; $('endNote').textContent = 'Se giocano la rivincita la vedrai qui.';
+      $('btnAgain').hidden = true; $('end').hidden = false;
+      return;
+    }
     const mine = w === game.me;
     $('endTitle').textContent = mine ? 'Hai vinto!' : 'Hai perso';
     $('endText').textContent = `${game.score[game.me]} - ${game.score[1 - game.me]}`;
     $('endStats').innerHTML = statsHtml(game);
-    $('endNote').textContent = '';
+    $('endNote').innerHTML = game.mode === 'online' && game.ranked ? rankNote(rankResult(mine)) : '';
+    if (game.mode === 'online') clearResume();
     $('btnAgain').textContent = 'Rivincita';
     $('btnAgain').hidden = false; $('btnAgain').disabled = false;
     $('end').hidden = false;
@@ -278,8 +328,8 @@ function updateScore() {
     renderer.setScore({ names: ['Punti', 'Tempo'], score: [game.tr.score, Math.ceil(game.tr.time)], server: -1 });
     return;
   }
-  $('pts0').textContent = game.score[me];
-  $('pts1').textContent = game.score[op];
+  setHtml('pts0', String(game.score[me]));
+  setHtml('pts1', String(game.score[op]));
   const srv = game.phase === 'over' ? -1 : game.server;
   $('srv0').classList.toggle('on', srv === me);
   $('srv1').classList.toggle('on', srv === op);
@@ -297,7 +347,7 @@ function aimColor(st) {
   return { r: c[0] / m, g: c[1] / m, b: c[2] / m };
 }
 function updateServeUi() {
-  const mine = game && game.phase === 'serve' && game.server === game.me && !game.paused && game.cd <= 0 && game.mode !== 'training';
+  const mine = game && game.phase === 'serve' && game.server === game.me && !game.paused && game.cd <= 0 && game.mode !== 'training' && game.mode !== 'watch';
   $('aimPad').classList.toggle('show', !!mine);
   $('aimPad').classList.toggle('touch', input.mode === 'touch');
   if (!mine) { if (prevAim) { renderer.setPreview(null); prevAim = null; } $('aimPad').classList.remove('on'); return; }
@@ -315,31 +365,31 @@ function updateServeUi() {
     const label = sv.label || 'Servizio base';
     if (label !== lastAimLabel && input.aim) A.play('aim');
     lastAimLabel = label;
-    $('aimLabel').textContent = label;
+    setHtml('aimLabel', label);
     prevAim = { x: st.x, y: st.y, px: pad.x };
   }
 }
 
 function updateSuperUi() {
-  const show = game.arcade && game.mode !== 'training';
-  $('superBar').hidden = !show;
-  if (!show) { $('btnSuper').hidden = true; return; }
+  const show = game.arcade && game.mode !== 'training' && game.mode !== 'watch';
+  setHidden('superBar', !show);
+  if (!show) { setHidden('btnSuper', true); return; }
   const e = game.energy[game.me], armed = game.armed[game.me];
   $('superFill').style.transform = `scaleX(${e})`;
   $('superBar').classList.toggle('full', e >= 1 && !armed);
   $('superBar').classList.toggle('armed', armed);
-  $('superTxt').textContent = armed ? 'SUPER ARMATO' : e >= 1 ? (input.mode === 'touch' ? 'SUPER pronto' : 'SUPER: E / tasto destro') : 'SUPER';
-  $('btnSuper').hidden = !(input.mode === 'touch' && e >= 1 && !armed);
+  setHtml('superTxt', armed ? 'SUPER ARMATO' : e >= 1 ? (input.mode === 'touch' ? 'SUPER pronto' : 'SUPER: E / tasto destro') : 'SUPER');
+  setHidden('btnSuper', !(input.mode === 'touch' && e >= 1 && !armed));
 }
 
 function updateHud(dt) {
   updateServeUi();
   updateSuperUi();
   // mirino: dove la racchetta incontrerà la palla e dove la manderebbe adesso
-  renderer.setShotPreview(settings.aim && game.phase === 'rally' && !game.paused ? game.shotPreview(game.me, input.swing()) : null);
+  renderer.setShotPreview(settings.aim && game.mode !== 'watch' && game.phase === 'rally' && !game.paused ? game.shotPreview(game.me, input.swing()) : null);
   if (game.mode === 'training') {
-    $('pts0').textContent = game.tr.score;
-    $('pts1').textContent = Math.ceil(game.tr.time);
+    setHtml('pts0', String(game.tr.score));
+    setHtml('pts1', String(Math.ceil(game.tr.time)));
     $('pts1').classList.toggle('low', game.tr.time < 10);
   }
   if (link) game.p2p = link.kind === 'p2p';
@@ -357,11 +407,21 @@ function updateHud(dt) {
   if (game.mode === 'online' && link) {
     const silence = performance.now() - game.lastRecv;
     const ms = Math.round((game.rttShow || game.rtt) * 1000);
-    if (silence > 2500) $('conn').innerHTML = '<i class="dot bad"></i>Connessione instabile…';
-    else $('conn').innerHTML = `<i class="dot ${ms < 90 ? 'good' : ms < 170 ? 'ok' : 'bad'}"></i>${ms} ms · ${link.kind === 'p2p' ? 'diretto' : 'via server'}`;
-    if (silence > 12000) opponentLeft();
-  } else $('conn').textContent = '';
+    setHtml('conn', silence > 2500 ? '<i class="dot bad"></i>Connessione instabile…'
+      : `<i class="dot ${ms < 90 ? 'good' : ms < 170 ? 'ok' : 'bad'}"></i>${ms} ms · ${link.kind === 'p2p' ? 'diretto' : 'via server'}`);
+    // nessun messaggio da 3 secondi: l'avversario ha perso la rete o ha
+    // ricaricato la pagina. Lo si aspetta fino a un minuto.
+    if (silence > 3000) {
+      if (!waitingPeer) { waitingPeer = true; link.seekHost(); }
+      setHidden('netWait', false);
+      setHtml('netWaitText', `Attendo che ${esc(opName)} rientri… ${Math.max(0, Math.ceil(60 - silence / 1000))} s`);
+    } else if (waitingPeer) { waitingPeer = false; setHidden('netWait', true); }
+    if (silence > 60000) opponentLeft();
+  } else setHtml('conn', '');
 }
+const htmlCache = {};
+function setHtml(id, h) { if (htmlCache[id] !== h) { htmlCache[id] = h; $(id).innerHTML = h; } }
+function setHidden(id, v) { const el = $(id); if (el.hidden !== v) el.hidden = v; }
 
 // ------------------------------------------------------------ replay
 // Registra lo scambio (contro il computer) e, se è stato spettacolare, lo
@@ -413,12 +473,25 @@ function replayView(f) {
 // ------------------------------------------------------------ partita
 function startGame(mode, opts = {}) {
   audioOn();
+  stopWatching();
   const me = opts.me || 0;
   const arcade = mode === 'online' ? (opts.arcade ?? settings.rules === 'arcade') : settings.rules === 'arcade';
   const send = link ? (m) => link.send(m) : null;
   game = mode === 'training' ? new Training({ me, hooks }) : new Game({ mode, me, level: settings.level, send, hooks, arcade });
+  game.ranked = !!opts.ranked;
+  waitingPeer = false; setHidden('netWait', true); setHidden('watchers', true);
+  if (opts.resume) {
+    // rientro: si riparte dal punteggio salvato (l'altro poi conferma con "sync")
+    const r = opts.resume;
+    game.score = r.score.slice(); game.first = r.first | 0; game.gameNo = r.gameNo | 0;
+    game.cd = 0; game.resumed = true; game.rankStarted = true;
+    game.startServe();
+  }
+  if (mode === 'online' && link && link.role === 'host') game.streamOut = (o) => link && link.stream(o);
   input.reset(me);
   input.enabled = true;
+  renderer.tv = false;
+  document.body.classList.remove('watching');
   renderer.setView(me);
   $('name0').textContent = myName();
   $('name1').textContent = mode === 'cpu' ? 'CPU ' + settings.level : opName;
@@ -434,7 +507,8 @@ function startGame(mode, opts = {}) {
   updateScore();
   hooks.serve(game.server);
   if (mode === 'online') {
-    link.send({ t: 'hi', name: myName(), arcade: settings.rules === 'arcade', v: VERSION });
+    link.send({ t: 'hi', name: myName(), arcade: game.arcade, v: VERSION, pid: profile.pid, r: profile.rating, ranked: game.ranked, resume: !!opts.resume });
+    saveResume();
     const q = msgQueue; msgQueue = [];
     q.forEach(onLinkMessage);
   }
@@ -445,6 +519,12 @@ function startGame(mode, opts = {}) {
 }
 
 function leave() {
+  // uscire da una classificata a metà vale come sconfitta
+  if (game && game.mode === 'online' && game.ranked && game.rankStarted && game.phase !== 'over') rankResult(false);
+  clearResume();
+  stopWatching();
+  clearInterval(netTimer); netTimer = null;
+  setHidden('netWait', true); setHidden('watchers', true);
   if (link) { link.close(); link = null; }
   game = null;
   replay = null; renderer.cine = false; $('replayTag').hidden = true;
@@ -463,13 +543,17 @@ function leave() {
 
 function opponentLeft() {
   if (!game || game.mode !== 'online') return;
+  const ranked = game.ranked && game.rankStarted && game.phase !== 'over';
+  clearResume();
+  clearInterval(netTimer); netTimer = null;
+  setHidden('netWait', true);
   if (link) { link.close(); link = null; }
   input.unlock();
   document.body.classList.remove('playing');
   $('endTitle').textContent = `${opName} si è disconnesso`;
   $('endText').textContent = `${game.score[game.me]} - ${game.score[1 - game.me]}`;
   $('endStats').innerHTML = '';
-  $('endNote').textContent = '';
+  $('endNote').innerHTML = ranked ? rankNote(rankResult(true)) : '';
   $('btnAgain').hidden = true;
   $('end').hidden = false;
   game.paused = true;
@@ -479,6 +563,8 @@ function opponentLeft() {
 function rematch(g) {
   game.gameNo = g;
   game.reset(g % 2);
+  if (game.mode === 'online' && game.ranked) { startRanked(opInfo); game.rankStarted = true; }
+  saveResume();
   readyMe = readyOp = -1;
   $('end').hidden = true;
   document.body.classList.add('playing');
@@ -533,7 +619,7 @@ document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
 });
 if (!document.documentElement.requestFullscreen) $('btnFull').hidden = true;
-canvas.addEventListener('click', () => { if (game && input.mode === 'mouse' && !input.locked && $('pause').hidden && $('end').hidden) input.lock(); });
+canvas.addEventListener('click', () => { if (game && game.mode !== 'watch' && input.mode === 'mouse' && !input.locked && $('pause').hidden && $('end').hidden) input.lock(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game && game.mode !== 'online' && game.phase !== 'over' && $('end').hidden) { input.unlock(); showPause('Pausa'); }
 });
@@ -572,12 +658,28 @@ function onLinkMessage(m) {
     case 'bye': opponentLeft(); return;
     case 'hi':
       opName = String(m.name || 'Avversario').slice(0, 14);
+      opInfo = { name: opName, pid: m.pid || '', rating: m.r || 1000 };
+      noteOpponent(opInfo);
       $('name1').textContent = opName;
-      if (game.me === 1) game.arcade = !!m.arcade;     // vale la scelta di chi ha creato la partita
+      if (game.me === 1) { game.arcade = !!m.arcade; game.ranked = !!m.ranked; }   // vale la scelta di chi ha creato la partita
+      if (game.ranked && !game.rankStarted) { startRanked(opInfo); game.rankStarted = true; }
       updateScore();
-      banner(`${opName} è in partita`, game.arcade ? 'Regole Arcade: super colpi attivi' : 'Regole classiche', 1.8);
+      if (m.resume && !game.resumed) sendSync();
+      else banner(`${opName} è in partita`, `${game.ranked ? 'Classificata · ' + (m.r || 1000) + ' punti · ' : ''}${game.arcade ? 'regole Arcade' : 'regole classiche'}`, 1.8);
       game.lastRecv = performance.now();
+      saveResume();
       return;
+    case 'sync':
+      // stato della partita da chi non ha mai perso il collegamento
+      game.score = m.score.slice(); game.first = m.first | 0; game.gameNo = m.gameNo | 0; game.arcade = !!m.arcade;
+      game.seq = 0; game.pending = {}; game.cd = 0; game.resumed = false;
+      $('end').hidden = true;
+      game.startServe();
+      updateScore();
+      banner('Partita ripresa', `${game.score[game.me]} - ${game.score[game.other]}`, 1.6);
+      saveResume();
+      return;
+    case 'aud': game.lastRecv = performance.now(); showWatchers(m.n | 0); return;
     case 'emo': game.lastRecv = performance.now(); showEmote(game.other, m.k | 0); return;
     case 'ready':
       readyOp = m.g;
@@ -594,14 +696,134 @@ function attachLink(l) {
   opName = 'Avversario';
   link.onmessage = onLinkMessage;
   link.onlost = () => opponentLeft();
+  // l'avversario è rientrato: chi ospita rimanda lo stato della partita
+  link.onrejoin = () => { if (game && game.mode === 'online' && link.role === 'host' && !game.resumed) sendSync(); };
+  clearInterval(netTimer);
+  let lastAud = -1;
+  netTimer = setInterval(() => {
+    if (!game || game.mode !== 'online' || !link) return;
+    saveResume();
+    if (link.role !== 'host') return;
+    const names = [myName(), opName];
+    if (link.info) link.info = { k: 'live', names, score: game.score.slice(), arcade: game.arcade };
+    link.stream({ t: 'st', names, score: game.score.slice(), first: game.first, arcade: game.arcade, over: game.phase === 'over' });
+    const n = link.watchers.size;
+    showWatchers(n);
+    if (n !== lastAud) { lastAud = n; link.send({ t: 'aud', n }); }
+  }, 2000);
 }
 
-$('btnHost').addEventListener('click', async () => {
+function sendSync() {
+  if (!game || !link) return;
+  game.seq = 0; game.pending = {};
+  link.send({ t: 'sync', score: game.score.slice(), first: game.first, gameNo: game.gameNo, arcade: game.arcade });
+  game.startServe();
+  updateScore();
+  banner(`${opName} è rientrato`, 'La partita riprende', 1.6);
+}
+
+function showWatchers(n) {
+  setHidden('watchers', !(n > 0));
+  if (n > 0) setHtml('watchers', `👁 ${n} ${n === 1 ? 'spettatore' : 'spettatori'}`);
+}
+
+// ------------------------------------------------------------ rientro in partita
+const RESUME_KEY = 'pingboyne-resume';
+function saveResume() {
+  if (!game || game.mode !== 'online' || !link || game.phase === 'over') return;
+  try {
+    localStorage.setItem(RESUME_KEY, JSON.stringify({ code: link.code, role: link.role, score: game.score, first: game.first, gameNo: game.gameNo,
+      arcade: game.arcade, ranked: !!game.ranked, opName, pub: !!link.info, ts: Date.now() }));
+  } catch (e) { /* */ }
+}
+function clearResume() { localStorage.removeItem(RESUME_KEY); }
+function offerResume() {
+  let r = null;
+  try { r = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null'); } catch (e) { /* */ }
+  if (!r || !r.code || Date.now() - r.ts > 90000) { if (r) clearResume(); return; }
+  $('resumeText').textContent = `Partita in corso con ${r.opName}: ${r.score[r.role === 'host' ? 0 : 1]} - ${r.score[r.role === 'host' ? 1 : 0]}`;
+  $('resumeBox').hidden = false;
+  $('btnResumeMatch').onclick = () => { $('resumeBox').hidden = true; resumeMatch(r); };
+  $('btnDropMatch').onclick = () => { $('resumeBox').hidden = true; clearResume(); settlePending(0); showRank(); };
+}
+async function resumeMatch(r) {
+  audioOn();
+  $('onlineBtns').hidden = true;
+  status('Rientro nella partita…');
+  try {
+    let l;
+    if (r.role === 'host') {
+      const h = hosting = await hostRoom(r.code, { pid: profile.pid, info: r.pub ? { k: 'live', names: [myName(), r.opName], score: r.score, arcade: r.arcade } : null });
+      status(`Attendo ${r.opName}…`);
+      $('roomCode').textContent = h.code; $('hostBox').hidden = false;
+      l = await h.ready;
+      if (hosting !== h) return;
+      hosting = null;
+    } else l = await joinRoom(r.code, { pid: profile.pid });
+    attachLink(l);
+    startGame('online', { me: r.role === 'host' ? 0 : 1, gesture: true, arcade: r.arcade, ranked: r.ranked, resume: r });
+    opName = r.opName; $('name1').textContent = opName;
+  } catch (e) {
+    resetOnlineUi();
+    status(e.message || 'Non è stato possibile rientrare.', true);
+    clearResume();
+  }
+}
+
+// ------------------------------------------------------------ classificata
+function rankResult(won) {
+  if (!game || !game.rankStarted) return null;
+  game.rankStarted = false;
+  const res = finishRanked(opInfo, won, [game.score[game.me], game.score[game.other]]);
+  showRank();
+  return res;
+}
+function rankNote(res) {
+  if (!res) return '';
+  const t = res.tier;
+  return `<div class="end-rank"><span class="${res.d >= 0 ? 'up' : 'down'}">${res.d >= 0 ? '+' : ''}${res.d} punti</span>`
+    + `<span>${tierHtml(res.rating)} ${res.rating} · ${t.name}${res.up ? ' — promosso!' : res.down ? '' : ''}</span></div>`;
+}
+
+// ------------------------------------------------------------ spettatore
+function startWatch(code) {
+  audioOn();
+  if (link) { link.close(); link = null; }
+  stopWatching();
+  showMenuPage('menuMain');
+  const w = new Watch({ hooks });
+  game = w;
+  input.enabled = false;
+  renderer.setView(0, true);
+  renderer.tv = true;
+  $('name0').textContent = '…'; $('name1').textContent = '…';
+  $('lobby').hidden = true; $('end').hidden = true; $('pause').hidden = true;
+  $('hud').hidden = false; $('hud').classList.remove('training');
+  $('emoteBar').hidden = true;
+  document.body.classList.add('watching');
+  updateScore();
+  banner('Spettatore', `Partita ${code}: in attesa della trasmissione…`, 2.5);
+  watching = watchRoom(code, (m) => { if (game === w) w.onStream(m); });
+  const t0 = performance.now();
+  w.watchTimer = setInterval(() => {
+    if (game !== w) return;
+    if (!w.synced && performance.now() - t0 > 12000) { banner('Nessuna trasmissione', 'La partita è finita o il codice è sbagliato.', 3); }
+  }, 4000);
+}
+function stopWatching() {
+  if (watching) { watching.close(); watching = null; }
+  if (game && game.watchTimer) clearInterval(game.watchTimer);
+  document.body.classList.remove('watching');
+  renderer.tv = false;
+}
+
+async function hostGame(pub) {
   audioOn();
   $('onlineBtns').hidden = true;
   status('Connessione ai server…');
   try {
-    const h = hosting = await hostRoom();
+    const info = pub ? { k: 'room', name: myName(), r: profile.rating, arcade: settings.rules === 'arcade', v: VERSION } : null;
+    const h = hosting = await hostRoom(null, { pid: profile.pid, info });
     $('roomCode').textContent = h.code;
     $('hostBox').hidden = false;
     status('In attesa dell\'avversario…');
@@ -609,13 +831,15 @@ $('btnHost').addEventListener('click', async () => {
     if (hosting !== h) return;
     hosting = null;
     attachLink(l);
-    startGame('online', { me: 0 });
+    startGame('online', { me: 0, ranked: !!h.link.info });
     banner('Avversario collegato!', '', 1.6);
   } catch (e) {
     $('onlineBtns').hidden = false;
     status(e.message, true);
   }
-});
+}
+$('btnHost').addEventListener('click', () => hostGame(false));
+$('btnHostPublic').addEventListener('click', () => { showMenuPage('menuMain'); hostGame(true); });
 $('btnCancel').addEventListener('click', () => {
   if (hosting) { hosting.link.close(); hosting = null; }
   resetOnlineUi();
@@ -640,13 +864,13 @@ $('btnQuick').addEventListener('click', () => {
   audioOn();
   $('onlineBtns').hidden = true; $('quickBox').hidden = false;
   status('Connessione ai server…');
-  const q = quick = quickMatch((t) => status(t));
+  const q = quick = quickMatch((t) => status(t), { pid: profile.pid, info: { k: 'live', names: [myName(), '…'], score: [0, 0], arcade: settings.rules === 'arcade' } });
   q.result.then((l) => {
     if (quick !== q) { l.close(); return; }
     quick = null;
     attachLink(l);
-    startGame('online', { me: l.role === 'host' ? 0 : 1 });
-    banner('Avversario trovato!', '', 1.6);
+    startGame('online', { me: l.role === 'host' ? 0 : 1, ranked: true });
+    banner('Avversario trovato!', 'Partita classificata', 1.6);
   }).catch((e) => {
     if (quick === q) quick = null;
     resetOnlineUi();
@@ -662,7 +886,7 @@ async function join(code) {
   $('onlineBtns').hidden = true;
   status('Ricerca della partita…');
   try {
-    const l = await joinRoom(code);
+    const l = await joinRoom(code, { pid: profile.pid });
     attachLink(l);
     startGame('online', { me: 1, gesture: true });
     banner('Collegato!', '', 1.6);
@@ -678,16 +902,38 @@ $('codeInput').addEventListener('input', (e) => { e.target.value = normCode(e.ta
 const qJoin = new URLSearchParams(location.search).get('join');
 if (qJoin) { $('codeInput').value = normCode(qJoin); join(qJoin); }
 
-window.addEventListener('beforeunload', () => { if (link) link.close(); if (hosting) hosting.link.close(); if (quick) quick.cancel(); });
+// chiudendo o ricaricando la pagina non si saluta: l'avversario aspetta il rientro
+window.addEventListener('beforeunload', () => { if (link) link.close(true); if (hosting) hosting.link.close(true); if (quick) quick.cancel(); stopWatching(); });
+const qWatch = new URLSearchParams(location.search).get('watch');
+if (qWatch && !qJoin) startWatch(qWatch);
+else if (!qJoin) offerResume();
 
 // app installabile e utilizzabile senza rete (contro il computer)
+// Le versioni nuove si scaricano in sottofondo: quando una è pronta compare
+// un avviso (mai durante una partita) e si ricarica con un tocco.
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    const offer = (w) => {
+      if (!w || !navigator.serviceWorker.controller) return;
+      const show = () => { if (game) { setTimeout(show, 3000); return; } $('update').hidden = false; };
+      $('btnUpdate').onclick = () => { $('btnUpdate').disabled = true; w.postMessage('skipWaiting'); };
+      show();
+    };
+    if (reg.waiting) offer(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w && w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); });
+    });
+    setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+  }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && !$('update').hidden) { reloaded = true; location.reload(); } });
 }
 
 // ------------------------------------------------------------ ciclo
 let last = performance.now(), firstFrame = true;
 function frame(now) {
+  if (!ready) { last = now; requestAnimationFrame(frame); return; }
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   if (replay) {

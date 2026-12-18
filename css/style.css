@@ -294,3 +294,52 @@ body:not(.touch) #emoteBar { display: none; }
 
 .set-note { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--faint); }
 .set-note b { color: var(--dim); }
+
+/* avviso di nuova versione */
+#update { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60;
+  display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 999px;
+  background: rgba(10, 16, 26, .92); border: 1px solid rgba(127, 216, 255, .35); color: #dfe8ff; font-size: .9rem;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
+#update[hidden] { display: none; }
+#update button { border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; font-weight: 700; cursor: pointer;
+  background: linear-gradient(90deg, #ff6a3d, #ff9f43); color: #1a0d05; }
+
+/* ---------- online: rientro, lista partite, classifica ---------- */
+#resumeBox { margin: -6px 0 18px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255, 159, 67, 0.45);
+  background: linear-gradient(90deg, rgba(255, 106, 61, 0.14), rgba(255, 159, 67, 0.05)); }
+#resumeBox p { margin: 0 0 4px; font-size: 13px; }
+#resumeBox .row { margin-top: 6px; }
+#resumeBox .primary { flex: 1; padding: 9px 14px; }
+.rank-chip { flex: none; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 11px; letter-spacing: 0.06em;
+  text-transform: none; color: #dfe8ff; display: inline-flex; gap: 6px; align-items: center; }
+.rank-chip:hover { border-color: rgba(160, 210, 255, 0.5); }
+.tier { display: inline-block; width: 9px; height: 9px; border-radius: 3px; transform: rotate(45deg); flex: none; }
+.tier.bro { background: #c07a46; } .tier.arg { background: #c9d3e0; } .tier.oro { background: #ffc94d; box-shadow: 0 0 8px rgba(255, 201, 77, .6); }
+.tier.pla { background: #7fe3ff; box-shadow: 0 0 8px rgba(127, 227, 255, .6); } .tier.dia { background: #c58bff; box-shadow: 0 0 10px rgba(197, 139, 255, .8); }
+.mt2 { margin-top: 18px; }
+.room-list, .rank-list { display: flex; flex-direction: column; gap: 6px; max-height: 30vh; overflow-y: auto; }
+.room-list .empty, .rank-list .empty { margin: 0; color: var(--faint); font-size: 13px; }
+.room { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.02); }
+.room .who { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room .who small { color: var(--dim); margin-left: 6px; font-size: 11px; letter-spacing: .04em; }
+.room button { padding: 6px 12px; font-size: 13px; }
+.rank-row { display: grid; grid-template-columns: 26px 1fr auto auto; gap: 10px; align-items: center; padding: 6px 10px; border-radius: 8px; font-size: 13px; }
+.rank-row.me { background: rgba(255, 106, 61, 0.12); border: 1px solid rgba(255, 106, 61, 0.35); }
+.rank-row .n { color: var(--faint); font-variant-numeric: tabular-nums; }
+.rank-row .r { font-weight: 700; font-variant-numeric: tabular-nums; }
+.rank-row .wl { color: var(--dim); font-size: 12px; }
+.rank-row .up { color: #5fe08a; } .rank-row .down { color: #ff6b6b; }
+.rank-me { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 14px; border: 1px solid var(--line); margin-bottom: 10px;
+  background: radial-gradient(ellipse at 0% 0%, rgba(127, 227, 255, 0.12), transparent 60%); }
+.rank-me .big { font-size: 34px; font-weight: 800; line-height: 1; }
+.rank-me .tier { width: 18px; height: 18px; border-radius: 5px; }
+.rank-me small { display: block; color: var(--dim); font-size: 12px; }
+#watchers { position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 30px); right: 112px; font-size: 12px; color: #9fb2cc;
+  padding: 4px 10px; border-radius: 999px; background: rgba(8, 12, 21, 0.6); border: 1px solid var(--line); }
+#netWait { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); text-align: center; padding: 14px 22px; border-radius: 14px;
+  background: rgba(8, 12, 21, 0.86); border: 1px solid rgba(255, 159, 67, 0.45); display: flex; flex-direction: column; gap: 4px; z-index: 5; }
+#netWait b { color: #ffb26b; letter-spacing: .06em; }
+#netWait span { color: #c9d4e6; font-size: 13px; }
+.end-rank { margin-top: 6px; font-size: 14px; display: flex; gap: 8px; align-items: center; justify-content: center; }
+.end-rank .up { color: #5fe08a; font-weight: 700; } .end-rank .down { color: #ff6b6b; font-weight: 700; }
+body.watching #emoteBar, body.watching #superBar, body.watching #btnSuper, body.watching #aimPad { display: none !important; }

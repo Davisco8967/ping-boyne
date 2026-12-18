@@ -23,12 +23,15 @@ const COL = {
   bolt: new THREE.Color(0x9ff3ff), boom: new THREE.Color(0xff5cf0), ghost: new THREE.Color(0xb8c8ff), gold: new THREE.Color(0xffc94d),
 };
 
+// px = massimo di pixel disegnati per fotogramma: su uno schermo Retina
+// grande non si disegnano 5 milioni di pixel, che renderebbero il gioco lento.
 export const QUALITY = {
-  alta:  { dpr: 2,   bloom: true,  reflect: true,  shadow: 2048, dust: 240 },
-  media: { dpr: 1.5, bloom: true,  reflect: false, shadow: 1024, dust: 120 },
-  bassa: { dpr: 1,   bloom: false, reflect: false, shadow: 0,    dust: 0 },
+  alta:  { dpr: 2,    px: 3.2e6, bloom: true,  reflect: true,  shadow: 2048, dust: 200, msaa: 4 },
+  media: { dpr: 1.5,  px: 1.9e6, bloom: true,  reflect: false, shadow: 1024, dust: 80,  msaa: 4 },
+  bassa: { dpr: 1.25, px: 1.1e6, bloom: false, reflect: false, shadow: 0,    dust: 0,   msaa: 2 },
 };
 const ORDER = ['alta', 'media', 'bassa'];
+const REFL = 1;   // layer degli oggetti che si riflettono nel pavimento
 const P_DIR = (p) => (p === 0 ? -1 : 1);
 
 function canvasTex(w, h, draw, srgb = true) {
@@ -54,12 +57,14 @@ const emissive = (color, k = 1) => new THREE.MeshBasicMaterial({ color: new THRE
 export class Renderer {
   constructor(canvas, quality = 'auto') {
     this.canvas = canvas;
-    const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    // L'antialiasing lo fa il compositore (render target con MSAA): quello
+    // della tela sarebbe lavoro doppio.
+    const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' });
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = THREE.PCFShadowMap;
 
     const scene = this.scene = new THREE.Scene();
     scene.background = new THREE.Color(0x05070c);
@@ -78,21 +83,24 @@ export class Renderer {
 
     this.buildEnvironment();
     this.buildLights();
+    const n0 = scene.children.length;
     this.buildArena();
     this.buildTable();
+    scene.children.slice(n0).forEach((c) => c.traverse((o) => { o.userData.stat = true; }));
     this.buildBall();
     this.pads = [this.makePaddle(), this.makePaddle()];
     this.buildFx();
     this.buildPreview();
     this.buildAim();
     this.buildTraining();
+    this.finishScene();
 
     // qualità: 'auto' parte alta su computer e media su telefono, poi si
     // abbassa da sola se il gioco non è fluido
     this.auto = quality === 'auto';
-    const touch = matchMedia('(pointer: coarse)').matches;
-    this.applyQuality(this.auto ? (touch ? 'media' : 'alta') : quality);
-    this.perf = { t: 0, n: 0, sum: 0 };
+    this.scale = 1;          // risoluzione dinamica (0.6 – 1)
+    this.perf = { t: 0, n: 0, skip: 2, ceil: 1, good: 0 };
+    this.applyQuality(this.auto ? this.autoStart() : quality);
 
     this.setView(0);
     this.resize();
@@ -100,10 +108,16 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------ qualità
+  autoStart() {
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const cores = navigator.hardwareConcurrency || 4;
+    return touch ? (cores <= 4 ? 'bassa' : 'media') : (cores <= 2 ? 'media' : 'alta');
+  }
+
   setQuality(q) {
     this.auto = q === 'auto';
-    if (this.auto) this.applyQuality(matchMedia('(pointer: coarse)').matches ? 'media' : 'alta');
-    else this.applyQuality(q);
+    this.scale = 1; Object.assign(this.perf, { ceil: 1, good: 0, locked: false, skip: 2 });
+    this.applyQuality(this.auto ? this.autoStart() : q);
   }
 
   applyQuality(name) {
@@ -111,7 +125,6 @@ export class Renderer {
     const first = !this.q;
     const shadowsChanged = first || (!!this.q.shadow !== !!q.shadow) || this.q.shadow !== q.shadow;
     this.qName = name; this.q = q;
-    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr));
     // ombre vere oppure macchie d'ombra semplici
     this.r.shadowMap.enabled = !!q.shadow;
     if (q.shadow) {
@@ -127,19 +140,111 @@ export class Renderer {
     this.floorTop.material.needsUpdate = true;
     this.dust.visible = q.dust > 0;
     this.dust.geometry.setDrawRange(0, q.dust);
-    if (!first) this.resize();
+    if (this.bloom) this.bloom.enabled = q.bloom;
+    if (!first) this.resize(true);
   }
 
-  // Se il gioco scatta (meno di ~40 fotogrammi al secondo) si abbassa la qualità.
+  // Risoluzione dinamica: se il gioco scende sotto ~46 fotogrammi al secondo
+  // si disegnano meno pixel (fino al 60%); se non basta e la qualità è
+  // automatica si passa al livello sotto. Quando torna fluido risale piano.
+  // Se abbassare non serve a niente (schermo o risparmio energetico limitati
+  // a 30 fps) smette di provarci.
   watchPerf(dt) {
-    if (!this.auto) return;
     const P = this.perf;
-    P.t += dt; P.n++; P.sum += dt;
-    if (P.t < 3) return;
-    const avg = P.sum / P.n;
-    P.t = 0; P.n = 0; P.sum = 0;
-    const i = ORDER.indexOf(this.qName);
-    if (avg > 0.026 && i < ORDER.length - 1) this.applyQuality(ORDER[i + 1]);
+    if (P.locked || dt > 0.25) return;
+    if (P.skip > 0) { P.skip -= dt; return; }
+    P.t += dt; P.n++;
+    if (P.t < 1) return;
+    const avg = P.t / P.n;
+    P.t = 0; P.n = 0;
+    if (P.check) {                          // il passo precedente è servito?
+      const c = P.check; P.check = null;
+      if (avg > c.avg * 0.95 && c.kind === 'scale') { this.scale = c.from; P.locked = true; this.resize(true); return; }
+    }
+    if (avg > 0.0215) {
+      P.good = 0;
+      if (this.scale > 0.62) {
+        P.check = { avg, from: this.scale, kind: 'scale' };
+        P.ceil = Math.min(P.ceil, this.scale * 0.97);
+        this.scale = Math.max(0.6, this.scale * 0.85);
+        this.resize(true);
+      } else if (this.auto) {
+        const i = ORDER.indexOf(this.qName);
+        if (i < ORDER.length - 1) { this.scale = 0.85; P.ceil = 1; this.applyQuality(ORDER[i + 1]); }
+      }
+      P.skip = 0.5;
+    } else if (avg < 0.0182 && ++P.good >= 4 && this.scale < P.ceil - 0.01) {
+      P.good = 0;
+      this.scale = Math.min(P.ceil, this.scale * 1.08);
+      this.resize(true);
+      P.skip = 0.5;
+    }
+  }
+
+  // Dopo aver costruito la scena: sceglie cosa si riflette nel pavimento e
+  // unisce gli oggetti fermi con lo stesso materiale in un'unica mesh, così la
+  // scheda video riceve ~40 comandi di disegno invece di ~300.
+  finishScene() {
+    this.scene.traverse((o) => { if (!o.userData.noRefl) o.layers.enable(REFL); });
+    this.mirror.camera.layers.set(REFL);
+    this.mirror.layers.disable(REFL);
+    const groups = new Map();
+    const walk = (o) => {
+      if (o.userData.keep) return;
+      if (o.isMesh && !Array.isArray(o.material) && o.userData.stat) {
+        const key = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}|${o.layers.mask}|${o.renderOrder}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(o);
+      }
+      for (const c of o.children) walk(c);
+    };
+    walk(this.scene);
+    this.scene.updateMatrixWorld(true);
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const parts = list.map((m) => { const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); g.applyMatrix4(m.matrixWorld); return g; });
+      const n = parts.reduce((a, g) => a + g.attributes.position.count, 0);
+      const uvOk = parts.every((g) => g.attributes.uv);
+      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = uvOk ? new Float32Array(n * 2) : null;
+      let o = 0;
+      for (const g of parts) {
+        pos.set(g.attributes.position.array, o * 3);
+        nor.set(g.attributes.normal.array, o * 3);
+        if (uv) uv.set(g.attributes.uv.array, o * 2);
+        o += g.attributes.position.count; g.dispose();
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      geo.computeBoundingSphere();
+      const first = list[0];
+      const m = new THREE.Mesh(geo, first.material);
+      m.castShadow = first.castShadow; m.receiveShadow = first.receiveShadow;
+      m.layers.mask = first.layers.mask; m.renderOrder = first.renderOrder;
+      this.scene.add(m);
+      for (const x of list) x.removeFromParent();
+    }
+    // gruppi rimasti vuoti
+    const empty = [];
+    this.scene.traverse((o) => { if (o.isGroup && o.children.length === 0 && !o.userData.keep) empty.push(o); });
+    empty.forEach((o) => o.removeFromParent());
+  }
+
+  // Compila tutti gli shader prima di iniziare (in parallelo dove il browser
+  // lo permette): niente blocchi la prima volta che compare un effetto.
+  warmup() {
+    const hidden = [];
+    this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    const restore = () => hidden.forEach((o) => { o.visible = false; });
+    let p;
+    try {
+      const par = this.r.compileAsync && this.r.extensions.has('KHR_parallel_shader_compile');
+      p = par ? this.r.compileAsync(this.scene, this.camera) : Promise.resolve(this.r.compile(this.scene, this.camera));
+    }
+    catch (e) { p = Promise.resolve(); }
+    const t = new Promise((res) => setTimeout(res, 6000));   // mai bloccare il caricamento
+    return Promise.race([p, t]).catch(() => {}).then(restore);
   }
 
   // ------------------------------------------------------------ ambiente
@@ -183,16 +288,11 @@ export class Renderer {
     sc.left = -1.9; sc.right = 1.9; sc.top = 3.0; sc.bottom = -3.0; sc.near = 2; sc.far = 12;
     key.shadow.bias = -0.0005; key.shadow.normalBias = 0.015;
     s.add(key, key.target);
-    // fari scenografici e luci colorate ai lati
-    const spot = (x, z, color, int) => {
-      const l = new THREE.SpotLight(color, int, 16, 0.5, 0.7, 1.4);
-      l.position.set(x, 4.2, z); l.target.position.set(x * 0.15, F, z * 0.15);
-      s.add(l, l.target);
-    };
-    spot(-2.8, -4.5, 0xbfd8ff, 30);
-    spot(2.8, 4.5, 0xfff0e0, 30);
-    this.rimL = new THREE.PointLight(0x29d3ff, 1.8, 8, 1.8); this.rimL.position.set(-3.2, 0.4, 0); s.add(this.rimL);
-    this.rimR = new THREE.PointLight(0xff4fd8, 1.8, 8, 1.8); this.rimR.position.set(3.2, 0.4, 0); s.add(this.rimR);
+    // seconda luce morbida dal fondo, senza ombre: dà volume a palla e
+    // racchette. I riflessi colorati dei lati arrivano dalla mappa d'ambiente.
+    const fill = new THREE.DirectionalLight(0xbfd4ff, 0.55);
+    fill.position.set(-2, 3, -5);
+    s.add(fill);
   }
 
   // ------------------------------------------------------------ arena
@@ -200,8 +300,9 @@ export class Renderer {
     const s = this.scene;
     // specchio sotto, superficie lucida semitrasparente sopra
     this.mirror = new Reflector(new THREE.PlaneGeometry(60, 60), {
-      textureWidth: 1024, textureHeight: 1024, color: 0x55606e, clipBias: 0.003,
+      textureWidth: 512, textureHeight: 512, color: 0x55606e, clipBias: 0.003,
     });
+    this.mirror.userData.keep = true;
     this.mirror.rotation.x = -Math.PI / 2; this.mirror.position.y = F - 0.002;
     s.add(this.mirror);
     const floorTex = canvasTex(512, 512, (g, w, h) => {
@@ -217,6 +318,7 @@ export class Renderer {
       new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.42, metalness: 0.3, envMapIntensity: 0.6 }));
     this.floorTop.rotation.x = -Math.PI / 2; this.floorTop.position.y = F;
     this.floorTop.receiveShadow = true;
+    this.floorTop.userData.keep = this.floorTop.userData.noRefl = true;
     s.add(this.floorTop);
 
     // campo di gara: bordo luminoso e linee sottili
@@ -230,6 +332,7 @@ export class Renderer {
       }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.7,
     }));
     court.rotation.x = -Math.PI / 2; court.position.y = F + 0.003;
+    court.userData.noRefl = true;
     s.add(court);
 
     // transenne con striscia LED e scritta che scorre
@@ -243,20 +346,27 @@ export class Renderer {
     ledTex.wrapS = THREE.RepeatWrapping;
     this.ledTex = ledTex;
     const panelMat = new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.3, metalness: 0.6 });
+    const sideMats = [0, 1].map((side) => {
+      const map = side ? ledTex.clone() : ledTex;
+      map.wrapS = THREE.RepeatWrapping; map.needsUpdate = true;
+      const scr = new THREE.MeshBasicMaterial({ map, color: 0xffffff });
+      const strip = emissive(0xffffff, 1);
+      this.leds[side].push(strip, scr);
+      return { scr, strip };
+    });
     const addBar = (len, x, z, rot, side) => {
       const g = new THREE.Group();
       const body = new THREE.Mesh(new THREE.BoxGeometry(len, 0.62, 0.06), panelMat);
       body.position.y = F + 0.31; g.add(body);
-      const scr = new THREE.Mesh(new THREE.PlaneGeometry(len - 0.1, 0.32), new THREE.MeshBasicMaterial({ map: ledTex.clone(), color: 0xffffff }));
-      scr.material.map.wrapS = THREE.RepeatWrapping; scr.material.map.repeat.set(len / 7, 1);
-      scr.material.map.needsUpdate = true;
+      const sg = new THREE.PlaneGeometry(len - 0.1, 0.32);
+      const uv = sg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len / 7);
+      const scr = new THREE.Mesh(sg, sideMats[side].scr);
       scr.position.set(0, F + 0.33, 0.032 * (z > 0 || x > 0 ? -1 : 1)); scr.rotation.y = (z > 0 || x > 0) ? Math.PI : 0;
       g.add(scr);
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(len, 0.025, 0.07), emissive(0xffffff, 1));
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(len, 0.025, 0.07), sideMats[side].strip);
       strip.position.y = F + 0.635; g.add(strip);
       g.position.set(x, 0, z); g.rotation.y = rot;
       s.add(g);
-      this.leds[side].push(strip.material, scr.material);
     };
     addBar(8, 0, -7, 0, 1); addBar(8, 0, 7, 0, 0);
     addBar(7, -4, -3.5, Math.PI / 2, 1); addBar(7, 4, -3.5, Math.PI / 2, 1);
@@ -272,14 +382,14 @@ export class Renderer {
       for (const sx of [-1, 1]) {           // lati lunghi
         const x = sx * (5.1 + i * d), len = 15 + i * 2 * d;
         const t = new THREE.Mesh(new THREE.BoxGeometry(d, hgt, len), tierMat);
-        t.position.set(x, y, 0); s.add(t);
+        t.position.set(x, y, 0); t.userData.noRefl = true; s.add(t);
         const l = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, len), lineM);
         l.position.set(x - sx * d / 2, F + hgt + 0.005, 0); s.add(l);
       }
       for (const sz of [-1, 1]) {           // fondi
         const z = sz * (8.1 + i * d), len = 10.2 + i * 2 * d;
         const t = new THREE.Mesh(new THREE.BoxGeometry(len, hgt, d), tierMat);
-        t.position.set(0, y, z); s.add(t);
+        t.position.set(0, y, z); t.userData.noRefl = true; s.add(t);
         const l = new THREE.Mesh(new THREE.BoxGeometry(len, 0.02, 0.03), lineM);
         l.position.set(0, F + hgt + 0.005, z - sz * d / 2); s.add(l);
       }
@@ -291,21 +401,23 @@ export class Renderer {
     hr1.rotation.x = hr2.rotation.x = Math.PI / 2;
     this.holoRing.add(hr1, hr2);
     this.holoRing.position.y = 2.9;
+    this.holoRing.userData.keep = true;
     s.add(this.holoRing);
 
     // pareti buie con colonne di luce
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x0a0d15, roughness: 0.85, metalness: 0.2 });
+    const colMat = [emissive(0x29d3ff, 2.2), emissive(0xff4fd8, 2.2)];
     for (const z of [-15, 15]) {
       const wall = new THREE.Mesh(new THREE.PlaneGeometry(30, 12), wallMat);
-      wall.position.set(0, F + 6, z); wall.rotation.y = z > 0 ? Math.PI : 0; s.add(wall);
+      wall.position.set(0, F + 6, z); wall.rotation.y = z > 0 ? Math.PI : 0; wall.userData.noRefl = true; s.add(wall);
       for (let i = -3; i <= 3; i++) {
-        const c = new THREE.Mesh(new THREE.BoxGeometry(0.08, 5, 0.08), emissive(z < 0 ? 0x29d3ff : 0xff4fd8, 2.2));
+        const c = new THREE.Mesh(new THREE.BoxGeometry(0.08, 5, 0.08), colMat[z < 0 ? 0 : 1]);
         c.position.set(i * 3.6, F + 3, z * 0.99); s.add(c);
       }
     }
     for (const x of [-12, 12]) {
       const wall = new THREE.Mesh(new THREE.PlaneGeometry(30, 12), wallMat);
-      wall.position.set(x, F + 6, 0); wall.rotation.y = x > 0 ? -Math.PI / 2 : Math.PI / 2; s.add(wall);
+      wall.position.set(x, F + 6, 0); wall.rotation.y = x > 0 ? -Math.PI / 2 : Math.PI / 2; wall.userData.noRefl = true; s.add(wall);
       const line = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 28), emissive(0x29d3ff, 1.6));
       line.position.set(x * 0.99, F + 1.2, 0); s.add(line);
       const line2 = line.clone(); line2.position.y = F + 4.2; s.add(line2);
@@ -327,6 +439,7 @@ export class Renderer {
     for (const [x, z] of [[-1.8, -2.9], [1.8, -2.9], [-1.8, 2.9], [1.8, 2.9]]) {
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 1.1, 4.3, 24, 1, true), beamMat);
       beam.position.set(x * 0.85, 3.6 - 2.15, z * 0.85);
+      beam.userData.keep = beam.userData.noRefl = true;
       s.add(beam); (this.beams || (this.beams = [])).push(beam);
     }
 
@@ -353,6 +466,7 @@ export class Renderer {
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.dust = new THREE.Points(dg, new THREE.PointsMaterial({ size: 0.018, map: this.glow, color: 0x9fb8ff, transparent: true,
       opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.dust.userData.keep = this.dust.userData.noRefl = true;
     s.add(this.dust);
   }
 
@@ -405,7 +519,7 @@ export class Renderer {
     });
     top.anisotropy = this.r.capabilities.getMaxAnisotropy();
     const side = new THREE.MeshStandardMaterial({ color: 0x0f2d5c, roughness: 0.4, metalness: 0.2 });
-    const topMat = new THREE.MeshPhysicalMaterial({ map: top, roughness: 0.5, metalness: 0, clearcoat: 0.18, clearcoatRoughness: 0.4, envMapIntensity: 0.45 });
+    const topMat = new THREE.MeshStandardMaterial({ map: top, roughness: 0.42, metalness: 0, envMapIntensity: 0.55 });
     const t = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, 0.025, HL * 2), [side, side, topMat, side, side, side]);
     t.position.y = -0.0125; t.receiveShadow = true; t.castShadow = true;
     s.add(t);
@@ -423,7 +537,7 @@ export class Renderer {
         g.fillRect(w * 0.22, h * 0.17, w * 0.56, h * 0.66);
         g.filter = 'none';
       }), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6 }));
-    halo.rotation.x = -Math.PI / 2; halo.position.y = F + 0.006; s.add(halo);
+    halo.rotation.x = -Math.PI / 2; halo.position.y = F + 0.006; halo.userData.noRefl = true; s.add(halo);
 
     // gambe e telaio in metallo
     const metal = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.3, metalness: 0.85 });
@@ -479,7 +593,7 @@ export class Renderer {
         g.fillStyle = gr; g.fillRect(0, 0, w, h);
       })), transparent: true, depthWrite: false, opacity: 0.5 }));
     m.rotation.x = -Math.PI / 2; m.scale.set(size, size, 1);
-    m.renderOrder = 2; m.userData.base = size;
+    m.renderOrder = 2; m.userData.base = size; m.userData.noRefl = true;
     this.scene.add(m);
     (this.blobs || (this.blobs = [])).push(m);
     return m;
@@ -797,37 +911,49 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------ vista
-  resize() {
+  pixelRatio() {
+    const w = window.innerWidth, h = window.innerHeight, q = this.q;
+    const budget = Math.sqrt(q.px / Math.max(1, w * h));
+    return Math.max(0.5, Math.min(window.devicePixelRatio || 1, q.dpr, budget) * this.scale);
+  }
+
+  resize(force) {
     const w = window.innerWidth, h = window.innerHeight;
+    const pr = this.pixelRatio();
+    if (!force && w === this.lastW && h === this.lastH && pr === this.lastPr) return;
+    this.lastW = w; this.lastH = h; this.lastPr = pr;
+    this.r.setPixelRatio(pr);
     this.r.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.portrait = w / h < 0.9;
     this.camera.fov = this.portrait ? 64 : 50;
     this.camera.updateProjectionMatrix();
-    const pr = this.r.getPixelRatio();
-    if (this.q.bloom) {
-      if (!this.composer) {
-        const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4 });
-        this.composer = new EffectComposer(this.r, rt);
-        this.composer.addPass(new RenderPass(this.scene, this.camera));
-        this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.5, 0.5, 1.0);
-        this.composer.addPass(this.bloom);
-        this.composer.addPass(new OutputPass());
-      }
-      this.composer.setPixelRatio(pr);
-      this.composer.setSize(w, h);
+    if (!this.composer || this.composerMsaa !== this.q.msaa) {
+      if (this.composer) { this.composer.dispose(); this.bloom.dispose(); }
+      const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: this.q.msaa });
+      this.composer = new EffectComposer(this.r, rt);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.5, 0.5, 1.0);
+      this.composer.addPass(this.bloom);
+      this.composer.addPass(new OutputPass());
+      this.composerMsaa = this.q.msaa;
     }
+    this.bloom.enabled = this.q.bloom;
+    this.composer.setPixelRatio(pr);
+    this.composer.setSize(w, h);
+    // il riflesso a metà risoluzione basta: il pavimento è opaco e sfumato
     const mr = this.mirror.getRenderTarget();
-    const ms = Math.min(1024, Math.round(Math.max(w, h) * pr * 0.5));
+    const ms = Math.min(768, Math.round(Math.max(w, h) * pr * 0.45));
     mr.setSize(ms, Math.round(ms * Math.min(w, h) / Math.max(w, h)));
   }
 
-  setView(me) {
+  setView(me, spectator = false) {
     this.me = me; this.camX = 0;
     // la propria racchetta è semitrasparente per non coprire la pallina
     this.pads.forEach((P, p) => {
       P.mats.forEach((m, i) => {
-        m.transparent = p === me; m.opacity = p === me ? [0.18, 0.3, 0.5][i] : 1; m.depthWrite = p !== me; m.needsUpdate = true;
+        const ghost = p === me && !spectator;
+        m.transparent = ghost; m.opacity = ghost ? [0.18, 0.3, 0.5][i] : 1; m.depthWrite = !ghost; m.needsUpdate = true;
       });
       P.col.copy(p === me ? ME_COL : OP_COL);
     });
@@ -878,6 +1004,14 @@ export class Renderer {
       return;
     }
     this.cineTmp = null;
+    if (this.tv) {
+      // spettatore: inquadratura televisiva dall'alto, di lato al tavolo
+      const b = game.ball, k = 1 - Math.exp(-2 * dt);
+      this.tvZ = (this.tvZ || 0) + (clamp(b.z, -1.6, 1.6) * 0.35 - (this.tvZ || 0)) * k;
+      cam.position.set(3.25, 1.95, this.tvZ * 0.6);
+      cam.lookAt(0, -0.2, this.tvZ);
+      return;
+    }
     const s = this.me === 0 ? 1 : -1;
     const pad = game.pads[this.me];
     const tx = clamp(pad.x * s, -1, 1) * 0.3;
@@ -900,7 +1034,7 @@ export class Renderer {
     this.updateCamera(game, dt);
     const on = !!game;
     this.beams.forEach((b) => { b.visible = !on; });
-    const b = game ? game.ball : { x: 0.3, y: R, z: 0.5, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
+    const b = game ? (game.viewBall ? game.viewBall() : game.ball) : { x: 0.3, y: R, z: 0.5, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
     const by = b.y + BALL_VIS - R;
 
     // pallina
@@ -1008,10 +1142,8 @@ export class Renderer {
     this.updateFx(dt);
     this.animateArena(dt);
 
-    if (this.q.bloom && this.composer) {
-      this.bloom.strength = 0.5 + this.flash * 0.7;
-      this.composer.render(dt);
-    } else this.r.render(this.scene, this.camera);
+    this.bloom.strength = 0.5 + this.flash * 0.7;
+    this.composer.render(dt);
     this.flash = Math.max(0, this.flash - dt * 3);
   }
 

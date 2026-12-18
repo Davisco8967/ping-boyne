@@ -17,10 +17,38 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="css/style.css">
+<!-- tutti i moduli scaricati in parallelo, non uno dopo l'altro -->
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/render.js">
+<link rel="modulepreload" href="js/game.js">
+<link rel="modulepreload" href="js/physics.js">
+<link rel="modulepreload" href="js/shots.js">
+<link rel="modulepreload" href="js/cpu.js">
+<link rel="modulepreload" href="js/input.js">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/net.js">
+<link rel="modulepreload" href="js/mqtt.js">
+<link rel="modulepreload" href="js/training.js">
+<link rel="modulepreload" href="js/watch.js">
+<link rel="modulepreload" href="js/profile.js">
+<link rel="modulepreload" href="js/vendor/three.module.min.js">
+<link rel="modulepreload" href="js/vendor/addons/postprocessing/EffectComposer.js">
+<link rel="modulepreload" href="js/vendor/addons/postprocessing/RenderPass.js">
+<link rel="modulepreload" href="js/vendor/addons/postprocessing/UnrealBloomPass.js">
+<link rel="modulepreload" href="js/vendor/addons/postprocessing/OutputPass.js">
+<link rel="modulepreload" href="js/vendor/addons/postprocessing/ShaderPass.js">
+<link rel="modulepreload" href="js/vendor/addons/postprocessing/Pass.js">
+<link rel="modulepreload" href="js/vendor/addons/postprocessing/MaskPass.js">
+<link rel="modulepreload" href="js/vendor/addons/shaders/CopyShader.js">
+<link rel="modulepreload" href="js/vendor/addons/shaders/LuminosityHighPassShader.js">
+<link rel="modulepreload" href="js/vendor/addons/shaders/OutputShader.js">
+<link rel="modulepreload" href="js/vendor/addons/objects/Reflector.js">
 </head>
 <body>
 <canvas id="scene"></canvas>
 <div id="vignette"></div>
+
+<div id="update" hidden><span>Nuova versione disponibile</span><button id="btnUpdate">Aggiorna</button></div>
 
 <div id="loading">
   <div class="logo"><i class="mark"></i><span class="thin">PING</span><span class="bold">BOYNE</span></div>
@@ -34,6 +62,8 @@
   </div>
   <div id="rally"><span id="rallyN">0</span><small>colpi</small></div>
   <div id="conn"></div>
+  <div id="watchers" hidden></div>
+  <div id="netWait" hidden><b>Connessione persa</b><span id="netWaitText">Attendo che l'avversario rientri…</span></div>
   <div id="replayTag" hidden>REPLAY <small>clic o tocco per saltare</small></div>
   <div id="banner"><div id="bannerMain"></div><div id="bannerSub"></div></div>
   <div id="shotLabel"></div>
@@ -75,7 +105,12 @@
       <p class="tag">Table tennis 3D · online</p>
     </header>
 
-    <label class="namefield"><span>Il tuo nome</span><input id="nameInput" maxlength="14" placeholder="Giocatore" autocomplete="nickname" spellcheck="false"></label>
+    <div id="resumeBox" hidden>
+      <p id="resumeText">Hai una partita in corso.</p>
+      <div class="row"><button id="btnResumeMatch" class="primary">Rientra</button><button id="btnDropMatch" class="ghost">Abbandona</button></div>
+    </div>
+
+    <label class="namefield"><span>Il tuo nome</span><input id="nameInput" maxlength="14" placeholder="Giocatore" autocomplete="nickname" spellcheck="false"><button id="rankChip" class="rank-chip" title="Classifica"></button></label>
 
     <section class="block">
       <div class="label">Gioca</div>
@@ -92,8 +127,9 @@
     <section class="block">
       <div class="label">Online 1 contro 1</div>
       <div id="onlineBtns">
-        <button id="btnQuick" class="line wide accent">Partita rapida <small>contro chi è online</small></button>
-        <button id="btnHost" class="line wide mt">Crea partita con un amico</button>
+        <button id="btnQuick" class="line wide accent">Partita rapida <small>classificata</small></button>
+        <button id="btnOnline" class="line wide mt">Partite aperte e spettatori <small id="openCount"></small></button>
+        <button id="btnHost" class="line wide mt">Crea partita con un amico <small>amichevole</small></button>
         <div class="row join"><input id="codeInput" maxlength="5" placeholder="CODICE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="btnJoin" class="line">Entra</button></div>
       </div>
       <div id="hostBox" hidden>
@@ -113,6 +149,28 @@
       <button id="btnHelp" class="link"><i class="ico help"></i>Come si gioca</button>
       <button id="btnInfo" class="link"><i class="ico info"></i>Info</button>
     </footer>
+  </div>
+
+  <div class="menu-panel" id="menuOnline" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Online</h2>
+    <p class="small-t">Partite pubbliche: valgono per la classifica. Chiunque abbia il codice può guardarle.</p>
+    <button id="btnHostPublic" class="primary wide">Crea partita pubblica</button>
+    <div class="label mt2">Aspettano un avversario</div>
+    <div id="openList" class="room-list"><p class="empty">Cerco partite…</p></div>
+    <div class="label mt2">In corso</div>
+    <div id="liveList" class="room-list"><p class="empty">Nessuna partita in corso.</p></div>
+    <div class="row join mt2"><input id="watchInput" maxlength="5" placeholder="CODICE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="btnWatch" class="line">Guarda</button></div>
+  </div>
+
+  <div class="menu-panel" id="menuRank" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Classifica</h2>
+    <div id="rankMe" class="rank-me"></div>
+    <p class="small-t">Tu e i giocatori che hai incontrato. Partita rapida e partite pubbliche sono classificate; con un amico è amichevole.</p>
+    <div id="rankList" class="rank-list"></div>
+    <div class="label mt2">Ultime partite</div>
+    <div id="histList" class="rank-list"></div>
   </div>
 
   <div class="menu-panel" id="menuSettings" hidden>
