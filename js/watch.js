@@ -5,7 +5,12 @@
 // stessa fisica dei giocatori, quindi bastano pochi messaggi per vederla fluida.
 
 import * as P from './physics.js';
-import { Game, isOver } from './game.js';
+import { Game, isOver, REASONS } from './game.js';
+
+// Il canale degli spettatori è pubblico: si accettano solo dati sensati.
+const fin = Number.isFinite;
+const vec = (a, n) => Array.isArray(a) && a.length === n && a.every(fin);
+const score = (s) => (Array.isArray(s) && s.length === 2 && s.every((v) => Number.isInteger(v) && v >= 0 && v < 1000) ? s.slice() : null);
 
 export class Watch extends Game {
   constructor({ hooks = {} }) {
@@ -20,29 +25,37 @@ export class Watch extends Game {
   isAuthority() { return false; }
 
   onStream(m) {
+    if (!m || typeof m !== 'object') return;
     this.lastMsg = performance.now();
     switch (m.t) {
       case 'hit':
-        this.applyHit(m.p, P.unpackBall(m.b), m.lb, !!m.s, m.sp || '');
+        if ((m.p !== 0 && m.p !== 1) || !vec(m.b, 9)) return;
+        this.applyHit(m.p, P.unpackBall(m.b), typeof m.lb === 'string' ? m.lb.slice(0, 20) : '', !!m.s, typeof m.sp === 'string' ? m.sp : '');
         return;
-      case 'pt':
+      case 'pt': {
+        const sc = score(m.score);
+        if (!sc || (m.w !== 0 && m.w !== 1)) return;
         if (this.phase === 'point' || this.phase === 'over') return;
-        this.score = m.score.slice();
+        this.score = sc;
         if (this.rally) this.rally.over = true;
         this.hooks.fx && this.hooks.fx('point', { w: m.w });
         this.phase = 'point';
         this.timer = 1.6;
-        this.hooks.point && this.hooks.point(m.w, m.r, this.score);
+        this.hooks.point && this.hooks.point(m.w, Object.hasOwn(REASONS, m.r) ? REASONS[m.r] : '', this.score);
         return;
+      }
       case 'pads':
+        if (!vec(m.a, 3) || !vec(m.b, 3)) return;
         this.padTgt[0] = m.a; this.padTgt[1] = m.b;
         return;
       case 'st': {
-        this.names = m.names || this.names;
+        const sc = score(m.score);
+        if (!sc) return;
+        if (Array.isArray(m.names)) this.names = [0, 1].map((i) => String(m.names[i] ?? this.names[i]).slice(0, 14));
         this.arcade = !!m.arcade;
-        this.first = m.first | 0;
-        const changed = m.score[0] !== this.score[0] || m.score[1] !== this.score[1];
-        this.score = m.score.slice();
+        this.first = m.first ? 1 : 0;
+        const changed = sc[0] !== this.score[0] || sc[1] !== this.score[1];
+        this.score = sc;
         if (!this.synced || (changed && this.phase === 'serve')) { this.synced = true; this.startServe(); }
         if (m.over && this.phase !== 'over') {
           this.phase = 'over';

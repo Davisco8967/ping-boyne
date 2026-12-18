@@ -3,12 +3,12 @@
 // versione ha la sua copia completa, così file vecchi e nuovi non si
 // mescolano mai: quando esce una versione nuova il browser la scarica in
 // sottofondo e la pagina propone di ricaricare.
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 const CACHE = 'pingboyne-' + VERSION;
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'img/icon.svg', 'img/icon-192.png',
   'js/main.js', 'js/game.js', 'js/training.js', 'js/physics.js', 'js/shots.js', 'js/cpu.js', 'js/input.js',
-  'js/render.js', 'js/audio.js', 'js/net.js', 'js/mqtt.js', 'js/watch.js', 'js/profile.js', 'js/vendor/three.module.min.js',
+  'js/render.js', 'js/audio.js', 'js/net.js', 'js/mqtt.js', 'js/reliable.js', 'js/watch.js', 'js/profile.js', 'js/vendor/three.module.min.js',
   'js/vendor/addons/postprocessing/EffectComposer.js', 'js/vendor/addons/postprocessing/RenderPass.js',
   'js/vendor/addons/postprocessing/UnrealBloomPass.js', 'js/vendor/addons/postprocessing/OutputPass.js',
   'js/vendor/addons/postprocessing/ShaderPass.js', 'js/vendor/addons/postprocessing/Pass.js',

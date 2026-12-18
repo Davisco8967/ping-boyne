@@ -116,6 +116,7 @@ export class Renderer {
 
   setQuality(q) {
     this.auto = q === 'auto';
+    this.pendingQ = null;
     this.scale = 1; Object.assign(this.perf, { ceil: 1, good: 0, locked: false, skip: 2 });
     this.applyQuality(this.auto ? this.autoStart() : q);
   }
@@ -169,8 +170,10 @@ export class Renderer {
         this.scale = Math.max(0.6, this.scale * 0.85);
         this.resize(true);
       } else if (this.auto) {
+        // cambiare qualità può ricompilare gli shader (un attimo di blocco):
+        // si fa a fine scambio, non mentre la palla è in gioco
         const i = ORDER.indexOf(this.qName);
-        if (i < ORDER.length - 1) { this.scale = 0.85; P.ceil = 1; this.applyQuality(ORDER[i + 1]); }
+        if (i < ORDER.length - 1) this.pendingQ = ORDER[i + 1];
       }
       P.skip = 0.5;
     } else if (avg < 0.0182 && ++P.good >= 4 && this.scale < P.ceil - 0.01) {
@@ -237,12 +240,19 @@ export class Renderer {
     const hidden = [];
     this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     const restore = () => hidden.forEach((o) => { o.visible = false; });
+    // Il gioco disegna la scena nel buffer del compositore (colori lineari,
+    // senza tone mapping) e il riflesso nel suo buffer: gli shader vanno
+    // preparati per quella destinazione, non per lo schermo, altrimenti
+    // vengono ricompilati comunque durante la partita.
     let p;
+    const prevRt = this.r.getRenderTarget();
     try {
+      this.r.setRenderTarget(this.composer.readBuffer);
       const par = this.r.compileAsync && this.r.extensions.has('KHR_parallel_shader_compile');
       p = par ? this.r.compileAsync(this.scene, this.camera) : Promise.resolve(this.r.compile(this.scene, this.camera));
     }
     catch (e) { p = Promise.resolve(); }
+    this.r.setRenderTarget(prevRt);
     const t = new Promise((res) => setTimeout(res, 6000));   // mai bloccare il caricamento
     return Promise.race([p, t]).catch(() => {}).then(restore);
   }
@@ -444,10 +454,11 @@ export class Renderer {
     }
 
     // maxischermi con il punteggio
+    // i due maxischermi mostrano la stessa immagine: una sola texture
     this.screens = [];
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 384;
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     for (const z of [-14.6, 14.6]) {
-      const c = document.createElement('canvas'); c.width = 1024; c.height = 384;
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.4), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.3, 1.3, 1.3) }));
       m.position.set(0, F + 5.6, z); m.rotation.y = z > 0 ? Math.PI : 0;
       s.add(m);
@@ -472,7 +483,11 @@ export class Renderer {
 
   // Maxischermo: nomi e punteggio (null = titolo del gioco).
   setScore(info) {
-    for (const sc of this.screens) {
+    // ridisegnare e ricaricare la texture costa: solo se è cambiato qualcosa
+    const key = JSON.stringify(info);
+    if (key === this.scoreKey) return;
+    this.scoreKey = key;
+    for (const sc of this.screens.slice(0, 1)) {
       const g = sc.c.getContext('2d'), w = sc.c.width, h = sc.c.height;
       g.fillStyle = '#04070d'; g.fillRect(0, 0, w, h);
       const gr = g.createLinearGradient(0, 0, w, 0);
@@ -665,9 +680,11 @@ export class Renderer {
     const inner = new THREE.Group();
     group.add(inner);
     const s = PAD_SCALE;
-    const wood = new THREE.MeshStandardMaterial({ color: 0xc89b62, roughness: 0.6 });
-    const red = new THREE.MeshPhysicalMaterial({ color: 0xc8161f, roughness: 0.55, sheen: 0.4, sheenColor: 0xff8080 });
-    const black = new THREE.MeshPhysicalMaterial({ color: 0x15161a, roughness: 0.6, sheen: 0.3, sheenColor: 0x8090a0 });
+    // sempre "trasparenti" (con opacità 1 sembrano piene): passare dalla
+    // racchetta semitrasparente a quella piena non ricompila gli shader
+    const wood = new THREE.MeshStandardMaterial({ color: 0xc89b62, roughness: 0.6, transparent: true });
+    const red = new THREE.MeshPhysicalMaterial({ color: 0xc8161f, roughness: 0.55, sheen: 0.4, sheenColor: 0xff8080, transparent: true });
+    const black = new THREE.MeshPhysicalMaterial({ color: 0x15161a, roughness: 0.6, sheen: 0.3, sheenColor: 0x8090a0, transparent: true });
     const rim = new THREE.MeshBasicMaterial({ color: ME_COL.clone().multiplyScalar(2) });
     const ell = (r, h, mat, z) => {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(r * s, r * s, h * s, 48), mat);
@@ -987,7 +1004,7 @@ export class Renderer {
     this.pads.forEach((P, p) => {
       P.mats.forEach((m, i) => {
         const ghost = p === me && !spectator;
-        m.transparent = ghost; m.opacity = ghost ? [0.18, 0.3, 0.5][i] : 1; m.depthWrite = !ghost; m.needsUpdate = true;
+        m.opacity = ghost ? [0.18, 0.3, 0.5][i] : 1; m.depthWrite = !ghost;
       });
       P.col.copy(p === me ? ME_COL : OP_COL);
     });
@@ -1068,6 +1085,11 @@ export class Renderer {
   render(game, dt) {
     this.time += dt;
     if (game) this.watchPerf(dt);
+    if (this.pendingQ && (!game || game.phase !== 'rally')) {
+      const q = this.pendingQ; this.pendingQ = null;
+      this.scale = 0.85; this.perf.ceil = 1; this.perf.skip = 1;
+      this.applyQuality(q);
+    }
     this.updateCamera(game, dt);
     const on = !!game;
     this.beams.forEach((b) => { b.visible = !on; });

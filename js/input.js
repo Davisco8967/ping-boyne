@@ -108,6 +108,12 @@ export class Input {
       if (em !== undefined && !e.repeat) this.emotes.push(em);
       this.keys[e.code] = true;
     });
+    // cambiando finestra mentre si tiene premuto un tasto il "rilascio" non
+    // arriva: senza questo la racchetta continuerebbe a muoversi da sola
+    window.addEventListener('blur', () => {
+      this.keys = {};
+      if (this.aim && this.aim.src === 'key') this.aim = null;
+    });
     window.addEventListener('keyup', (e) => {
       this.keys[e.code] = false;
       if ((e.code === 'Space' || e.code === 'Enter') && this.aim && this.aim.src === 'key') this.releaseAim();

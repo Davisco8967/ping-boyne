@@ -174,9 +174,16 @@ Prestazioni:
 - il pavimento riflette solo tavolo, palla, racchette e luci, a metà risoluzione;
 - ogni livello ha un tetto di pixel (uno schermo Retina non disegna 5 milioni di pixel) e
   una **risoluzione dinamica**: se il gioco scende sotto ~46 fotogrammi al secondo disegna
-  meno pixel, se non basta (in Automatica) passa al livello sotto; quando torna fluido risale;
-- tutti gli shader sono compilati prima del primo fotogramma: niente blocchi la prima volta
-  che compare un effetto;
+  meno pixel, se non basta (in Automatica) passa al livello sotto, ma solo a fine scambio
+  (cambiare livello può fermare il gioco per un attimo); quando torna fluido risale;
+- tutti gli shader sono compilati durante il caricamento, per la stessa destinazione in cui
+  il gioco disegna (il buffer del compositore): durante la partita non se ne compila
+  nessuno, quindi niente blocchi la prima volta che compare un effetto o una racchetta;
+- il maxischermo del punteggio si ridisegna solo quando il punteggio cambia;
+- un errore imprevisto in un fotogramma non congela più il gioco: il fotogramma successivo
+  parte comunque e compare un avviso per ricaricare;
+- impostazioni o profilo salvati rovinati non impediscono più l'avvio: si riparte dai valori
+  di serie;
 - i moduli si scaricano in parallelo e il service worker apre il gioco dalla copia salvata;
   quando esce una versione nuova compare "Aggiorna".
 
@@ -200,6 +207,11 @@ Prestazioni:
 - **Rientro in partita**: se cade la rete o si ricarica/chiude la pagina, l'avversario
   aspetta fino a un minuto; riaprendo il gioco compare "Rientra" e la partita riprende dal
   punteggio a cui era (vale anche per chi ha creato la stanza).
+- **Buchi di rete**: se la connessione cade per qualche secondo (telefono che passa dal
+  wifi al 4G, server che si riavvia) la partita aspetta con "Connessione persa: mi
+  ricollego…" e poi continua esattamente da dov'era. Se dopo un minuto la tua rete non è
+  tornata la partita finisce come "Connessione persa" (senza dare la vittoria a nessuno
+  dei due per errore).
 
 
 1. Un giocatore preme **Crea partita** e manda il codice (o il link) all'amico.
@@ -218,6 +230,17 @@ Come funziona:
 - Se la connessione diretta non riesce (alcune reti di scuole o uffici, reti mobili), i
   messaggi continuano a passare dal server: compare "via server" e si gioca lo stesso, con
   un po' più di ritardo.
+- **Nessun messaggio perso**: colpi, punti, rivincita e rientro hanno un numero
+  progressivo, vengono confermati da chi li riceve e ritrasmessi finché non arriva la
+  conferma (`js/reliable.js`); chi riceve li usa una volta sola e in ordine. Prima un solo
+  messaggio perso bloccava la partita; in simulazione ora reggono anche il 20% di messaggi
+  persi.
+- Ogni server che cade viene ricollegato da solo (attese crescenti, al massimo 5 s durante
+  la partita; subito quando il dispositivo torna in rete). Una connessione "morta" che il
+  browser non segnala viene riconosciuta in 20 s. Se la connessione diretta si interrompe,
+  la partita continua via server e chi ospita la ricrea.
+- Stanze, lista partite e partita rapida hanno la versione del protocollo nel nome
+  (`pingboyne/v3/`): giocatori con versioni incompatibili non si incontrano.
 - Ogni giocatore calcola i propri colpi. Chi deve rispondere alla pallina decide se l'ha
   presa o se il punto è finito, e lo comunica all'altro: il punteggio è sempre uguale sui
   due schermi.
@@ -230,7 +253,9 @@ Come funziona:
   massimo della pallina è passato da 130 cm a 4 cm; con 150 ms da 270 cm a 16 cm, morbidi.
 
 I messaggi passano da server pubblici: chiunque conosca il codice della stanza potrebbe
-leggerli. Contengono solo le posizioni di gioco.
+leggerli. Contengono solo le posizioni di gioco. Tutto quello che arriva dai canali pubblici
+(lista partite, trasmissione per gli spettatori) e dall'avversario viene controllato prima
+di usarlo: dati strani vengono scartati invece di bloccare il gioco.
 
 ### Provare l'online in locale
 
@@ -265,7 +290,8 @@ link d'invito.
 - `js/render.js`: grafica 3D
 - `js/audio.js`: suoni sintetizzati, riverbero, musica generativa
 - `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC), partita rapida, lista
-  partite, trasmissione per gli spettatori, rientro
+  partite, trasmissione per gli spettatori, rientro, ricollegamento automatico
+- `js/reliable.js`: consegna garantita dei messaggi importanti (conferme e ritrasmissioni)
 - `js/watch.js`: modalità spettatore
 - `js/profile.js`: profilo, punti delle classificate, carriera, racchette
 - `js/vendor/three.module.min.js`: Three.js r170 (licenza MIT in `three.LICENSE`)

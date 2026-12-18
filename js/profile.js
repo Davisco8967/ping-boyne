@@ -11,11 +11,29 @@
 const KEY = 'pingboyne-profile';
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (v) => v.toString(36).padStart(2, '0')).join('').slice(0, 12);
 
+// Profilo salvato, ripulito: un dato rovinato non deve impedire di giocare.
 function load() {
-  try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; }
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { p = {}; }
+  if (typeof p !== 'object' || Array.isArray(p)) p = {};
+  const num = (v, d) => (Number.isFinite(+v) ? +v : d);
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const met = {};
+  for (const [k, m] of Object.entries(obj(p.met))) {
+    if (/^[a-z0-9]{1,16}$/.test(k) && m && typeof m === 'object') met[k] = { name: String(m.name || '').slice(0, 14), rating: num(m.rating, 1000), w: num(m.w, 0), l: num(m.l, 0), ts: num(m.ts, 0) };
+  }
+  const tour = {};
+  for (const [k, v] of Object.entries(obj(p.tour))) tour[k] = Math.max(0, Math.min(3, num(v, 0)));
+  const pend = p.pending && typeof p.pending === 'object' && Number.isFinite(+p.pending.d) && Number.isFinite(+p.pending.ts) ? p.pending : null;
+  return {
+    pid: typeof p.pid === 'string' && /^[a-z0-9]{6,16}$/.test(p.pid) ? p.pid : '',
+    rating: num(p.rating, 1000), w: num(p.w, 0), l: num(p.l, 0), games: num(p.games, 0), best: num(p.best, 1000),
+    hist: Array.isArray(p.hist) ? p.hist.filter((h) => h && typeof h === 'object').slice(0, 20) : [],
+    met, pending: pend, tour, skin: typeof p.skin === 'string' ? p.skin : 'base',
+  };
 }
 
-export const profile = Object.assign({ pid: '', rating: 1000, w: 0, l: 0, games: 0, best: 1000, hist: [], met: {}, pending: null, tour: {}, skin: 'base' }, load());
+export const profile = load();
 if (!profile.pid) profile.pid = rid();
 save();
 
@@ -38,7 +56,7 @@ export function delta(r, ro, won) {
   return Math.round(kFactor() * ((won ? 1 : 0) - e));
 }
 
-const clean = (op) => ({ name: String(op.name || 'Avversario').slice(0, 14), pid: String(op.pid || '').slice(0, 16), rating: Number.isFinite(+op.rating) ? Math.max(0, Math.min(4000, Math.round(+op.rating))) : 1000 });
+const clean = (op) => ({ name: String(op.name || 'Avversario').slice(0, 14), pid: /^[a-z0-9]{1,16}$/.test(String(op.pid || '')) ? String(op.pid) : '', rating: Number.isFinite(+op.rating) ? Math.max(0, Math.min(4000, Math.round(+op.rating))) : 1000 });
 
 // Inizio di una classificata: la sconfitta è "prenotata" (anti-abbandono).
 export function startRanked(op) {

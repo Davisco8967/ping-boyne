@@ -20,6 +20,14 @@ import { Cpu } from './cpu.js';
 export const REACH = 0.27;       // distanza laterale massima racchetta-pallina
 export const WIN = 11;
 
+const fin = Number.isFinite;
+// un colpo o un punto dell'avversario con dati sensati (niente NaN nella fisica)
+function validEvent(m) {
+  if (m.t === 'pt') return (m.w === 0 || m.w === 1) && Object.hasOwn(REASONS, m.r);
+  return Array.isArray(m.b) && m.b.length === 9 && m.b.every(fin) && Array.isArray(m.pad) && m.pad.length === 3 && m.pad.every(fin)
+    && (m.ts === undefined || fin(m.ts));
+}
+
 function newPad(p) {
   return { x: 0, y: 0.12, z: -P.dirOf(p) * 1.75, prevRel: 0, hitT: 9, tgt: null };
 }
@@ -38,7 +46,7 @@ export function isOver(score) {
 export const ENERGY = { point: 0.22, rally: 0.03, spin: 0.05, smash: 0.1, ace: 0.15, perfect: 0.08 };
 const SPIN_LABELS = { 'Tiro a giro': 1, 'Controtopspin': 1, 'Taglio laterale': 1, 'Effetto laterale': 1 };
 
-const REASONS = {
+export const REASONS = {
   miss: 'Non presa',
   double: 'Doppio rimbalzo',
   out: 'Fuori',
@@ -66,6 +74,8 @@ export class Game {
     this.vb = {};
     this.padBuf = [];
     this.paused = false;
+    this.epoch = 0;           // cresce a ogni "sync" (rientro): i colpi di prima non valgono più
+    this.future = [];         // colpi già arrivati della partita (o del rientro) successivi
     this.reset(0);
   }
 
@@ -88,6 +98,29 @@ export class Game {
     this.cd = this.mode === 'training' ? 0 : 3;   // conto alla rovescia 3-2-1 a inizio partita
     this.cdShown = 4;
     this.startServe();
+    this.flushFuture();
+  }
+
+  // Rientro in partita: chi non ha perso il collegamento rimanda lo stato.
+  applySync(m) {
+    this.score = [m.score[0] | 0, m.score[1] | 0]; this.first = m.first ? 1 : 0; this.gameNo = m.gameNo | 0; this.arcade = !!m.arcade;
+    this.epoch = m.ep | 0;
+    this.seq = 0; this.pending = {}; this.cd = 0; this.resumed = false;
+    this.startServe();
+    this.flushFuture();
+  }
+
+  // stato da mandare all'altro (o allo spettatore) per riallinearsi
+  syncState() {
+    this.epoch++;
+    this.seq = 0; this.pending = {};
+    return { t: 'sync', score: this.score.slice(), first: this.first, gameNo: this.gameNo, arcade: this.arcade, ep: this.epoch };
+  }
+
+  flushFuture() {
+    if (!this.future || !this.future.length) return;
+    const f = this.future; this.future = [];
+    f.forEach((m) => this.onMessage(m));
   }
 
   addEnergy(p, v) {
@@ -175,7 +208,7 @@ export class Game {
     if (this.mode === 'online') {
       this.seq++;
       const pd = this.pads[p];
-      this.send({ t: 'hit', n: this.seq, ts: Math.round(performance.now()), b: P.packBall(nb), pad: [pd.x, pd.y, pd.z], s: serve ? 1 : 0, lb: res.label || '', sp: res.sp || '' });
+      this.send({ t: 'hit', n: this.seq, g: this.gameNo, e: this.epoch, ts: Math.round(performance.now()), b: P.packBall(nb), pad: [pd.x, pd.y, pd.z], s: serve ? 1 : 0, lb: res.label || '', sp: res.sp || '' });
     }
   }
 
@@ -274,7 +307,7 @@ export class Game {
   decide(w, reason) {
     if (this.mode === 'online') {
       this.seq++;
-      this.send({ t: 'pt', n: this.seq, w, r: reason });
+      this.send({ t: 'pt', n: this.seq, g: this.gameNo, e: this.epoch, w, r: reason });
     }
     this.awardPoint(w, reason);
   }
@@ -301,12 +334,13 @@ export class Game {
   onMessage(m) {
     this.lastRecv = performance.now();
     switch (m.t) {
-      case 'ping': this.send({ t: 'pong', ts: m.ts, tr: Math.round(performance.now()) }); return;
+      case 'ping': if (fin(m.ts)) this.send({ t: 'pong', ts: m.ts, tr: Math.round(performance.now()) }); return;
       case 'pong': {
         const now = performance.now();
-        const rtt = (now - m.ts) / 1000;
+        if (!fin(m.ts) || m.ts > now) return;
+        const rtt = Math.min((now - m.ts) / 1000, 5);
         this.rtt = this.rtt * 0.7 + rtt * 0.3;
-        if (m.tr !== undefined) {
+        if (fin(m.tr)) {
           // scarto tra gli orologi: vale il campione con il ping più basso
           // (è quello misurato con meno incertezza)
           this.clock.push([rtt, (m.ts + now) / 2 - m.tr]);
@@ -322,18 +356,27 @@ export class Game {
         return;
       }
       case 'pad': {
+        if (!fin(m.x) || !fin(m.y) || !fin(m.z)) return;
         // sul canale veloce possono arrivare in disordine: vale solo il più recente
         if (m.n !== undefined) { if (m.n <= (this.padIn || 0)) return; this.padIn = m.n; }
         const pd = this.pads[this.other];
         pd.tgt = { x: m.x, y: m.y, z: m.z };
-        if (m.ts !== undefined && this.clockOff !== null) {
+        if (fin(m.ts) && this.clockOff !== null) {
           this.padBuf.push({ t: m.ts + this.clockOff, x: m.x, y: m.y, z: m.z });
           if (this.padBuf.length > 30) this.padBuf.shift();
         }
         return;
       }
       case 'arm': this.armed[this.other] = true; return;
-      case 'hit': case 'pt':
+      case 'hit': case 'pt': {
+        if (!Number.isInteger(m.n) || m.n < 1 || !validEvent(m)) return;
+        // colpi di una partita (o di un rientro) che qui non è ancora iniziata:
+        // si tengono da parte; quelli di prima non valgono più
+        if (m.g !== undefined) {
+          const d = (m.g | 0) - this.gameNo || (m.e | 0) - this.epoch;
+          if (d > 0) { if (this.future.length < 64) this.future.push(m); return; }
+          if (d < 0) return;
+        }
         if (m.n <= this.seq) return;
         this.pending[m.n] = m;
         while (this.pending[this.seq + 1]) {
@@ -343,6 +386,7 @@ export class Game {
           this.applyRemote(e);
         }
         return;
+      }
       default:
     }
   }

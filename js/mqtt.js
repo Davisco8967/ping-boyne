@@ -62,6 +62,7 @@ export class MqttClient {
         this.raw(packet(0x10, body));
       };
       ws.onmessage = (e) => {
+        this.lastRx = performance.now();
         const chunk = new Uint8Array(e.data);
         const merged = new Uint8Array(this.buf.length + chunk.length);
         merged.set(this.buf, 0); merged.set(chunk, this.buf.length);
@@ -71,7 +72,7 @@ export class MqttClient {
           if (ok) {
             done = true;
             this.connected = true;
-            this.pingTimer = setInterval(() => this.raw(new Uint8Array([0xc0, 0])), 25000);
+            this.pingTimer = setInterval(() => this.keepAlive(), 10000);
             resolve(this);
           } else { fail(new Error('connack')); this.close(); }
         });
@@ -113,6 +114,23 @@ export class MqttClient {
         if (this.onmessage) this.onmessage(topic, payload);
       }
     }
+  }
+
+  // Ping ogni 10 s. Se dopo un ping non arriva più niente per 20 s la
+  // connessione è morta anche se il browser non se ne accorge (telefono che
+  // cambia rete): si chiude, così chi la usa si ricollega.
+  keepAlive() {
+    const now = performance.now();
+    if (this.pingAt && this.lastRx < this.pingAt && now - this.pingAt > 20000) {
+      // il browser potrebbe metterci minuti ad accorgersene: la si dà per chiusa subito
+      const ws = this.ws, onclose = ws.onclose;
+      ws.onclose = null; ws.onmessage = null;
+      try { ws.close(); } catch (e) { /* ignorato */ }
+      if (onclose) onclose();
+      return;
+    }
+    if (!this.pingAt || this.lastRx >= this.pingAt) this.pingAt = now;
+    this.raw(new Uint8Array([0xc0, 0]));
   }
 
   raw(bytes) {

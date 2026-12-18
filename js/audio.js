@@ -38,7 +38,13 @@ export function initAudio() {
     revIn.connect(rev); rev.connect(revLp); revLp.connect(revOut); revOut.connect(master);
     buildBanks();
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  resumeAudio();
+}
+
+// Safari sospende l'audio ("interrupted") dopo una chiamata o tornando
+// nell'app: si riattiva al primo tocco o tasto.
+export function resumeAudio() {
+  if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') { try { ctx.resume().catch(() => {}); } catch (e) { /* */ } }
 }
 
 export function setMuted(m) { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 1, ctx.currentTime, 0.02); }
@@ -313,6 +319,9 @@ function schedule() {
   const m = music;
   if (!m) return;
   const sixteenth = 60 / BPM / 4;
+  // dopo una pausa lunga (scheda in sottofondo) non si recuperano le note
+  // perse: suonerebbero tutte insieme
+  if (m.next < ctx.currentTime - 0.25) m.next = ctx.currentTime + 0.05;
   while (m.next < ctx.currentTime + 0.12) {
     m.intensity += (m.target - m.intensity) * 0.02;
     const I = m.intensity;

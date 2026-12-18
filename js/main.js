@@ -11,7 +11,7 @@ import { profile, save as saveProfile, tierOf, startRanked, finishRanked, settle
 import { TOUR } from './cpu.js';
 import * as A from './audio.js';
 
-const VERSION = '0.6';
+const VERSION = '0.7';
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
 const SPECIAL = new Set(['SMASH!', 'PERFETTO!', ...Object.values(SUPER_LABELS)]);
 const $ = (id) => document.getElementById(id);
@@ -22,11 +22,27 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isSafari = /^((?!chrome|chromium|crios|fxios|android|edg).)*safari/i.test(navigator.userAgent);
 
 const canvas = $('scene');
-const settings = Object.assign({
+// Impostazioni salvate: se sono rovinate (o il browser non le permette) si
+// riparte da quelle di serie invece di non avviare il gioco.
+const DEFAULTS = {
   sens: 1, level: 'normale', muted: false, gfx: 'auto', aim: true, rules: 'classic', name: '',
   sfx: 0.9, music: 0.35, replay: true, shake: !reduceMotion, bestTrain: 0, mouse: isSafari ? 'free' : 'lock',
-}, JSON.parse(localStorage.getItem('pingboyne2') || '{}'));
-const save = () => localStorage.setItem('pingboyne2', JSON.stringify(settings));
+};
+function loadSettings() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('pingboyne2') || '{}') || {}; } catch (e) { saved = {}; }
+  const out = { ...DEFAULTS };
+  for (const k of Object.keys(DEFAULTS)) if (typeof saved[k] === typeof DEFAULTS[k]) out[k] = saved[k];
+  out.sens = clamp(+out.sens || 1, 0.3, 3); out.sfx = clamp(+out.sfx, 0, 1); out.music = clamp(+out.music, 0, 1);
+  if (!['facile', 'normale', 'difficile'].includes(out.level)) out.level = 'normale';
+  if (!['auto', 'alta', 'media', 'bassa'].includes(out.gfx)) out.gfx = 'auto';
+  if (!['classic', 'arcade'].includes(out.rules)) out.rules = 'classic';
+  if (!['lock', 'free'].includes(out.mouse)) out.mouse = DEFAULTS.mouse;
+  out.name = out.name.slice(0, 14);
+  return out;
+}
+const settings = loadSettings();
+const save = () => { try { localStorage.setItem('pingboyne2', JSON.stringify(settings)); } catch (e) { /* spazio pieno o modalità privata */ } };
 
 const renderer = new Renderer(canvas, settings.gfx);
 // shader compilati prima del primo fotogramma (dietro la schermata di caricamento)
@@ -63,6 +79,12 @@ function audioOn() {
 }
 window.addEventListener('pointerdown', audioOn, { once: true });
 window.addEventListener('keydown', audioOn, { once: true });
+// iPhone: dopo una chiamata o tornando nell'app l'audio resta sospeso finché
+// non lo si riattiva con un tocco
+const audioWake = () => A.resumeAudio();
+window.addEventListener('pointerdown', audioWake);
+window.addEventListener('keydown', audioWake);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) audioWake(); });
 // suoni dell'interfaccia
 let hoverBtn = null;
 document.addEventListener('mouseover', (e) => {
@@ -79,7 +101,6 @@ $('sens').value = settings.sens;
 $('sensOut').textContent = (+settings.sens).toFixed(1);
 $('sens').addEventListener('input', (e) => {
   settings.sens = +e.target.value; input.sens = settings.sens;
-input.setMouseMode(settings.mouse);
   $('sensOut').textContent = settings.sens.toFixed(1); save();
 });
 function bindVolume(kind, ids) {
@@ -250,7 +271,7 @@ function cpuReact(k, delay = 600) {
 }
 
 const hooks = {
-  state: (m) => { if (game && game.mode === 'watch') { $('name0').textContent = String(m.names[0]).slice(0, 14); $('name1').textContent = String(m.names[1]).slice(0, 14); updateScore(); } },
+  state: () => { if (game && game.mode === 'watch') { $('name0').textContent = game.names[0]; $('name1').textContent = game.names[1]; updateScore(); } },
   sound: (t, v, d) => { A.play(t, v, d); rec.event(t, v, d); },
   fx: (t, d) => renderer.fx(t, d),
   label: (text, p) => {
@@ -472,9 +493,11 @@ function updateHud(dt) {
     if (silence > 3000) {
       if (!waitingPeer) { waitingPeer = true; link.seekHost(); }
       setHidden('netWait', false);
-      setHtml('netWaitText', `Attendo che ${esc(opName)} rientri… ${Math.max(0, Math.ceil(60 - silence / 1000))} s`);
+      const left = Math.max(0, Math.ceil(60 - silence / 1000));
+      // senza nessuna connessione il problema è la mia rete, non l'avversario
+      setHtml('netWaitText', link.connected ? `Attendo che ${esc(opName)} rientri… ${left} s` : `Connessione persa: mi ricollego… ${left} s`);
     } else if (waitingPeer) { waitingPeer = false; setHidden('netWait', true); }
-    if (silence > 60000) opponentLeft();
+    if (silence > 60000) { if (link.connected) opponentLeft(); else connectionLost(); }
   } else setHtml('conn', '');
 }
 const htmlCache = {};
@@ -576,10 +599,17 @@ function startGame(mode, opts = {}) {
     const q = msgQueue; msgQueue = [];
     q.forEach(onLinkMessage);
   }
-  if (input.mode === 'mouse' && !input.absMouse) {
-    if (opts.gesture) input.lock();
-    else showPause('Pronto?', 'Clicca su Riprendi per iniziare: il cursore verrà nascosto.');
-  }
+  if (opts.gesture) lockOrAsk();
+  else if (input.mode === 'mouse' && !input.absMouse) showPause('Pronto?', 'Clicca su Riprendi per iniziare: il cursore verrà nascosto.');
+}
+
+// Il blocco del mouse richiede un clic appena fatto: dopo l'attesa della
+// connessione online (o la rivincita accettata dall'altro) non c'è più,
+// quindi si chiede di cliccare "Riprendi" invece di mostrare un errore.
+function lockOrAsk() {
+  if (input.mode !== 'mouse' || input.absMouse) return;
+  if (!navigator.userActivation || navigator.userActivation.isActive) input.lock();
+  else showPause('Pronto?', 'Clicca su Riprendi per iniziare: il cursore verrà nascosto.');
 }
 
 function leave() {
@@ -618,6 +648,26 @@ function opponentLeft() {
   $('endText').textContent = `${game.score[game.me]} - ${game.score[1 - game.me]}`;
   $('endStats').innerHTML = '';
   $('endNote').innerHTML = ranked ? rankNote(rankResult(true)) : '';
+  $('btnAgain').hidden = true;
+  $('end').hidden = false;
+  game.paused = true;
+  game.mode = 'ended';
+}
+
+// La mia rete non è tornata entro un minuto: la partita finisce (senza
+// vittoria: in classificata resta la sconfitta prenotata).
+function connectionLost() {
+  if (!game || game.mode !== 'online') return;
+  clearResume();
+  clearInterval(netTimer); netTimer = null;
+  setHidden('netWait', true);
+  if (link) { link.close(true); link = null; }
+  input.unlock();
+  document.body.classList.remove('playing');
+  $('endTitle').textContent = 'Connessione persa';
+  $('endText').textContent = `${game.score[game.me]} - ${game.score[1 - game.me]}`;
+  $('endStats').innerHTML = '';
+  $('endNote').textContent = 'Controlla la connessione a internet e riprova.';
   $('btnAgain').hidden = true;
   $('end').hidden = false;
   game.paused = true;
@@ -702,7 +752,7 @@ $('btnAgain').addEventListener('click', () => {
     if (readyOp === g) rematch(g);
     else { $('endNote').textContent = `In attesa di ${opName}…`; $('btnAgain').disabled = true; return; }
   } else rematch(game.gameNo + 1);
-  if (input.mode === 'mouse') input.lock();
+  lockOrAsk();
 });
 $('btnMenu').addEventListener('click', leave);
 
@@ -722,7 +772,7 @@ function onLinkMessage(m) {
     case 'bye': opponentLeft(); return;
     case 'hi':
       opName = String(m.name || 'Avversario').slice(0, 14);
-      opInfo = { name: opName, pid: m.pid || '', rating: m.r || 1000 };
+      opInfo = { name: opName, pid: typeof m.pid === 'string' ? m.pid : '', rating: Number.isFinite(+m.r) ? +m.r : 1000 };
       if (typeof m.skin === 'string' && /^(#[0-9a-f]{6}|rainbow)$/i.test(m.skin)) renderer.setSkin(game.other, m.skin);
       noteOpponent(opInfo);
       $('name1').textContent = opName;
@@ -730,16 +780,17 @@ function onLinkMessage(m) {
       if (game.ranked && !game.rankStarted) { startRanked(opInfo); game.rankStarted = true; }
       updateScore();
       if (m.resume && !game.resumed) sendSync();
-      else banner(`${opName} è in partita`, `${game.ranked ? 'Classificata · ' + (m.r || 1000) + ' punti · ' : ''}${game.arcade ? 'regole Arcade' : 'regole classiche'}`, 1.8);
+      else banner(`${opName} è in partita`, `${game.ranked ? 'Classificata · ' + Math.round(opInfo.rating) + ' punti · ' : ''}${game.arcade ? 'regole Arcade' : 'regole classiche'}`, 1.8);
+      if (m.v && m.v !== VERSION) hint(`${opName} usa un'altra versione del gioco (v${String(m.v).slice(0, 8)}): se qualcosa non va, ricaricate la pagina.`);
       game.lastRecv = performance.now();
       saveResume();
       return;
     case 'sync':
       // stato della partita da chi non ha mai perso il collegamento
-      game.score = m.score.slice(); game.first = m.first | 0; game.gameNo = m.gameNo | 0; game.arcade = !!m.arcade;
-      game.seq = 0; game.pending = {}; game.cd = 0; game.resumed = false;
+      if (!Array.isArray(m.score) || m.score.length !== 2) return;
+      game.applySync(m);
       $('end').hidden = true;
-      game.startServe();
+      document.body.classList.add('playing');
       updateScore();
       banner('Partita ripresa', `${game.score[game.me]} - ${game.score[game.other]}`, 1.6);
       saveResume();
@@ -747,8 +798,9 @@ function onLinkMessage(m) {
     case 'aud': game.lastRecv = performance.now(); showWatchers(m.n | 0); return;
     case 'emo': game.lastRecv = performance.now(); showEmote(game.other, m.k | 0); return;
     case 'ready':
+      if (!Number.isInteger(m.g)) return;
       readyOp = m.g;
-      if (readyMe === m.g) { rematch(m.g); if (input.mode === 'mouse') input.lock(); }
+      if (readyMe === m.g) { rematch(m.g); lockOrAsk(); }
       else if (!$('end').hidden) $('endNote').textContent = `${opName} vuole la rivincita!`;
       return;
     default: game.onMessage(m);
@@ -760,7 +812,6 @@ function attachLink(l) {
   msgQueue = [];
   opName = 'Avversario';
   link.onmessage = onLinkMessage;
-  link.onlost = () => opponentLeft();
   // l'avversario è rientrato: chi ospita rimanda lo stato della partita
   link.onrejoin = () => { if (game && game.mode === 'online' && link.role === 'host' && !game.resumed) sendSync(); };
   clearInterval(netTimer);
@@ -779,9 +830,10 @@ function attachLink(l) {
 }
 
 function sendSync() {
-  if (!game || !link) return;
-  game.seq = 0; game.pending = {};
-  link.send({ t: 'sync', score: game.score.slice(), first: game.first, gameNo: game.gameNo, arcade: game.arcade });
+  if (!game || !link || game.mode !== 'online') return;
+  link.send(game.syncState());
+  $('end').hidden = true;
+  document.body.classList.add('playing');
   game.startServe();
   updateScore();
   banner(`${opName} è rientrato`, 'La partita riprende', 1.6);
@@ -980,8 +1032,13 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.register('sw.js').then((reg) => {
     const offer = (w) => {
       if (!w || !navigator.serviceWorker.controller) return;
-      const show = () => { if (game) { setTimeout(show, 3000); return; } $('update').hidden = false; };
-      $('btnUpdate').onclick = () => { $('btnUpdate').disabled = true; w.postMessage('skipWaiting'); };
+      const show = () => {
+        if (game) { setTimeout(show, 3000); return; }
+        $('update').querySelector('span').textContent = 'Nuova versione disponibile';
+        $('btnUpdate').textContent = 'Aggiorna';
+        $('btnUpdate').onclick = () => { $('btnUpdate').disabled = true; w.postMessage('skipWaiting'); };
+        $('update').hidden = false;
+      };
       show();
     };
     if (reg.waiting) offer(reg.waiting);
@@ -996,9 +1053,21 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 // ------------------------------------------------------------ ciclo
-let last = performance.now(), firstFrame = true;
+let last = performance.now(), firstFrame = true, frameErrors = 0;
 function frame(now) {
-  if (!ready) { last = now; requestAnimationFrame(frame); return; }
+  // il prossimo fotogramma è già prenotato: un errore imprevisto non deve
+  // congelare il gioco
+  requestAnimationFrame(frame);
+  if (!ready) { last = now; return; }
+  try { step(now); } catch (e) {
+    frameErrors++;
+    if (frameErrors <= 3) console.error('Errore nel fotogramma', e);
+    if (frameErrors === 1) reportError(e);
+    if (replay) try { endReplay(); } catch (e2) { replay = null; }
+  }
+  if (firstFrame) { firstFrame = false; $('loading').classList.add('done'); setTimeout(() => $('loading').remove(), 700); }
+}
+function step(now) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   if (replay) {
@@ -1021,10 +1090,24 @@ function frame(now) {
     }
     renderer.render(game, dt);
   }
-  if (firstFrame) { firstFrame = false; $('loading').classList.add('done'); setTimeout(() => $('loading').remove(), 700); }
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// Un errore inatteso: si mostra un avviso discreto (una volta) invece di
+// lasciare il gioco bloccato senza spiegazioni.
+let errShown = false;
+function reportError(e) {
+  if (errShown) return;
+  errShown = true;
+  const el = $('update');
+  if (!el || !el.hidden) return;
+  el.querySelector('span').textContent = 'Qualcosa è andato storto. Se il gioco non risponde, ricarica la pagina.';
+  $('btnUpdate').textContent = 'Ricarica';
+  $('btnUpdate').onclick = () => location.reload();
+  el.hidden = false;
+  setTimeout(() => { if (!game) return; el.hidden = true; }, 8000);
+}
+
 
 // per i test automatici
 window.PB = { get game() { return game; }, input, renderer, get link() { return link; }, rec, get replay() { return replay; }, get replayAt() { return replayAt; } };
