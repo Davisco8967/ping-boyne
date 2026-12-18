@@ -11,13 +11,31 @@ export const LEVELS = {
   difficile: { name: 'Difficile', move: 3.4, react: 0.13, posErr: 0.025, err: 0.015, power: 1.05, spin: 1, aim: 0.74, pop: 0.12 },
 };
 
+// Carriera: sei avversari, ognuno con un suo modo di giocare.
+// base = livello di partenza; style = come cambia le sue scelte.
+export const TOUR = [
+  { id: 'leo', name: 'Leo', title: 'Il Principiante', base: 'facile', style: {}, desc: 'Rimanda quasi tutto, senza pretese. Per scaldarsi.' },
+  { id: 'greta', name: 'Greta', title: 'Il Muro', base: 'normale', style: { block: 0.55, move: 0.5, err: -0.03 }, desc: 'Difende tutto e sbaglia pochissimo: devi chiudere tu il punto.' },
+  { id: 'kenji', name: 'Kenji', title: 'Lo Spinner', base: 'normale', style: { spin: 1.3, side: 0.8, chop: 0.3 }, desc: 'Effetti esagerati: guarda il colore della scia prima di colpire.' },
+  { id: 'bruno', name: 'Bruno', title: 'Il Cannone', base: 'normale', style: { power: 1.14, smash: 1, err: 0.03 }, desc: 'Tira fortissimo e schiaccia appena può, ma rischia.' },
+  { id: 'mira', name: 'Mira', title: 'La Maga', base: 'difficile', style: { drop: 0.3, side: 0.6, aim: 0.86 }, desc: 'Smorzate, angoli impossibili e palle che curvano.' },
+  { id: 'viktor', name: 'Viktor', title: 'Il Campione', base: 'difficile', style: { power: 1.06, spin: 1.12, move: 0.35, err: -0.004, smash: 0.6 }, desc: 'Il più forte del circuito. Non regala niente.' },
+];
+
 const rnd = (a, b) => a + Math.random() * (b - a);
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 0.5;
 
 export class Cpu {
-  constructor(p, level) {
+  constructor(p, level, style = null) {
     this.p = p;
-    this.L = LEVELS[level] || LEVELS.normale;
+    const L = { ...(LEVELS[level] || LEVELS.normale) };
+    const S = this.S = style || {};
+    if (S.move) L.move += S.move;
+    if (S.err) L.err = Math.max(0.003, L.err + S.err);
+    if (S.power) L.power *= S.power;
+    if (S.spin) L.spin *= S.spin;
+    if (S.aim) L.aim = S.aim;
+    this.L = L;
     this.plan = null;        // { x, z } dove colpire
     this.planFor = -1;       // id del colpo per cui è stato fatto il piano
     this.wait = 0;           // ritardo di reazione residuo
@@ -97,9 +115,16 @@ export class Cpu {
     } else {
       o = { speed: rnd(11, 16) * L.power, top: rnd(450, 750) * L.spin, depth: rnd(1.0, 1.2) };
     }
+    // stile dell'avversario (carriera)
+    const S = this.S;
+    if (S.smash && ball.y > 0.22 && Math.random() < S.smash) o = { speed: rnd(19, 25) * L.power, top: 260, depth: rnd(1.05, 1.2) };
+    else if (S.drop && Math.abs(ball.z) < 1.05 && vin < 11 && Math.random() < S.drop) o = { speed: rnd(3.3, 4), top: -rnd(300, 450), depth: rnd(0.3, 0.42) };
+    else if (S.chop && Math.random() < S.chop) o = { speed: rnd(5, 6.8), top: -rnd(380, 620), depth: rnd(0.7, 1.0) };
+    else if (S.block && Math.random() < S.block) o = { speed: rnd(6.5, 9), top: rnd(150, 320), depth: rnd(0.98, 1.14) };
     o.tx = clamp(gauss() * L.aim * 0.6 + rnd(-L.aim, L.aim) * 0.5, -0.62, 0.62) * rs;
     // a volte un colpo con effetto laterale (curva in aria e scarto al rimbalzo)
-    o.side = Math.random() < 0.35 * L.spin ? rnd(-1000, 1000) * L.spin * clamp(o.speed / 10, 0.6, 1) : 0;
+    const sideP = 0.35 * L.spin * (1 + (S.side || 0) * 1.6);
+    o.side = Math.random() < sideP ? rnd(-1000, 1000) * Math.min(1.25, L.spin) * clamp(o.speed / 10, 0.6, 1) : 0;
     o.cork = -o.side * 0.45;
     o.margin = 0.04;
     // sotto pressione (palla veloce, tanto effetto, angolata) a volte si
@@ -124,7 +149,8 @@ export class Cpu {
       else if (k < 0.8) o.depth = rnd(1.5, 1.8);          // lunga
       else o.tx = (Math.random() < 0.5 ? -1 : 1) * rnd(0.85, 1.0); // larga
     }
-    if (o.top < -380) label = 'Taglio';
+    if (o.depth < 0.45 && o.top < 0) label = 'Smorzata';
+    else if (o.top < -380) label = 'Taglio';
     else if (o.speed > 16.5) label = 'SMASH!';
     else if (Math.abs(o.side) > 500) label = 'Tiro a giro';
     else if (o.top > 600) label = 'Topspin';

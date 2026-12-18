@@ -15,7 +15,7 @@ function load() {
   try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; }
 }
 
-export const profile = Object.assign({ pid: '', rating: 1000, w: 0, l: 0, games: 0, best: 1000, hist: [], met: {}, pending: null }, load());
+export const profile = Object.assign({ pid: '', rating: 1000, w: 0, l: 0, games: 0, best: 1000, hist: [], met: {}, pending: null, tour: {}, skin: 'base' }, load());
 if (!profile.pid) profile.pid = rid();
 save();
 
@@ -97,4 +97,27 @@ export function board(myName) {
   const rows = Object.entries(profile.met).map(([pid, m]) => ({ pid, name: m.name, rating: m.rating, w: m.w, l: m.l, me: false }));
   rows.push({ pid: profile.pid, name: myName, rating: profile.rating, w: profile.w, l: profile.l, me: true });
   return rows.sort((a, b) => b.rating - a.rating);
+}
+
+// Racchette: la prima è di serie, le altre si sbloccano battendo gli
+// avversari della carriera (la chiave è l'id dell'avversario).
+export const SKINS = [
+  { id: 'base', name: 'Fiamma', color: '#ff6a3d', unlock: null },
+  { id: 'ice', name: 'Ghiaccio', color: '#38d9ff', unlock: 'leo' },
+  { id: 'jade', name: 'Giada', color: '#3dffa0', unlock: 'greta' },
+  { id: 'violet', name: 'Viola', color: '#b46bff', unlock: 'kenji' },
+  { id: 'gold', name: 'Oro', color: '#ffc94d', unlock: 'bruno' },
+  { id: 'rose', name: 'Rosa', color: '#ff4fd8', unlock: 'mira' },
+  { id: 'prism', name: 'Prisma', color: 'rainbow', unlock: 'viktor' },
+];
+export const skinOk = (sk) => !sk.unlock || (profile.tour[sk.unlock] || 0) > 0;
+export const skinById = (id) => SKINS.find((k) => k.id === id) || SKINS[0];
+
+// Stelle in carriera: 3 = vinta lasciando al massimo 5 punti, 2 = al massimo 8.
+export function tourWin(id, oppPts) {
+  const stars = oppPts <= 5 ? 3 : oppPts <= 8 ? 2 : 1;
+  const first = !profile.tour[id];
+  profile.tour[id] = Math.max(profile.tour[id] || 0, stars);
+  save();
+  return { stars, first };
 }

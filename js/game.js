@@ -14,7 +14,7 @@
 // - la racchetta dell'avversario è interpolata tra posizioni con l'orario.
 
 import * as P from './physics.js';
-import { humanShot, humanServe, makeServe, makeShot, serveStart, smashable, superShot, SMASH_APEX } from './shots.js';
+import { humanShot, humanServe, makeServe, makeShot, perfectHit, serveStart, smashable, superShot, SMASH_APEX } from './shots.js';
 import { Cpu } from './cpu.js';
 
 export const REACH = 0.27;       // distanza laterale massima racchetta-pallina
@@ -35,7 +35,7 @@ export function isOver(score) {
 }
 
 // Modalità Arcade: l'energia si carica giocando bene; piena = super colpo.
-export const ENERGY = { point: 0.22, rally: 0.03, spin: 0.05, smash: 0.1, ace: 0.15 };
+export const ENERGY = { point: 0.22, rally: 0.03, spin: 0.05, smash: 0.1, ace: 0.15, perfect: 0.08 };
 const SPIN_LABELS = { 'Tiro a giro': 1, 'Controtopspin': 1, 'Taglio laterale': 1, 'Effetto laterale': 1 };
 
 const REASONS = {
@@ -48,13 +48,13 @@ const REASONS = {
 };
 
 export class Game {
-  constructor({ mode, me = 0, level = 'normale', send = null, hooks = {}, arcade = false }) {
+  constructor({ mode, me = 0, level = 'normale', send = null, hooks = {}, arcade = false, style = null }) {
     this.mode = mode;
     this.arcade = arcade;
     this.me = me;
     this.send = send;
     this.hooks = hooks;
-    this.cpu = mode === 'cpu' ? new Cpu(1 - me, level) : null;
+    this.cpu = mode === 'cpu' ? new Cpu(1 - me, level, style) : null;
     this.gameNo = 0;
     this.rtt = 0.08;
     this.lastRecv = performance.now();
@@ -82,7 +82,7 @@ export class Game {
     this.winner = -1;
     this.rallyHits = 0;
     this.longest = 0;
-    this.stats = [0, 1].map(() => ({ winners: 0, errors: 0, aces: 0, smashes: 0, supers: 0, top: 0 }));
+    this.stats = [0, 1].map(() => ({ winners: 0, errors: 0, aces: 0, smashes: 0, supers: 0, top: 0, perfects: 0 }));
     this.energy = [0, 0];
     this.armed = [false, false];
     this.cd = this.mode === 'training' ? 0 : 3;   // conto alla rovescia 3-2-1 a inizio partita
@@ -162,6 +162,7 @@ export class Game {
       if (this.rallyHits > 4) this.addEnergy(p, ENERGY.rally);
       if (smash) this.addEnergy(p, ENERGY.smash);
       if (SPIN_LABELS[label]) this.addEnergy(p, ENERGY.spin);
+      if (label === 'PERFETTO!') { st.perfects++; this.addEnergy(p, ENERGY.perfect); }
     }
     if (label && this.hooks.label) this.hooks.label(label, p);
     if (serve && this.hooks.served) this.hooks.served();
@@ -508,7 +509,8 @@ export class Game {
       const me = this.me;
       if (this.checkHit(me)) {
         const sw = input.swing();
-        let res = humanShot(this.ball, this.pads[me], sw, me, { apex: this.rally.apex });
+        const perfect = perfectHit(this.ball, this.pads[me], sw);
+        let res = humanShot(this.ball, this.pads[me], sw, me, { apex: this.rally.apex, perfect });
         if (this.armed[me]) res = superShot(this.ball, sw, me);
         this.localHit(me, res, false);
       }

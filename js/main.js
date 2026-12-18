@@ -7,12 +7,13 @@ import { Training } from './training.js';
 import { humanServe, makeServe, tracePath, SUPER_LABELS } from './shots.js';
 import { hostRoom, joinRoom, normCode, quickMatch, watchLobby, watchRoom } from './net.js';
 import { Watch } from './watch.js';
-import { profile, tierOf, startRanked, finishRanked, settlePending, noteOpponent, board } from './profile.js';
+import { profile, save as saveProfile, tierOf, startRanked, finishRanked, settlePending, noteOpponent, board, SKINS, skinOk, skinById, tourWin } from './profile.js';
+import { TOUR } from './cpu.js';
 import * as A from './audio.js';
 
 const VERSION = '0.6';
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
-const SPECIAL = new Set(['SMASH!', ...Object.values(SUPER_LABELS)]);
+const SPECIAL = new Set(['SMASH!', 'PERFETTO!', ...Object.values(SUPER_LABELS)]);
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -127,6 +128,8 @@ function showMenuPage(id) {
   if (id === 'menuOnline') { if (!lobbyW) lobbyW = watchLobby(renderRooms); }
   else if (lobbyW) { lobbyW.stop(); lobbyW = null; }
   if (id === 'menuRank') renderRank();
+  if (id === 'menuTour') renderTour();
+  if (id === 'menuSettings') renderSkins();
   if (id === 'menuMain') showRank();
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -151,6 +154,49 @@ function renderRooms({ open, live }) {
 $('openList').addEventListener('click', (e) => { const b = e.target.closest('[data-join]'); if (b) { showMenuPage('menuMain'); join(b.dataset.join); } });
 $('liveList').addEventListener('click', (e) => { const b = e.target.closest('[data-watch]'); if (b) startWatch(b.dataset.watch); });
 $('btnOnline').addEventListener('click', () => showMenuPage('menuOnline'));
+$('btnTour').addEventListener('click', () => showMenuPage('menuTour'));
+
+// ------------------------------------------------------------ carriera
+const TOUR_COL = ['#9fb8ff', '#3dffa0', '#b46bff', '#ff6a3d', '#ff4fd8', '#ffc94d'];
+function tourUnlocked(i) { return i === 0 || (profile.tour[TOUR[i - 1].id] || 0) > 0; }
+function renderTour() {
+  $('tourList').innerHTML = TOUR.map((t, i) => {
+    const st = profile.tour[t.id] || 0, ok = tourUnlocked(i);
+    const sk = SKINS.find((k) => k.unlock === t.id);
+    return `<button class="opp" data-opp="${i}" ${ok ? '' : 'disabled'}><span class="av" style="background:${TOUR_COL[i]}">${ok ? t.name[0] : '🔒'}</span>`
+      + `<span><span class="nm">${t.name}<small>${t.title}</small></span><span class="ds">${ok ? t.desc : 'Batti ' + TOUR[i - 1].name + ' per sbloccare.'}${sk && !st ? ' Premio: racchetta ' + sk.name + '.' : ''}</span></span>`
+      + `<span class="st">${'★'.repeat(st)}<i>${'★'.repeat(3 - st)}</i></span></button>`;
+  }).join('');
+  showTourProg();
+}
+function showTourProg() {
+  const won = TOUR.filter((t) => profile.tour[t.id]).length;
+  $('tourProg').textContent = `${won}/${TOUR.length}`;
+}
+$('tourList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-opp]');
+  if (!b || b.disabled) return;
+  startGame('cpu', { gesture: true, tour: +b.dataset.opp });
+});
+showTourProg();
+
+// ------------------------------------------------------------ racchette
+function renderSkins() {
+  $('skins').innerHTML = SKINS.map((k) => {
+    const ok = skinOk(k), opp = k.unlock && TOUR.find((t) => t.id === k.unlock);
+    return `<button class="skin${k.color === 'rainbow' ? ' rainbow' : ''}${profile.skin === k.id ? ' on' : ''}" data-skin="${k.id}" ${ok ? '' : 'disabled'}`
+      + ` style="background:${k.color === 'rainbow' ? '' : k.color}" title="${k.name}${ok ? '' : ' — batti ' + opp.name + ' in carriera'}"></button>`;
+  }).join('');
+  $('skinName').textContent = skinById(profile.skin).name;
+}
+$('skins').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-skin]');
+  if (!b || b.disabled) return;
+  profile.skin = b.dataset.skin; saveProfile();
+  renderSkins();
+  renderer.setSkin(0, skinById(profile.skin).color);
+  A.play('ui');
+});
 $('rankChip').addEventListener('click', (e) => { e.preventDefault(); showMenuPage('menuRank'); });
 $('btnWatch').addEventListener('click', () => { const c = normCode($('watchInput').value); if (c.length === 5) startWatch(c); });
 $('watchInput').addEventListener('input', (e) => { e.target.value = normCode(e.target.value); });
@@ -209,6 +255,7 @@ const hooks = {
   fx: (t, d) => renderer.fx(t, d),
   label: (text, p) => {
     lastLabel = { text, p };
+    if (text === 'PERFETTO!' && game && p === game.me) { A.play('target', 0.7); renderer.fx('perfect', { p }); }
     const el = $('shotLabel');
     el.textContent = text;
     el.classList.toggle('big', SPECIAL.has(text));
@@ -284,6 +331,17 @@ const hooks = {
     $('endText').textContent = `${game.score[game.me]} - ${game.score[1 - game.me]}`;
     $('endStats').innerHTML = statsHtml(game);
     $('endNote').innerHTML = game.mode === 'online' && game.ranked ? rankNote(rankResult(mine)) : '';
+    if (game.mode === 'cpu' && game.tour >= 0) {
+      const t = TOUR[game.tour];
+      if (mine) {
+        const r = tourWin(t.id, game.score[1 - game.me]);
+        const sk = SKINS.find((k) => k.unlock === t.id);
+        const next = TOUR[game.tour + 1];
+        $('endNote').innerHTML = `<div class="end-rank"><span class="stars">${'★'.repeat(r.stars)}</span><span>${r.first && sk ? 'Nuova racchetta: ' + sk.name + '!' : r.stars < 3 ? 'Lasciagli al massimo 5 punti per 3 stelle' : 'Vittoria perfetta'}</span></div>`
+          + (r.first && next ? `<div class="end-rank">Sbloccato: ${next.name} · ${next.title}</div>` : '');
+        showTourProg();
+      } else $('endNote').textContent = `${t.name} vince questa volta. Riprova!`;
+    }
     if (game.mode === 'online') clearResume();
     $('btnAgain').textContent = 'Rivincita';
     $('btnAgain').hidden = false; $('btnAgain').disabled = false;
@@ -295,12 +353,12 @@ const hooks = {
 
 function statsHtml(g) {
   const me = g.me, op = 1 - me, a = g.stats[me], b = g.stats[op];
-  const rows = [['Vincenti', 'winners'], ['Errori', 'errors'], ['Ace', 'aces'], ['Schiacciate', 'smashes']];
+  const rows = [['Vincenti', 'winners'], ['Errori', 'errors'], ['Ace', 'aces'], ['Schiacciate', 'smashes'], ['Colpi perfetti', 'perfects']];
   if (g.arcade) rows.push(['Super colpi', 'supers']);
   rows.push(['Velocità max', 'top']);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const cell = (s, k) => (k === 'top' ? Math.round(s[k]) + '<small> km/h</small>' : s[k]);
-  return `<table><tr><th></th><th>${esc(myName())}</th><th>${esc(g.mode === 'cpu' ? 'CPU' : opName)}</th></tr>` +
+  return `<table><tr><th></th><th>${esc(myName())}</th><th>${esc(g.mode === 'cpu' ? ($('name1').textContent || 'CPU') : opName)}</th></tr>` +
     rows.map(([t, k]) => `<tr><td>${t}</td><td>${cell(a, k)}</td><td>${cell(b, k)}</td></tr>`).join('') +
     `</table><p class="note">Scambio più lungo: <b>${g.longest}</b> colpi</p>`;
 }
@@ -477,7 +535,10 @@ function startGame(mode, opts = {}) {
   const me = opts.me || 0;
   const arcade = mode === 'online' ? (opts.arcade ?? settings.rules === 'arcade') : settings.rules === 'arcade';
   const send = link ? (m) => link.send(m) : null;
-  game = mode === 'training' ? new Training({ me, hooks }) : new Game({ mode, me, level: settings.level, send, hooks, arcade });
+  const opp = opts.tour !== undefined ? TOUR[opts.tour] : null;
+  game = mode === 'training' ? new Training({ me, hooks })
+    : new Game({ mode, me, level: opp ? opp.base : settings.level, style: opp ? opp.style : null, send, hooks, arcade });
+  game.tour = opp ? opts.tour : -1;
   game.ranked = !!opts.ranked;
   waitingPeer = false; setHidden('netWait', true); setHidden('watchers', true);
   if (opts.resume) {
@@ -493,8 +554,11 @@ function startGame(mode, opts = {}) {
   renderer.tv = false;
   document.body.classList.remove('watching');
   renderer.setView(me);
+  renderer.setSkin(me, skinById(profile.skin).color);
+  renderer.setSkin(1 - me, mode === 'cpu' ? (opp ? TOUR_COL[opts.tour] : '#3d9bff') : '#3d9bff');
   $('name0').textContent = myName();
-  $('name1').textContent = mode === 'cpu' ? 'CPU ' + settings.level : opName;
+  $('name1').textContent = mode === 'cpu' ? (opp ? opp.name : 'CPU ' + settings.level) : opName;
+  if (opp) banner(`${opp.name} · ${opp.title}`, opp.desc, 2.6);
   prevAim = null; lastLabel = null; replay = null; replayAt = 0; readyMe = readyOp = -1;
   $('lobby').hidden = true; $('end').hidden = true; $('pause').hidden = true;
   $('hud').hidden = false;
@@ -507,7 +571,7 @@ function startGame(mode, opts = {}) {
   updateScore();
   hooks.serve(game.server);
   if (mode === 'online') {
-    link.send({ t: 'hi', name: myName(), arcade: game.arcade, v: VERSION, pid: profile.pid, r: profile.rating, ranked: game.ranked, resume: !!opts.resume });
+    link.send({ t: 'hi', name: myName(), arcade: game.arcade, v: VERSION, pid: profile.pid, r: profile.rating, ranked: game.ranked, resume: !!opts.resume, skin: skinById(profile.skin).color });
     saveResume();
     const q = msgQueue; msgQueue = [];
     q.forEach(onLinkMessage);
@@ -659,6 +723,7 @@ function onLinkMessage(m) {
     case 'hi':
       opName = String(m.name || 'Avversario').slice(0, 14);
       opInfo = { name: opName, pid: m.pid || '', rating: m.r || 1000 };
+      if (typeof m.skin === 'string' && /^(#[0-9a-f]{6}|rainbow)$/i.test(m.skin)) renderer.setSkin(game.other, m.skin);
       noteOpponent(opInfo);
       $('name1').textContent = opName;
       if (game.me === 1) { game.arcade = !!m.arcade; game.ranked = !!m.ranked; }   // vale la scelta di chi ha creato la partita

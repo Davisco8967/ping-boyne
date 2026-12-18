@@ -15,10 +15,19 @@ installare come app (PWA) e contro il computer funziona anche senza rete.
   - avanti: **Fulmine**, oltre 100 km/h, radente;
   - di lato: **Boomerang**, parte verso l'esterno e rientra con una curva enorme;
   - indietro: **Fantasma**, taglio lento che diventa quasi invisibile dopo la rete.
+- **Carriera**: sei avversari controllati dal computer, ognuno con un suo stile (Leo il
+  principiante, Greta "il muro" che difende tutto, Kenji lo spinner, Bruno il cannone che
+  schiaccia, Mira la maga delle smorzate e degli angoli, Viktor il campione). Si battono in
+  ordine; ogni vittoria dà da 1 a 3 stelle (3 = al massimo 5 punti concessi) e sblocca una
+  racchetta nuova da scegliere nelle Impostazioni (anche l'avversario online la vede).
 - **Allenamento: bersagli**: un lanciapalle manda palle sempre diverse e sempre più
   difficili; in 60 secondi si colpiscono i bersagli sul tavolo. Il centro vale di più,
   quelli dorati di più ancora, i bersagli di fila moltiplicano i punti (fino a ×5). Il
   record resta salvato.
+
+**Colpo perfetto**: palla presa al centro della racchetta, nel punto più alto del
+rimbalzo, con un gesto deciso. Esce più veloce e con più effetto (sempre calcolata per
+entrare), compare "PERFETTO!" con un anello dorato e in Arcade carica di più la barra.
 
 In ogni partita: contatore dei colpi dello scambio (l'arena si accende e la musica cresce
 negli scambi lunghi), conto alla rovescia iniziale, statistiche a fine partita (vincenti,
@@ -156,9 +165,20 @@ Nessun file audio: tutto è sintetizzato dal gioco.
 Arena futuristica: pavimento lucido che riflette, luci al neon, ombre vere in tempo reale,
 bagliore (bloom) sulle luci, scia luminosa della pallina che mostra la curva, scintille sui
 colpi, onde sul tavolo ai rimbalzi, scossone della telecamera sulle schiacciate, maxischermi
-col punteggio. La qualità (**Automatica**, Alta, Media, Bassa) si sceglie nel menu: in
-automatico parte alta sul computer e media sul telefono, e si abbassa da sola se il gioco
-non è fluido.
+col punteggio. La qualità (**Automatica**, Alta, Media, Bassa) si sceglie nel menu.
+
+Prestazioni:
+
+- gli oggetti fermi con lo stesso materiale sono uniti in un'unica mesh (circa 120 comandi
+  di disegno per fotogramma invece di 300) e le luci calcolate per pixel sono due;
+- il pavimento riflette solo tavolo, palla, racchette e luci, a metà risoluzione;
+- ogni livello ha un tetto di pixel (uno schermo Retina non disegna 5 milioni di pixel) e
+  una **risoluzione dinamica**: se il gioco scende sotto ~46 fotogrammi al secondo disegna
+  meno pixel, se non basta (in Automatica) passa al livello sotto; quando torna fluido risale;
+- tutti gli shader sono compilati prima del primo fotogramma: niente blocchi la prima volta
+  che compare un effetto;
+- i moduli si scaricano in parallelo e il service worker apre il gioco dalla copia salvata;
+  quando esce una versione nuova compare "Aggiorna".
 
 ## Online
 
@@ -168,8 +188,18 @@ non è fluido.
 - I due giocatori vedono i nomi scelti; valgono le regole (Classica o Arcade) di chi crea
   la partita. Tasti **1-4** (o il pulsante ☺ sul telefono) per mandare una reazione 👍 🔥 😮 🤝.
 - La rivincita parte quando la vogliono tutti e due.
-- Indicatore della connessione (verde, giallo, rosso); se la rete ha un buco il gioco
-  aspetta e si ricollega da solo ai server per qualche secondo prima di chiudere.
+- Indicatore della connessione (verde, giallo, rosso).
+- **Classificata**: partita rapida e partite pubbliche valgono punti (tipo Elo, si parte da
+  1000; fasce Bronzo, Argento, Oro, Platino, Diamante). Chi abbandona a metà perde come se
+  avesse perso. Con un amico (codice privato) è amichevole. La **Classifica** mostra te e i
+  giocatori che hai incontrato, con le ultime partite. Per ora i punti sono salvati sul
+  dispositivo; con un server proprio diventerà una classifica mondiale.
+- **Partite aperte e spettatori**: la lista mostra chi aspetta un avversario (pubbliche) e
+  le partite in corso; **Guarda** apre la partita da spettatore con un'inquadratura
+  televisiva (anche con il link `?watch=CODICE`). I giocatori vedono quanti spettatori ci sono.
+- **Rientro in partita**: se cade la rete o si ricarica/chiude la pagina, l'avversario
+  aspetta fino a un minuto; riaprendo il gioco compare "Rientra" e la partita riprende dal
+  punteggio a cui era (vale anche per chi ha creato la stanza).
 
 
 1. Un giocatore preme **Crea partita** e manda il codice (o il link) all'amico.
@@ -190,7 +220,14 @@ Come funziona:
   un po' più di ritardo.
 - Ogni giocatore calcola i propri colpi. Chi deve rispondere alla pallina decide se l'ha
   presa o se il punto è finito, e lo comunica all'altro: il punteggio è sempre uguale sui
-  due schermi. All'arrivo di un colpo la pallina viene portata avanti del ritardo di rete.
+  due schermi.
+- **Ritardo nascosto**: gli orologi dei due giocatori vengono allineati con i ping; mentre la
+  pallina va verso l'avversario il tempo di gioco rallenta appena (fino a ~35%), così
+  quando arriva il suo colpo la palla è già sulla sua racchetta e non deve saltare; mentre
+  torna verso di te accelera un poco per recuperare. Le piccole correzioni diventano uno
+  scivolamento morbido. La racchetta avversaria è interpolata tra posizioni con l'orario
+  (60 al secondo con la connessione diretta). In simulazione, con 70 ms di ritardo il salto
+  massimo della pallina è passato da 130 cm a 4 cm; con 150 ms da 270 cm a 16 cm, morbidi.
 
 I messaggi passano da server pubblici: chiunque conosca il codice della stanza potrebbe
 leggerli. Contengono solo le posizioni di gioco.
@@ -227,6 +264,9 @@ link d'invito.
 - `js/input.js`: mouse (Pointer Lock), touchpad, touch, tastiera
 - `js/render.js`: grafica 3D
 - `js/audio.js`: suoni sintetizzati, riverbero, musica generativa
-- `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC), partita rapida
+- `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC), partita rapida, lista
+  partite, trasmissione per gli spettatori, rientro
+- `js/watch.js`: modalità spettatore
+- `js/profile.js`: profilo, punti delle classificate, carriera, racchette
 - `js/vendor/three.module.min.js`: Three.js r170 (licenza MIT in `three.LICENSE`)
 - `js/vendor/addons/`: moduli aggiuntivi di Three.js r170 (bloom, specchio), stessa licenza

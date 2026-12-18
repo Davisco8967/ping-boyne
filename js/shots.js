@@ -86,7 +86,19 @@ export function humanShot(ball, pad, sw, p, ctx = {}) {
   else if (kind === 'drive') speed -= al * 2.5;   // l'effetto toglie un po' di velocità
   // sulle palle lente la stessa rotazione curva di più: la limitiamo un po'
   const sk = clamp(speed / 10, 0.6, 1) * (kind === 'smash' ? 0.35 : kind === 'drop' ? 0.5 : 1);
-  const side = -pl * MAX_SIDE * sk, cork = pl * MAX_CORK * sk;
+  let side = -pl * MAX_SIDE * sk, cork = pl * MAX_CORK * sk;
+
+  // Colpo perfetto: palla presa al centro della racchetta, nel punto più alto
+  // del rimbalzo, con un gesto deciso. Esce più forte e con più effetto, ma
+  // sempre calcolata per cadere dove miri.
+  const perfect = !!ctx.perfect && kind !== 'drop';
+  if (perfect) {
+    speed *= kind === 'chop' ? 1.05 : 1.1;
+    top *= 1.22;
+    depth = Math.min(depth + 0.03, 1.2);
+    label = kind === 'smash' ? 'SMASH!' : 'PERFETTO!';
+  }
+  const pk = perfect ? 1.18 : 1;
 
   if (!label) {
     if (al > 0.45 && pb > 0.2) label = 'Taglio laterale';
@@ -118,13 +130,22 @@ export function humanShot(ball, pad, sw, p, ctx = {}) {
   // Effetto in arrivo, solo se si colpisce "passivi" (racchetta quasi ferma):
   // il topspin manda la palla lunga, il taglio in rete, l'effetto laterale la
   // devia di lato. Con un gesto deciso lo si annulla.
-  const active = Math.min(1, Math.max(pw, pb, al) * 1.6);
+  if (pk > 1) { side *= pk; cork *= pk; }
+  const active = perfect ? 1 : Math.min(1, Math.max(pw, pb, al) * 1.6);
   const passive = 1 - active;
   depth += passive * clamp(topIn, 0, 900) / 900 * 0.45;
   const dvy = -passive * clamp(-topIn, 0, 900) / 900 * 1.4 + err;
   const txIn = passive * clamp(sideIn, -900, 900) / 900 * 0.45;
 
-  return { o: { tx: (tx + txIn) * rs, depth, speed, top, side, cork, margin }, dvy, label, kind };
+  return { o: { tx: (tx + txIn) * rs, depth, speed, top, side, cork, margin }, dvy, label, kind, perfect };
+}
+
+// Momento e punto giusti per il colpo perfetto (usato anche dal mirino).
+export function perfectHit(ball, pad, sw) {
+  const { pw, pb, pl } = gestureParts(sw);
+  const centre = Math.abs(ball.x - pad.x) < 0.075;
+  const timing = Math.abs(ball.vy) < 1.0 && ball.y > 0.06;
+  return centre && timing && Math.max(pw, pb, Math.abs(pl)) > 0.3;
 }
 
 // Super colpi (modalità Arcade). Il gesto sceglie quale:

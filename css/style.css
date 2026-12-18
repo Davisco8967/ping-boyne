@@ -343,3 +343,25 @@ body:not(.touch) #emoteBar { display: none; }
 .end-rank { margin-top: 6px; font-size: 14px; display: flex; gap: 8px; align-items: center; justify-content: center; }
 .end-rank .up { color: #5fe08a; font-weight: 700; } .end-rank .down { color: #ff6b6b; font-weight: 700; }
 body.watching #emoteBar, body.watching #superBar, body.watching #btnSuper, body.watching #aimPad { display: none !important; }
+
+/* ---------- carriera e racchette ---------- */
+button.accent2 { border-color: rgba(255, 201, 77, 0.4); }
+button.accent2:hover { border-color: rgba(255, 201, 77, 0.8); background: rgba(255, 201, 77, 0.07); }
+.tour-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; max-height: 62vh; overflow-y: auto; }
+.opp { display: grid; grid-template-columns: 38px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.02); text-align: left; width: 100%; }
+.opp:not(:disabled):hover { border-color: rgba(255, 201, 77, 0.6); background: rgba(255, 201, 77, 0.06); }
+.opp:disabled { opacity: 0.45; cursor: default; }
+.opp .av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #0a0e16; }
+.opp .nm { font-weight: 700; } .opp .nm small { color: var(--dim); font-weight: 400; margin-left: 6px; }
+.opp .ds { display: block; color: var(--dim); font-size: 12px; line-height: 1.35; margin-top: 2px; }
+.opp .st { color: #ffc94d; letter-spacing: 2px; font-size: 14px; white-space: nowrap; }
+.opp .st i { color: #3a4458; font-style: normal; }
+.skins { display: flex; flex-wrap: wrap; gap: 8px; }
+.skin { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid transparent; position: relative; }
+.skin.on { border-color: #fff; box-shadow: 0 0 12px rgba(255, 255, 255, 0.4); }
+.skin:disabled { opacity: 0.35; cursor: default; }
+.skin:disabled::after { content: '🔒'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; }
+.skin.rainbow { background: conic-gradient(#ff6a3d, #ffc94d, #3dffa0, #38d9ff, #b46bff, #ff4fd8, #ff6a3d) !important; }
+#menuHelp b.gold { color: #ffd166; }
+.end-rank .stars { color: #ffc94d; letter-spacing: 2px; text-shadow: 0 0 10px rgba(255, 201, 77, .6); }

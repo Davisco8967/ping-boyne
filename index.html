@@ -121,6 +121,7 @@
         <button data-l="facile">Facile</button><button data-l="normale">Normale</button><button data-l="difficile">Difficile</button>
       </div>
       <button id="btnCpu" class="primary wide">Contro il computer <span class="arr">&rarr;</span></button>
+      <button id="btnTour" class="line wide mt accent2">Carriera <small id="tourProg"></small></button>
       <button id="btnTrain" class="line wide mt">Allenamento: bersagli <small id="bestTrain"></small></button>
     </section>
 
@@ -163,6 +164,13 @@
     <div class="row join mt2"><input id="watchInput" maxlength="5" placeholder="CODICE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="btnWatch" class="line">Guarda</button></div>
   </div>
 
+  <div class="menu-panel" id="menuTour" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Carriera</h2>
+    <p class="small-t">Sei avversari, ognuno con il suo stile. Battili in ordine: ogni vittoria sblocca una racchetta nuova.</p>
+    <div id="tourList" class="tour-list"></div>
+  </div>
+
   <div class="menu-panel" id="menuRank" hidden>
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Classifica</h2>
@@ -176,6 +184,10 @@
   <div class="menu-panel" id="menuSettings" hidden>
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Impostazioni</h2>
+    <div class="set">
+      <label>Racchetta <output id="skinName"></output></label>
+      <div id="skins" class="skins"></div>
+    </div>
     <div class="set">
       <label>Sensibilità <output id="sensOut">1.0</output></label>
       <input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="1">
@@ -218,6 +230,7 @@
         <li>palla <span class="red">rossa</span> (alta) + avanti → <b>schiacciata</b></li>
         <li>indietro → <b>taglio</b>; piano su palla corta → <b>smorzata</b></li>
         <li>di lato → <b>effetto laterale</b>, in diagonale → <b>tiro a giro</b></li>
+        <li><b class="gold">Colpo perfetto</b>: palla al centro della racchetta, nel punto più alto del rimbalzo, con un gesto deciso → più veloce e con più effetto</li>
       </ul>
       <p><b>Servizio</b>: tieni premuto (mouse, spazio o levetta sul telefono), trascina per l'effetto e guarda l'anteprima, rilascia.</p>
       <p><b>Arcade</b>: giocando bene si carica la barra <b>SUPER</b>. Quando è piena premi <b>E</b>, <b>Shift</b>, il tasto destro del mouse o il pulsante SUPER: il colpo dopo è speciale e il gesto sceglie quale. Avanti = <b>Fulmine</b> (velocissimo), di lato = <b>Boomerang</b> (curva enorme), indietro = <b>Fantasma</b> (sparisce dopo la rete).</p>

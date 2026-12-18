@@ -519,7 +519,7 @@ export class Renderer {
     });
     top.anisotropy = this.r.capabilities.getMaxAnisotropy();
     const side = new THREE.MeshStandardMaterial({ color: 0x0f2d5c, roughness: 0.4, metalness: 0.2 });
-    const topMat = new THREE.MeshStandardMaterial({ map: top, roughness: 0.42, metalness: 0, envMapIntensity: 0.55 });
+    const topMat = new THREE.MeshStandardMaterial({ map: top, roughness: 0.34, metalness: 0, envMapIntensity: 0.8 });
     const t = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, 0.025, HL * 2), [side, side, topMat, side, side, side]);
     t.position.y = -0.0125; t.receiveShadow = true; t.castShadow = true;
     s.add(t);
@@ -538,6 +538,24 @@ export class Renderer {
         g.filter = 'none';
       }), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6 }));
     halo.rotation.x = -Math.PI / 2; halo.position.y = F + 0.006; halo.userData.noRefl = true; s.add(halo);
+    // ombra d'ambiente sotto il tavolo: lo "appoggia" sul pavimento
+    const ao = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2 + 0.9, HL * 2 + 0.9), new THREE.MeshBasicMaterial({
+      map: canvasTex(128, 200, (g, w, h) => {
+        g.clearRect(0, 0, w, h);
+        g.filter = 'blur(10px)';
+        g.fillStyle = 'rgba(0,0,0,0.85)';
+        g.fillRect(w * 0.16, h * 0.12, w * 0.68, h * 0.76);
+        g.filter = 'none';
+      }), transparent: true, depthWrite: false, opacity: 0.75 }));
+    ao.rotation.x = -Math.PI / 2; ao.position.y = F + 0.004; ao.renderOrder = 1; ao.userData.noRefl = true; s.add(ao);
+    // pozza di luce calda attorno al campo: l'area di gioco risalta sul buio
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(10, 14), new THREE.MeshBasicMaterial({
+      map: canvasTex(128, 180, (g, w, h) => {
+        const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.62);
+        gr.addColorStop(0, 'rgba(255,244,230,0.9)'); gr.addColorStop(0.55, 'rgba(200,220,255,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.055, fog: false }));
+    pool.rotation.x = -Math.PI / 2; pool.position.y = F + 0.002; pool.userData.noRefl = true; s.add(pool);
 
     // gambe e telaio in metallo
     const metal = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.3, metalness: 0.85 });
@@ -719,7 +737,7 @@ export class Renderer {
   // Eventi dal gioco: colpi, rimbalzi, rete, punti.
   fx(type, d) {
     if (type === 'hit') {
-      const col = d.special ? COL[d.special] || COL.gold : d.smash ? COL.smash : d.p === this.me ? ME_COL : OP_COL;
+      const col = d.special ? COL[d.special] || COL.gold : d.smash ? COL.smash : this.pads[d.p].col;
       const n = d.smash || d.special ? 70 : d.serve ? 14 : Math.round(10 + d.sp * 1.2);
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, sp = (d.smash ? 3 : 1.4) * (0.4 + Math.random());
@@ -736,6 +754,15 @@ export class Renderer {
       const v = clamp(d.v / 4, 0.2, 1);
       this.ring(d.x, 0.003, d.z, this.spinColor, 0.06 + v * 0.16, 0.35 + v * 0.15, true);
       for (let i = 0; i < 6 * v; i++) this.spark(d.x, 0.01, d.z, (Math.random() - 0.5) * 1.2, 0.6 + Math.random(), (Math.random() - 0.5) * 1.2, this.spinColor, 0.2 + Math.random() * 0.2);
+    } else if (type === 'perfect') {
+      // colpo perfetto: anello dorato attorno alla racchetta e un lampo
+      const g = this.pads[d.p].group.position;
+      this.ring(g.x, g.y, g.z, COL.gold, 0.55, 0.32, false);
+      for (let i = 0; i < 24; i++) {
+        const a = Math.random() * Math.PI * 2;
+        this.spark(g.x, g.y, g.z, Math.cos(a) * 1.6, 0.5 + Math.random() * 1.5, Math.sin(a) * 1.6, COL.gold, 0.3 + Math.random() * 0.2);
+      }
+      this.flash = Math.max(this.flash, 0.45);
     } else if (type === 'net') {
       this.netFlash = 1;
     } else if (type === 'point') {
@@ -947,6 +974,13 @@ export class Renderer {
     mr.setSize(ms, Math.round(ms * Math.min(w, h) / Math.max(w, h)));
   }
 
+  // colore del bordo luminoso della racchetta (o 'rainbow' che cambia colore)
+  setSkin(p, color) {
+    const P = this.pads[p];
+    P.rainbow = color === 'rainbow';
+    if (!P.rainbow) P.col.set(color);
+  }
+
   setView(me, spectator = false) {
     this.me = me; this.camX = 0;
     // la propria racchetta è semitrasparente per non coprire la pallina
@@ -1016,6 +1050,9 @@ export class Renderer {
     const pad = game.pads[this.me];
     const tx = clamp(pad.x * s, -1, 1) * 0.3;
     this.camX += (tx - this.camX) * (1 - Math.exp(-4 * dt));
+    const H = this.heat || 0;
+    const fov = (this.portrait ? 64 : 50) - H * 3.5;
+    if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * (1 - Math.exp(-2 * dt)); cam.updateProjectionMatrix(); }
     const y = this.portrait ? 1.7 : 1.28, z = this.portrait ? 3.95 : 3.5;
     cam.position.set(this.camX * s, y, z * s);
     cam.lookAt(this.camX * 0.4 * s, this.portrait ? -0.3 : -0.2, (this.portrait ? 0.15 : -0.3) * s);
@@ -1132,7 +1169,10 @@ export class Renderer {
         const k = 0.5 + 0.5 * Math.sin(this.time * 14);
         P.rim.color.copy(COL.gold).multiplyScalar(2.5 + k * 3);
         if (Math.random() < 0.5) this.spark(pd.x + (Math.random() - 0.5) * 0.25, yv + (Math.random() - 0.3) * 0.25, pd.z, 0, 0.6, 0, COL.gold, 0.3);
-      } else P.rim.color.copy(P.col).multiplyScalar(1.6 + P.flash * 4);
+      } else {
+        if (P.rainbow) P.col.setHSL((this.time * 0.22 + p * 0.5) % 1, 1, 0.55);
+        P.rim.color.copy(P.col).multiplyScalar(1.6 + P.flash * 4);
+      }
       // in allenamento l'avversario è il lanciapalle
       if (game && game.tr && p !== this.me) P.group.visible = false;
       this.placeBlob(P.blob, pd.x, pd.y, pd.z, on);
