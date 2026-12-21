@@ -10,9 +10,30 @@ Si può installare come app (PWA) e funziona anche senza rete.
 classificate) è ancora nel progetto ma non compare nel menu e i link d'invito non partono
 (`ONLINE = false` in `js/main.js`): tornerà quando ci sarà il server del gioco.
 
-**In arrivo**: la mappa 3D neon del quartiere come menu principale (Serpentara 1 e 2, luoghi
-da sbloccare, ognuno con il suo campo, il suo campione e i suoi mini-giochi), costruita dai
-file della mappa del quartiere.
+## Mappa del quartiere
+
+Il menu ha sullo sfondo la mappa 3D neon della Serpentara, che gira piano; **Mappa ·
+Carriera** la apre: si trascina per muoversi, rotella o due dita per lo zoom, tasto destro o
+due dita per ruotare (da tastiera: frecce/WASD, Q/E, +/-). Confini tratteggiati di
+Serpentara 1 (magenta) e 2 (ciano), palazzi scuri con contorni e finestre accese del colore
+della zona, alberi e lampioni come punti di luce, traffico che scorre sulle strade vere.
+
+- **9 luoghi, 9 campioni** (in ordine): Parrocchia Sant'Ugo (Leo), Scuola Pacinotti (Greta),
+  Parco delle Betulle (Sara), Mercato Serpentara (Kenji), Heaven Bar (Bruno), Ferrovia (Nico),
+  Largo Labia (Mira), MA Supermercati (Dario), Il Semicerchio (Viktor, la finale). Ogni luogo
+  è una colonna di luce: magenta bloccato, ciano da giocare, verde vinto. Toccandolo si apre
+  la scheda con il campione e **SFIDA**; dopo la partita si torna sulla mappa.
+- **Complessi**: toccando un gruppo di palazzi si accende e compare la sua scheda (edifici,
+  piani). La conquista dei palazzi arriverà con l'online.
+- I file sono in `map/` (`mappa_hub.glb` compresso con meshopt, `zone.json`, `poi.json`,
+  `strade.json`, `punti_luce.json`) e si caricano dopo il gioco, in sottofondo (finché non
+  sono pronti "Mappa · Carriera" apre l'elenco dei campioni). In caricamento si tolgono le
+  cose che non servono (capanni, orti, tettoie, carri, segnaletica, linee del fondale e lo
+  scalo fuori zona) e i ~470 pezzi del modello diventano una ventina di gruppi, uno per
+  materiale: ogni vertice ricorda zona e complesso per i colori e l'evidenziazione.
+- Crediti obbligatori (in Info e in basso sulla mappa): dati cartografici © OpenStreetMap
+  contributors (ODbL); terreno TINITALY/1.1, INGV (CC BY 4.0). Dettagli in `map/CREDITI.txt`.
+  I file JSON di `map/` derivano da OpenStreetMap e restano sotto ODbL.
 
 ## Modalità
 
@@ -24,10 +45,10 @@ file della mappa del quartiere.
   - avanti: **Fulmine**, oltre 100 km/h, radente;
   - di lato: **Boomerang**, parte verso l'esterno e rientra con una curva enorme;
   - indietro: **Fantasma**, taglio lento che diventa quasi invisibile dopo la rete.
-- **Carriera**: sei avversari controllati dal computer, ognuno con un suo stile (Leo il
-  principiante, Greta "il muro" che difende tutto, Kenji lo spinner, Bruno il cannone che
-  schiaccia, Mira la maga delle smorzate e degli angoli, Viktor il campione). Si battono in
-  ordine; ogni vittoria dà da 1 a 3 stelle (3 = al massimo 5 punti concessi) e sblocca una
+- **Carriera**: nove campioni controllati dal computer, uno per luogo della mappa, ognuno con
+  un suo stile (Leo il principiante, Greta "il muro", Sara degli angoli, Kenji lo spinner,
+  Bruno il cannone, Nico "il treno", Mira la maga delle smorzate, Dario il contropiede, Viktor
+  il campione). Si battono in ordine; ogni vittoria dà da 1 a 3 stelle (3 = al massimo 5 punti concessi) e sblocca una
   racchetta nuova da scegliere nelle Impostazioni (anche l'avversario online la vede).
 - **Allenamento: bersagli**: un lanciapalle manda palle sempre diverse e sempre più
   difficili; in 60 secondi si colpiscono i bersagli sul tavolo. Il centro vale di più,
@@ -303,7 +324,9 @@ link d'invito.
 - `js/shots.js`: dal gesto al colpo
 - `js/cpu.js`: avversario controllato dal computer
 - `js/input.js`: mouse (Pointer Lock), touchpad, touch, tastiera
-- `js/render.js`: grafica 3D
+- `js/render.js`: grafica 3D del campo
+- `js/hub.js`: mappa 3D del quartiere (menu e carriera)
+- `map/`: modello e dati della mappa (vedi sopra)
 - `js/audio.js`: suoni sintetizzati, riverbero, musica generativa
 - `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC), partita rapida, lista
   partite, trasmissione per gli spettatori, rientro, ricollegamento automatico
@@ -311,4 +334,4 @@ link d'invito.
 - `js/watch.js`: modalità spettatore
 - `js/profile.js`: profilo, punti delle classificate, carriera, racchette
 - `js/vendor/three.module.min.js`: Three.js r170 (licenza MIT in `three.LICENSE`)
-- `js/vendor/addons/`: moduli aggiuntivi di Three.js r170 (bloom, specchio, linee spesse), stessa licenza
+- `js/vendor/addons/`: moduli aggiuntivi di Three.js r170 (bloom, specchio, linee spesse, caricatore glTF e decompressore meshopt), stessa licenza

@@ -3,7 +3,7 @@
 // versione ha la sua copia completa, così file vecchi e nuovi non si
 // mescolano mai: quando esce una versione nuova il browser la scarica in
 // sottofondo e la pagina propone di ricaricare.
-const VERSION = '0.8.0';
+const VERSION = '0.9.0';
 const CACHE = 'serpentara-' + VERSION;
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'img/icon.svg', 'img/icon-192.png',
@@ -18,6 +18,8 @@ const FILES = [
   'js/vendor/addons/shaders/LuminosityHighPassShader.js', 'js/vendor/addons/shaders/OutputShader.js',
   'js/vendor/addons/objects/Reflector.js',
   'js/vendor/addons/lines/LineSegments2.js', 'js/vendor/addons/lines/LineSegmentsGeometry.js', 'js/vendor/addons/lines/LineMaterial.js',
+  'js/hub.js', 'js/vendor/addons/loaders/GLTFLoader.js', 'js/vendor/addons/utils/BufferGeometryUtils.js', 'js/vendor/addons/libs/meshopt_decoder.module.js',
+  'map/mappa_hub.glb', 'map/zone.json', 'map/poi.json', 'map/strade.json', 'map/punti_luce.json',
 ];
 
 self.addEventListener('install', (e) => {

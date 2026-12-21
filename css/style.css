@@ -385,3 +385,46 @@ button.accent2:hover { border-color: var(--venom); background: rgba(184, 255, 60
 .skin.rainbow { background: conic-gradient(#ff3dcb, #ffc94d, #b8ff3c, #2ef2ff, #8a5cff, #ff3dcb) !important; }
 #menuHelp b.gold { color: var(--venom); }
 .end-rank .stars { color: var(--venom); letter-spacing: 2px; text-shadow: 0 0 10px rgba(184, 255, 60, .6); }
+
+/* ---------- mappa del quartiere ---------- */
+#hubUI { position: fixed; inset: 0; z-index: 8; pointer-events: none; }
+#hubUI button, #hubUI a { pointer-events: auto; }
+.hub-top { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 14px; display: flex; gap: 12px; align-items: center; }
+.hub-title { font: 900 18px var(--fd); letter-spacing: .3em; color: #fff; text-shadow: 0 0 12px rgba(46, 242, 255, .6); }
+.hub-title small { display: block; font: 600 10px var(--fb); letter-spacing: .4em; color: var(--dim); text-shadow: none; margin-top: 3px; }
+#hubLegend { position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 54px); left: 16px; display: flex; gap: 14px; font: 700 10.5px var(--fd); letter-spacing: .22em; }
+#hubLegend span::before { content: ''; display: inline-block; width: 18px; height: 0; border-top: 2px dashed currentColor; margin-right: 8px; vertical-align: middle; }
+#hubLegend .s1 { color: var(--mag); } #hubLegend .s2 { color: var(--cyan); }
+#hubHint { position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 80px); left: 16px; max-width: 330px; font-size: 11.5px; font-weight: 600; letter-spacing: .05em; color: var(--dim); text-shadow: 0 1px 4px #000; }
+#hubLabels { position: absolute; inset: 0; overflow: hidden; }
+.hlabel { position: absolute; left: 0; top: 0; translate: -50% -100%; white-space: nowrap; will-change: transform; display: flex; flex-direction: column; align-items: center; }
+.hlabel.place b { font: 700 12px var(--fd); letter-spacing: .16em; padding: 5px 9px 4px; background: rgba(6, 5, 20, .75); border: 1px solid currentColor; box-shadow: 0 0 10px currentColor; }
+.hlabel.place span { font: 700 11px var(--fb); letter-spacing: .14em; margin-top: 4px; text-shadow: 0 0 8px currentColor; }
+.hlabel.place span i { font-style: normal; opacity: .3; }
+.hlabel.place.open { color: var(--cyan); } .hlabel.place.won { color: var(--venom); } .hlabel.place.locked { color: #c06ab0; opacity: .85; }
+.hlabel.place.sel b { background: rgba(184, 255, 60, .16); box-shadow: 0 0 18px currentColor; }
+.hlabel.zone { translate: -50% -50%; } .hlabel.zone b { font: 900 22px var(--fd); letter-spacing: .5em; text-shadow: 0 0 16px currentColor; }
+.hlabel.cx { translate: -50% -50%; font: 600 10.5px var(--fb); letter-spacing: .12em; text-transform: uppercase; color: rgba(233, 230, 255, .62); text-shadow: 0 1px 4px #000; }
+.hlabel.cx.sel { color: #fff; text-shadow: 0 0 10px var(--cyan); }
+.hcard { position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100% - 24px)); padding: 16px 20px 18px;
+  background: var(--panel); border: 1px solid rgba(184, 255, 60, .55); clip-path: var(--cut2); pointer-events: auto; animation: rise .3s ease-out;
+  box-shadow: inset 0 1px 0 rgba(46, 242, 255, .25), inset 0 0 40px rgba(138, 92, 255, .08); }
+.hcard.locked { border-color: rgba(255, 61, 203, .5); } .hcard.cx { border-color: var(--line2); }
+.hcard .k { font: 600 10.5px var(--fb); letter-spacing: .38em; color: var(--dim); }
+.hcard h2 { margin: 6px 40px 4px 0; font: 900 21px var(--fd); letter-spacing: .1em; color: #fff; text-shadow: 0 0 12px rgba(184, 255, 60, .45); }
+.hcard p { margin: 0 0 12px; color: #d6d1f5; font-size: 14px; }
+.hcard p em { display: block; margin-top: 4px; color: var(--dim); font-style: normal; }
+.hcard .row { align-items: center; margin-top: 0; }
+.hcard .stars { flex: 1; font-size: 20px; color: var(--venom); letter-spacing: .15em; text-shadow: 0 0 10px var(--venom); }
+.hcard .stars i { font-style: normal; color: rgba(233, 230, 255, .2); text-shadow: none; }
+.hcard .primary { flex: 0 0 auto; min-width: 150px; }
+.hclose { position: absolute; right: 8px; top: 6px; padding: 4px 10px; color: var(--dim); font-size: 22px; line-height: 1; }
+#hubCredit { position: absolute; right: 10px; bottom: 4px; font-size: 10px; color: rgba(233, 230, 255, .45); text-shadow: 0 1px 3px #000; }
+#hubCredit a { color: inherit; }
+.help a { color: var(--cyan); }
+@media (max-width: 700px) {
+  #hubHint { display: none; }
+  .hcard { bottom: 24px; padding: 14px 16px 16px; } .hcard h2 { font-size: 18px; }
+  #hubCredit { left: 10px; right: 10px; text-align: center; font-size: 9px; }
+  .hlabel.zone b { font-size: 16px; }
+}

@@ -1,0 +1,27 @@
+Serpentara Smash - mappa del quartiere Serpentara (Roma, Municipio III)
+
+Mappa 3D e dati (mappa_hub.glb, zone.json, poi.json, strade.json, punti_luce.json)
+derivati dal progetto "Serpentara 3D". Testi da citare nei crediti del gioco:
+
+1. Edifici, strade, parcheggi, aree verdi, campi, ferrovia, punti di interesse, lampioni, fermate
+   "Dati cartografici © OpenStreetMap contributors"
+   Licenza: Open Database License (ODbL) 1.0 - https://www.openstreetmap.org/copyright
+   Obbligo: citare OpenStreetMap con link a https://www.openstreetmap.org/copyright in un punto
+   visibile (crediti o schermata della mappa). Se si distribuisce un database modificato derivato
+   dai dati (es. i file JSON), va rilasciato anch'esso sotto ODbL (share-alike sul database; il gioco
+   come "produced work" può avere la licenza che vuoi).
+
+2. Terreno (quote del suolo)
+   "TINITALY/1.1 DEM, Istituto Nazionale di Geofisica e Vulcanologia (INGV)"
+   Tarquini S., Isola I., Favalli M., Battistini A., Dotta G. (2023). TINITALY, a digital elevation
+   model of Italy with a 10 meters cell size (Version 1.1). INGV. https://doi.org/10.13127/tinitaly/1.1
+   Licenza: Creative Commons Attribution 4.0 International (CC BY 4.0) -
+   https://creativecommons.org/licenses/by/4.0/
+   Obbligo: citare autori e fonte, indicare le modifiche ("quote ricampionate e modificate").
+
+3. Elaborazione: progetto Serpentara 3D (geometria, altezze e forme degli edifici corrette a mano).
+
+Testo breve da usare in gioco:
+   Mappa: © OpenStreetMap contributors (ODbL) · Terreno: TINITALY/1.1, INGV (CC BY 4.0)
+
+Nota: nessuna immagine o texture di terzi è inclusa (la mappa è solo geometria e colori).

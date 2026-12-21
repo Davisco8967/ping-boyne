@@ -1293,6 +1293,8 @@ export class Renderer {
   // ------------------------------------------------------------ fotogramma
   render(game, dt) {
     this.time += dt;
+    // nel menu, con la mappa pronta, si disegna la mappa del quartiere
+    if (!game && this.hub && this.hub.visible) { this.hub.frame(dt); return; }
     if (game) this.watchPerf(dt);
     if (this.pendingQ && (!game || game.phase !== 'rally')) {
       const q = this.pendingQ; this.pendingQ = null;

@@ -9,9 +9,10 @@ import { hostRoom, joinRoom, normCode, quickMatch, watchLobby, watchRoom } from 
 import { Watch } from './watch.js';
 import { profile, save as saveProfile, tierOf, startRanked, finishRanked, settlePending, noteOpponent, board, SKINS, skinOk, skinById, tourWin } from './profile.js';
 import { TOUR } from './cpu.js';
+import { Hub } from './hub.js';
 import * as A from './audio.js';
 
-const VERSION = '0.8';
+const VERSION = '0.9';
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
 const SPECIAL = new Set(['SMASH!', 'PERFETTO!', ...Object.values(SUPER_LABELS)]);
 const $ = (id) => document.getElementById(id);
@@ -47,7 +48,28 @@ const save = () => { try { localStorage.setItem('pingboyne2', JSON.stringify(set
 const renderer = new Renderer(canvas, settings.gfx);
 // shader compilati prima del primo fotogramma (dietro la schermata di caricamento)
 let ready = false;
-renderer.warmup().then(() => { ready = true; });
+renderer.warmup().then(() => { ready = true; loadMap(); });
+
+// ------------------------------------------------------------ mappa del quartiere
+// Si scarica dopo il gioco, in sottofondo: finché non è pronta il menu mostra il
+// campo e "Mappa · Carriera" apre l'elenco dei campioni.
+let fromMap = false;
+const hub = new Hub(renderer, {
+  onPlay: (i) => { fromMap = true; hub.setActive(false); startGame('cpu', { gesture: true, tour: i }); },
+  onBack: () => closeMap(),
+});
+renderer.hub = hub;
+function loadMap() {
+  const prog = $('tourProg');
+  hub.load((k) => { if (!hub.ready) prog.textContent = `mappa ${Math.round(k * 100)}%`; })
+    .then(() => { showTourProg(); hub.visible = true; })
+    .catch((e) => { console.error('Mappa non caricata', e); showTourProg(); });
+}
+function openMap() {
+  if (!hub.ready) { renderTour(); showMenuPage('menuTour'); return; }
+  $('lobby').hidden = true; hub.setActive(true);
+}
+function closeMap() { hub.setActive(false); $('lobby').hidden = false; showMenuPage('menuMain'); }
 renderer.shakeOn = settings.shake;
 const input = new Input(canvas, renderer);
 const isTouch = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
@@ -175,17 +197,18 @@ function renderRooms({ open, live }) {
 $('openList').addEventListener('click', (e) => { const b = e.target.closest('[data-join]'); if (b) { showMenuPage('menuMain'); join(b.dataset.join); } });
 $('liveList').addEventListener('click', (e) => { const b = e.target.closest('[data-watch]'); if (b) startWatch(b.dataset.watch); });
 $('btnOnline').addEventListener('click', () => showMenuPage('menuOnline'));
-$('btnTour').addEventListener('click', () => showMenuPage('menuTour'));
+$('btnTour').addEventListener('click', openMap);
 
 // ------------------------------------------------------------ carriera
-const TOUR_COL = ['#9fb8ff', '#3dffa0', '#b46bff', '#ff6a3d', '#ff4fd8', '#ffc94d'];
-function tourUnlocked(i) { return i === 0 || (profile.tour[TOUR[i - 1].id] || 0) > 0; }
+const TOUR_COL = ['#9fb8ff', '#3dffa0', '#b8ff3c', '#b46bff', '#ff6a3d', '#2ef2ff', '#ff4fd8', '#8a5cff', '#ffc94d'];
+// sbloccato: il primo, quelli dopo un campione battuto, e quelli già vinti
+function tourUnlocked(i) { return i === 0 || (profile.tour[TOUR[i - 1].id] || 0) > 0 || (profile.tour[TOUR[i].id] || 0) > 0; }
 function renderTour() {
   $('tourList').innerHTML = TOUR.map((t, i) => {
     const st = profile.tour[t.id] || 0, ok = tourUnlocked(i);
     const sk = SKINS.find((k) => k.unlock === t.id);
     return `<button class="opp" data-opp="${i}" ${ok ? '' : 'disabled'}><span class="av" style="background:${TOUR_COL[i]}">${ok ? t.name[0] : '🔒'}</span>`
-      + `<span><span class="nm">${t.name}<small>${t.title}</small></span><span class="ds">${ok ? t.desc : 'Batti ' + TOUR[i - 1].name + ' per sbloccare.'}${sk && !st ? ' Premio: racchetta ' + sk.name + '.' : ''}</span></span>`
+      + `<span><span class="nm">${t.name}<small>${t.title} · ${t.where}</small></span><span class="ds">${ok ? t.desc : 'Batti ' + TOUR[i - 1].name + ' per sbloccare.'}${sk && !st ? ' Premio: racchetta ' + sk.name + '.' : ''}</span></span>`
       + `<span class="st">${'★'.repeat(st)}<i>${'★'.repeat(3 - st)}</i></span></button>`;
   }).join('');
   showTourProg();
@@ -633,6 +656,9 @@ function leave() {
   $('lobby').hidden = false; showMenuPage('menuMain');
   A.setMusicIntensity(0.05);
   resetOnlineUi();
+  // dopo una sfida della mappa si torna sulla mappa
+  if (fromMap && hub.ready) { fromMap = false; openMap(); }
+  fromMap = false;
 }
 
 function opponentLeft() {

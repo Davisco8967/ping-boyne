@@ -34,6 +34,7 @@
 <link rel="modulepreload" href="js/training.js">
 <link rel="modulepreload" href="js/watch.js">
 <link rel="modulepreload" href="js/profile.js">
+<link rel="modulepreload" href="js/hub.js">
 <link rel="modulepreload" href="js/vendor/three.module.min.js">
 <link rel="modulepreload" href="js/vendor/addons/postprocessing/EffectComposer.js">
 <link rel="modulepreload" href="js/vendor/addons/postprocessing/RenderPass.js">
@@ -104,6 +105,21 @@
   </div>
 </div>
 
+<div id="hubUI" hidden>
+  <div id="hubLabels"></div>
+  <div class="hub-top"><button id="hubBack" class="round" aria-label="Indietro">&larr;</button><div class="hub-title">MAPPA<small>SERPENTARA · CARRIERA</small></div></div>
+  <div id="hubLegend"><span class="s1">SERPENTARA 1</span><span class="s2">SERPENTARA 2</span></div>
+  <div id="hubHint">Trascina per muoverti · rotella o due dita per lo zoom · tasto destro o due dita per ruotare · tocca un luogo o un palazzo</div>
+  <div id="hubCard" class="hcard" hidden>
+    <button id="hubClose" class="hclose" aria-label="Chiudi">&times;</button>
+    <div class="k" id="hubKicker"></div>
+    <h2 id="hubTitle"></h2>
+    <p id="hubText"></p>
+    <div class="row"><div class="stars" id="hubStars"></div><button id="hubPlay" class="primary">SFIDA</button></div>
+  </div>
+  <div id="hubCredit">Mappa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL) · Terreno TINITALY/1.1, INGV (CC BY 4.0)</div>
+</div>
+
 <div id="lobby" class="overlay menu">
   <div class="menu-panel" id="menuMain">
     <header class="brand">
@@ -127,7 +143,7 @@
         <button data-l="facile">Facile</button><button data-l="normale">Normale</button><button data-l="difficile">Difficile</button>
       </div>
       <button id="btnCpu" class="primary wide">Partita veloce <span class="arr">&rarr;</span></button>
-      <button id="btnTour" class="line wide mt accent2">Carriera <small id="tourProg"></small></button>
+      <button id="btnTour" class="line wide mt accent2">Mappa · Carriera <small id="tourProg"></small></button>
       <button id="btnTrain" class="line wide mt">Allenamento · bersagli <small id="bestTrain"></small></button>
     </section>
 
@@ -253,6 +269,7 @@
       <p>Si può installare come app: dal menu del browser scegli "Installa" o "Aggiungi a schermata Home". Funziona anche senza internet.</p>
       <p><b>Privacy</b>: progressi e impostazioni restano su questo dispositivo. Il gioco non usa account e non manda dati a nessun server.</p>
       <p><b>Crediti</b>: grafica 3D con Three.js (licenza MIT). Caratteri Orbitron e Chakra Petch (SIL Open Font License 1.1). Suoni e musica generati dal gioco stesso.</p>
+      <p><b>Mappa</b>: dati cartografici © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Open Database License). Terreno: TINITALY/1.1 DEM, INGV, Tarquini e altri (2023), <a href="https://doi.org/10.13127/tinitaly/1.1" target="_blank" rel="noopener">doi:10.13127/tinitaly/1.1</a>, licenza CC BY 4.0 (quote ricampionate e modificate). Elaborazione: progetto Serpentara 3D.</p>
     </div>
   </div>
 </div>
