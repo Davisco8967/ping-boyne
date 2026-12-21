@@ -1,4 +1,4 @@
-// Ping Boyne — client MQTT 3.1.1 minimo su WebSocket (solo QoS 0).
+// Serpentara Smash — client MQTT 3.1.1 minimo su WebSocket (solo QoS 0).
 // Serve per trovarsi con l'avversario tramite server MQTT pubblici e, se la
 // connessione diretta WebRTC non riesce, per inoltrare i messaggi di gioco.
 

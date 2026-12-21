@@ -1,4 +1,4 @@
-// Ping Boyne — allenamento "Bersagli".
+// Serpentara Smash — allenamento "Bersagli".
 // Un lanciapalle dall'altra parte del tavolo manda palle sempre diverse
 // (topspin, taglio, effetto laterale, sempre più veloci). Sul tavolo
 // avversario compaiono dei bersagli: centrali per fare punti, la serie di

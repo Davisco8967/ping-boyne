@@ -1,4 +1,4 @@
-// Ping Boyne — dal gesto al colpo.
+// Serpentara Smash — dal gesto al colpo.
 //
 // Lo "swing" è la velocità della racchetta (m/s) nel riferimento del giocatore:
 // fwd > 0 verso la rete, lat > 0 verso destra. Il colpo viene scelto dal gesto,

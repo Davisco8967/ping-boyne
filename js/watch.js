@@ -1,4 +1,4 @@
-// Ping Boyne — modalità spettatore.
+// Serpentara Smash — modalità spettatore.
 //
 // Riceve la trasmissione di chi ospita la partita (colpi, punti, racchette,
 // stato) e la ricostruisce: tra un colpo e l'altro la palla è simulata con la

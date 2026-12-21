@@ -1,4 +1,4 @@
-// Ping Boyne — comandi.
+// Serpentara Smash — comandi.
 //
 // Mouse e touchpad: il puntatore viene "bloccato" (Pointer Lock), quindi il
 // cursore non compare mai e la racchetta segue i movimenti senza limiti di

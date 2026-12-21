@@ -1,4 +1,4 @@
-// Ping Boyne — avversario controllato dal computer.
+// Serpentara Smash — avversario controllato dal computer.
 // Usa la stessa fisica e le stesse regole del giocatore: si sposta con una
 // velocità limitata, reagisce con un certo ritardo e a volte sbaglia.
 

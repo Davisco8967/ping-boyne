@@ -1,4 +1,4 @@
-// Ping Boyne — interfaccia: menu, HUD, pausa, replay, collegamento online.
+// Serpentara Smash — interfaccia: menu, HUD, pausa, replay, collegamento online.
 
 import { Renderer } from './render.js';
 import { Input } from './input.js';
@@ -11,7 +11,7 @@ import { profile, save as saveProfile, tierOf, startRanked, finishRanked, settle
 import { TOUR } from './cpu.js';
 import * as A from './audio.js';
 
-const VERSION = '0.7';
+const VERSION = '0.8';
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
 const SPECIAL = new Set(['SMASH!', 'PERFETTO!', ...Object.values(SUPER_LABELS)]);
 const $ = (id) => document.getElementById(id);
@@ -971,7 +971,7 @@ $('btnCopy').addEventListener('click', async () => {
   const url = u.toString();
   // sul telefono si apre la condivisione (WhatsApp, Telegram...), altrimenti si copia
   if (navigator.share && isTouch) {
-    try { await navigator.share({ title: 'Ping Boyne', text: `Sfidami a ping pong! Codice ${hosting.code}`, url }); return; } catch (e) { /* annullato */ }
+    try { await navigator.share({ title: 'Serpentara Smash', text: `Sfidami a ping pong! Codice ${hosting.code}`, url }); return; } catch (e) { /* annullato */ }
   }
   try { await navigator.clipboard.writeText(url); status('Link copiato! Mandalo al tuo amico.'); }
   catch (e) { status(url); }
@@ -1016,14 +1016,17 @@ $('btnJoin').addEventListener('click', () => join($('codeInput').value));
 $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(e.target.value); });
 $('codeInput').addEventListener('input', (e) => { e.target.value = normCode(e.target.value); });
 
-const qJoin = new URLSearchParams(location.search).get('join');
+// L'online è spento finché non c'è il server del gioco: i link d'invito e il
+// rientro nelle partite online non partono, il codice resta pronto.
+const ONLINE = false;
+const qJoin = ONLINE ? new URLSearchParams(location.search).get('join') : null;
 if (qJoin) { $('codeInput').value = normCode(qJoin); join(qJoin); }
 
 // chiudendo o ricaricando la pagina non si saluta: l'avversario aspetta il rientro
 window.addEventListener('beforeunload', () => { if (link) link.close(true); if (hosting) hosting.link.close(true); if (quick) quick.cancel(); stopWatching(); });
-const qWatch = new URLSearchParams(location.search).get('watch');
+const qWatch = ONLINE ? new URLSearchParams(location.search).get('watch') : null;
 if (qWatch && !qJoin) startWatch(qWatch);
-else if (!qJoin) offerResume();
+else if (ONLINE && !qJoin) offerResume();
 
 // app installabile e utilizzabile senza rete (contro il computer)
 // Le versioni nuove si scaricano in sottofondo: quando una è pronta compare

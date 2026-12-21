@@ -1,4 +1,4 @@
-// Ping Boyne — regole, turni e sincronizzazione della partita.
+// Serpentara Smash — regole, turni e sincronizzazione della partita.
 //
 // Modalità 'cpu': tutto in locale. Modalità 'online': ogni giocatore calcola i
 // propri colpi; chi deve rispondere alla pallina è l'arbitro dello scambio

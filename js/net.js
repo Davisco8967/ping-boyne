@@ -1,4 +1,4 @@
-// Ping Boyne — collegamento online tra due giocatori.
+// Serpentara Smash — collegamento online tra due giocatori.
 //
 // 1. Entrambi si collegano a più server MQTT pubblici (quelli che rispondono)
 //    e si trovano tramite il codice della stanza.

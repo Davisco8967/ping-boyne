@@ -1,9 +1,18 @@
-# Ping Boyne
+# Serpentara Smash
 
-Ping pong 3D nel browser: contro il computer (3 livelli), allenamento sui bersagli o
-online 1 contro 1 (con un amico o con chi è online). Scritto da zero in HTML, CSS e
-JavaScript con [Three.js](https://threejs.org/), senza passaggi di compilazione. Si può
-installare come app (PWA) e contro il computer funziona anche senza rete.
+Ping pong 3D neon ambientato nel quartiere Serpentara di Roma (Municipio III): contro il
+computer (3 livelli), carriera, allenamento sui bersagli e arcade. Stile cyberpunk notturno:
+campo all'aperto con i palazzi del quartiere, insegne e luci al neon. Scritto da zero in
+HTML, CSS e JavaScript con [Three.js](https://threejs.org/), senza passaggi di compilazione.
+Si può installare come app (PWA) e funziona anche senza rete.
+
+**Online spento per ora.** Il codice dell'online (partita rapida, stanze, spettatori,
+classificate) è ancora nel progetto ma non compare nel menu e i link d'invito non partono
+(`ONLINE = false` in `js/main.js`): tornerà quando ci sarà il server del gioco.
+
+**In arrivo**: la mappa 3D neon del quartiere come menu principale (Serpentara 1 e 2, luoghi
+da sbloccare, ognuno con il suo campo, il suo campione e i suoi mini-giochi), costruita dai
+file della mappa del quartiere.
 
 ## Modalità
 
@@ -45,7 +54,7 @@ clic su `index.html` non parte, perché usa i moduli JavaScript.
 1. Su GitHub apri **Settings → Pages**.
 2. In *Build and deployment* scegli **Deploy from a branch**, il branch con il gioco e la
    cartella `/ (root)`.
-3. Dopo un minuto il gioco è su `https://<utente>.github.io/ping-boyne/`.
+3. Dopo un minuto il gioco è su `https://<utente>.github.io/<nome-repository>/`.
 
 ### Provarlo sul proprio computer
 
@@ -162,7 +171,12 @@ Nessun file audio: tutto è sintetizzato dal gioco.
 
 ## Grafica
 
-Arena futuristica: pavimento lucido che riflette, luci al neon, ombre vere in tempo reale,
+Campo neon notturno: pavimento d'asfalto con griglia leggera che riflette, transenne con la
+scritta che scorre, recinzione metallica col corrimano al neon e l'insegna SERPENTARA,
+lampioni, panchine, tavolo scuro col bordo luminoso (ciano dalla tua parte, magenta da quella
+dell'avversario). Attorno i palazzi del quartiere, solidi, con finestre accese calcolate nello
+shader e il neon sui bordi dei tetti; più lo scambio è lungo, più si accendono. Per ora sono
+palazzi provvisori: arriveranno quelli veri della mappa. Luci al neon, ombre vere in tempo reale,
 bagliore (bloom) sulle luci, scia luminosa della pallina che mostra la curva, scintille sui
 colpi, onde sul tavolo ai rimbalzi, scossone della telecamera sulle schiacciate, maxischermi
 col punteggio. La qualità (**Automatica**, Alta, Media, Bassa) si sceglie nel menu.
@@ -274,7 +288,9 @@ link d'invito.
 - `manifest.webmanifest` e `sw.js`: il sito si installa come app e funziona senza rete
   (contro il computer e in allenamento). A ogni nuova versione conviene cambiare il nome
   della cache in `sw.js` (`CACHE`).
-- `img/`: icone dell'app e `og.jpg`, l'anteprima che compare quando si condivide il link.
+- `img/`: icone dell'app (la S è la traiettoria a effetto della pallina) e `og.jpg`,
+  l'anteprima che compare quando si condivide il link.
+- `fonts/`: Orbitron e Chakra Petch, inclusi nel sito (licenza SIL OFL 1.1, testi accanto).
 - Tutte le impostazioni restano salvate nel browser (`localStorage`), nessun account.
 
 ## File
@@ -295,4 +311,4 @@ link d'invito.
 - `js/watch.js`: modalità spettatore
 - `js/profile.js`: profilo, punti delle classificate, carriera, racchette
 - `js/vendor/three.module.min.js`: Three.js r170 (licenza MIT in `three.LICENSE`)
-- `js/vendor/addons/`: moduli aggiuntivi di Three.js r170 (bloom, specchio), stessa licenza
+- `js/vendor/addons/`: moduli aggiuntivi di Three.js r170 (bloom, specchio, linee spesse), stessa licenza

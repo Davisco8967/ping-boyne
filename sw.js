@@ -1,12 +1,14 @@
-// Ping Boyne — service worker.
+// Serpentara Smash — service worker.
 // Il gioco si apre subito dalla copia salvata (anche senza rete). Ogni
 // versione ha la sua copia completa, così file vecchi e nuovi non si
 // mescolano mai: quando esce una versione nuova il browser la scarica in
 // sottofondo e la pagina propone di ricaricare.
-const VERSION = '0.7.0';
-const CACHE = 'pingboyne-' + VERSION;
+const VERSION = '0.8.0';
+const CACHE = 'serpentara-' + VERSION;
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'img/icon.svg', 'img/icon-192.png',
+  'fonts/orbitron-latin-700-normal.woff2', 'fonts/orbitron-latin-900-normal.woff2', 'fonts/chakra-petch-latin-500-normal.woff2',
+  'fonts/chakra-petch-latin-600-normal.woff2', 'fonts/chakra-petch-latin-700-normal.woff2',
   'js/main.js', 'js/game.js', 'js/training.js', 'js/physics.js', 'js/shots.js', 'js/cpu.js', 'js/input.js',
   'js/render.js', 'js/audio.js', 'js/net.js', 'js/mqtt.js', 'js/reliable.js', 'js/watch.js', 'js/profile.js', 'js/vendor/three.module.min.js',
   'js/vendor/addons/postprocessing/EffectComposer.js', 'js/vendor/addons/postprocessing/RenderPass.js',
@@ -15,6 +17,7 @@ const FILES = [
   'js/vendor/addons/postprocessing/MaskPass.js', 'js/vendor/addons/shaders/CopyShader.js',
   'js/vendor/addons/shaders/LuminosityHighPassShader.js', 'js/vendor/addons/shaders/OutputShader.js',
   'js/vendor/addons/objects/Reflector.js',
+  'js/vendor/addons/lines/LineSegments2.js', 'js/vendor/addons/lines/LineSegmentsGeometry.js', 'js/vendor/addons/lines/LineMaterial.js',
 ];
 
 self.addEventListener('install', (e) => {
@@ -25,7 +28,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('message', (e) => { if (e.data === 'skipWaiting') self.skipWaiting(); });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('pingboyne') && k !== CACHE).map((k) => caches.delete(k))))
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => (k.startsWith('pingboyne') || k.startsWith('serpentara')) && k !== CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 

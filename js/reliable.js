@@ -1,4 +1,4 @@
-// Ping Boyne — consegna garantita dei messaggi importanti.
+// Serpentara Smash — consegna garantita dei messaggi importanti.
 //
 // I messaggi che non si possono perdere (colpi, punti, rivincita, rientro...)
 // hanno un numero progressivo; chi li riceve conferma l'ultimo arrivato in

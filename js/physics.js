@@ -1,4 +1,4 @@
-// Ping Boyne — fisica della pallina in unità reali (metri, secondi, rad/s).
+// Serpentara Smash — fisica della pallina in unità reali (metri, secondi, rad/s).
 //
 // Sistema di riferimento: x = laterale, y = altezza (0 = piano del tavolo),
 // z = lungo il tavolo. Il giocatore 0 sta dal lato z > 0, il giocatore 1 dal

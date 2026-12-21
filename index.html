@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#05070c">
-<title>Ping Boyne — ping pong 3D online</title>
-<meta name="description" content="Ping pong 3D nel browser con fisica reale degli effetti: gioca contro il computer, allenati sui bersagli o sfida un amico online. Gratis, senza installare nulla.">
+<meta name="theme-color" content="#05040f">
+<title>Serpentara Smash — ping pong neon</title>
+<meta name="description" content="Serpentara Smash: ping pong 3D neon ambientato nel quartiere Serpentara di Roma. Fisica reale degli effetti, campioni da battere, allenamento e arcade. Nel browser, gratis.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Ping Boyne — ping pong 3D online">
-<meta property="og:description" content="Effetti veri, schiacciate, super colpi e partite online 1 contro 1. Nel browser, gratis.">
+<meta property="og:title" content="Serpentara Smash — ping pong neon">
+<meta property="og:description" content="Il ping pong della Serpentara: effetti veri, schiacciate e campioni del quartiere. Nel browser, gratis.">
 <meta property="og:image" content="img/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
@@ -16,6 +16,8 @@
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preload" href="fonts/orbitron-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/chakra-petch-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <!-- tutti i moduli scaricati in parallelo, non uno dopo l'altro -->
 <link rel="modulepreload" href="js/main.js">
@@ -44,6 +46,9 @@
 <link rel="modulepreload" href="js/vendor/addons/shaders/LuminosityHighPassShader.js">
 <link rel="modulepreload" href="js/vendor/addons/shaders/OutputShader.js">
 <link rel="modulepreload" href="js/vendor/addons/objects/Reflector.js">
+<link rel="modulepreload" href="js/vendor/addons/lines/LineSegments2.js">
+<link rel="modulepreload" href="js/vendor/addons/lines/LineSegmentsGeometry.js">
+<link rel="modulepreload" href="js/vendor/addons/lines/LineMaterial.js">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -52,7 +57,7 @@
 <div id="update" hidden><span>Nuova versione disponibile</span><button id="btnUpdate">Aggiorna</button></div>
 
 <div id="loading">
-  <div class="logo"><i class="mark"></i><span class="thin">PING</span><span class="bold">BOYNE</span></div>
+  <div class="logo"><span class="w1">SERPENTARA</span><span class="w2">SMASH</span></div>
   <div class="bar"><i></i></div>
 </div>
 
@@ -102,8 +107,8 @@
 <div id="lobby" class="overlay menu">
   <div class="menu-panel" id="menuMain">
     <header class="brand">
-      <div class="logo"><i class="mark"></i><span class="thin">PING</span><span class="bold">BOYNE</span></div>
-      <p class="tag">Table tennis 3D · online</p>
+      <div class="logo"><span class="w1">SERPENTARA</span><span class="w2">SMASH</span></div>
+      <p class="tag">Roma · Municipio III</p>
     </header>
 
     <div id="resumeBox" hidden>
@@ -111,7 +116,7 @@
       <div class="row"><button id="btnResumeMatch" class="primary">Rientra</button><button id="btnDropMatch" class="ghost">Abbandona</button></div>
     </div>
 
-    <label class="namefield"><span>Il tuo nome</span><input id="nameInput" maxlength="14" placeholder="Giocatore" autocomplete="nickname" spellcheck="false"><button id="rankChip" class="rank-chip" title="Classifica"></button></label>
+    <label class="namefield" hidden><span>Il tuo nome</span><input id="nameInput" maxlength="14" placeholder="Giocatore" autocomplete="nickname" spellcheck="false"><button id="rankChip" class="rank-chip" title="Classifica"></button></label>
 
     <section class="block">
       <div class="label">Gioca</div>
@@ -121,12 +126,12 @@
       <div class="seg" id="levels">
         <button data-l="facile">Facile</button><button data-l="normale">Normale</button><button data-l="difficile">Difficile</button>
       </div>
-      <button id="btnCpu" class="primary wide">Contro il computer <span class="arr">&rarr;</span></button>
+      <button id="btnCpu" class="primary wide">Partita veloce <span class="arr">&rarr;</span></button>
       <button id="btnTour" class="line wide mt accent2">Carriera <small id="tourProg"></small></button>
-      <button id="btnTrain" class="line wide mt">Allenamento: bersagli <small id="bestTrain"></small></button>
+      <button id="btnTrain" class="line wide mt">Allenamento · bersagli <small id="bestTrain"></small></button>
     </section>
 
-    <section class="block">
+    <section class="block" id="onlineBlock" hidden>
       <div class="label">Online 1 contro 1</div>
       <div id="onlineBtns">
         <button id="btnQuick" class="line wide accent">Partita rapida <small>classificata</small></button>
@@ -236,8 +241,7 @@
       <p><b>Servizio</b>: tieni premuto (mouse, spazio o levetta sul telefono), trascina per l'effetto e guarda l'anteprima, rilascia.</p>
       <p><b>Arcade</b>: giocando bene si carica la barra <b>SUPER</b>. Quando è piena premi <b>E</b>, <b>Shift</b>, il tasto destro del mouse o il pulsante SUPER: il colpo dopo è speciale e il gesto sceglie quale. Avanti = <b>Fulmine</b> (velocissimo), di lato = <b>Boomerang</b> (curva enorme), indietro = <b>Fantasma</b> (sparisce dopo la rete).</p>
       <p><b>Scambi lunghi</b>: il contatore dei colpi sale e l'arena si accende. <b>Allenamento</b>: 60 secondi per colpire i bersagli; quelli di fila moltiplicano i punti, i dorati valgono di più.</p>
-      <p><b>Online</b>: tasti <b>1-4</b> (o il pulsante ☺ sul telefono) per mandare una reazione.</p>
-      <p>Scia: <span class="c-top">arancio</span> topspin, <span class="c-back">azzurro</span> taglio, <span class="c-side">viola</span> laterale. A 11, con 2 punti di scarto.</p>
+            <p>Scia: <span class="c-top">arancio</span> topspin, <span class="c-back">azzurro</span> taglio, <span class="c-side">viola</span> laterale. A 11, con 2 punti di scarto.</p>
     </div>
   </div>
 
@@ -245,10 +249,10 @@
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Info</h2>
     <div class="help">
-      <p><b>Ping Boyne</b> <span id="version"></span> — ping pong 3D nel browser, con fisica reale di effetti, rimbalzi e rete.</p>
-      <p>Si può installare come app: dal menu del browser scegli "Installa" o "Aggiungi a schermata Home". Contro il computer e in allenamento funziona anche senza internet.</p>
-      <p><b>Online e privacy</b>: i giocatori si trovano tramite server pubblici gratuiti (MQTT) e poi, quando possibile, si collegano direttamente. Passano solo il nome scelto e le posizioni di gioco; nessun account, nessun dato salvato su server.</p>
-      <p><b>Crediti</b>: grafica 3D con Three.js (licenza MIT). Suoni e musica generati dal gioco stesso.</p>
+      <p><b>Serpentara Smash</b> <span id="version"></span> — ping pong 3D neon ambientato nel quartiere Serpentara di Roma, con fisica reale di effetti, rimbalzi e rete.</p>
+      <p>Si può installare come app: dal menu del browser scegli "Installa" o "Aggiungi a schermata Home". Funziona anche senza internet.</p>
+      <p><b>Privacy</b>: progressi e impostazioni restano su questo dispositivo. Il gioco non usa account e non manda dati a nessun server.</p>
+      <p><b>Crediti</b>: grafica 3D con Three.js (licenza MIT). Caratteri Orbitron e Chakra Petch (SIL Open Font License 1.1). Suoni e musica generati dal gioco stesso.</p>
     </div>
   </div>
 </div>

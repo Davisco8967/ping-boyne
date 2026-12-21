@@ -1,4 +1,4 @@
-// Ping Boyne — profilo del giocatore e punteggio delle partite classificate.
+// Serpentara Smash — profilo del giocatore e punteggio delle partite classificate.
 //
 // Per ora il punteggio vive sul dispositivo (localStorage): ognuno tiene il
 // proprio e lo mostra all'avversario. Con un server proprio (es. Cloudflare)

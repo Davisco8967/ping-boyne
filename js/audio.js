@@ -1,4 +1,4 @@
-// Ping Boyne — audio.
+// Serpentara Smash — audio.
 // Nessun file audio: tutti i suoni sono sintetizzati all'avvio.
 // - Colpi, rimbalzi, rete: sintesi "modale" (le frequenze di risonanza della
 //   pallina, della gomma, del legno e del tavolo) con più varianti per non

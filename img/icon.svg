@@ -1,24 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Serpentara Smash: la S è la traiettoria a effetto della pallina -->
   <defs>
-    <radialGradient id="bg" cx="50%" cy="38%" r="75%">
-      <stop offset="0" stop-color="#16233a"/><stop offset="1" stop-color="#05070c"/>
+    <radialGradient id="bg" cx="50%" cy="40%" r="75%">
+      <stop offset="0" stop-color="#1c0b44"/><stop offset="1" stop-color="#05040f"/>
     </radialGradient>
-    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ff6a3d"/><stop offset="1" stop-color="#38d9ff"/>
+    <linearGradient id="trail" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff3dcb"/><stop offset="0.55" stop-color="#8a5cff"/><stop offset="1" stop-color="#2ef2ff"/>
     </linearGradient>
-    <radialGradient id="ball" cx="38%" cy="32%" r="70%">
-      <stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#ffe2d2"/><stop offset="1" stop-color="#ff7a45"/>
+    <radialGradient id="ball" cx="40%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#e9ffc4"/><stop offset="1" stop-color="#b8ff3c"/>
     </radialGradient>
-    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>
+    <clipPath id="clip"><rect width="512" height="512" rx="112"/></clipPath>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <!-- racchetta stilizzata: bordo luminoso -->
-  <g transform="rotate(-35 256 256)">
-    <rect x="236" y="300" width="40" height="120" rx="18" fill="#d9a46a"/>
-    <ellipse cx="256" cy="210" rx="122" ry="132" fill="#c8161f"/>
-    <ellipse cx="256" cy="210" rx="122" ry="132" fill="none" stroke="url(#ring)" stroke-width="14" filter="url(#glow)" opacity="0.9"/>
-    <ellipse cx="256" cy="210" rx="122" ry="132" fill="none" stroke="url(#ring)" stroke-width="8"/>
+  <g clip-path="url(#clip)" stroke="#8a5cff" stroke-width="3" opacity="0.4" fill="none">
+    <path d="M0 392H512M0 422H512M0 462H512M0 512H512"/>
+    <path d="M256 330L256 512M256 330L150 512M256 330L362 512M256 330L40 512M256 330L472 512M256 330L-80 512M256 330L592 512"/>
   </g>
-  <circle cx="352" cy="140" r="46" fill="#ff8a50" filter="url(#glow)" opacity="0.8"/>
-  <circle cx="352" cy="140" r="40" fill="url(#ball)"/>
+  <path d="M118 398 C 380 398, 400 262, 256 252 C 112 242, 132 116, 352 118" fill="none" stroke="url(#trail)" stroke-width="46" stroke-linecap="round" filter="url(#glow)" opacity="0.75"/>
+  <path d="M118 398 C 380 398, 400 262, 256 252 C 112 242, 132 116, 352 118" fill="none" stroke="url(#trail)" stroke-width="26" stroke-linecap="round"/>
+  <path d="M118 398 C 380 398, 400 262, 256 252 C 112 242, 132 116, 352 118" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.7"/>
+  <circle cx="378" cy="118" r="50" fill="#b8ff3c" filter="url(#glow)" opacity="0.9"/>
+  <circle cx="378" cy="118" r="40" fill="url(#ball)"/>
 </svg>
