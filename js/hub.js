@@ -290,7 +290,7 @@ export class Hub {
       if (q[0] < BOUNDS.x0 || q[0] > BOUNDS.x1 || Math.abs(q[2]) > BOUNDS.z1) continue;
       this.addName(s.nome, q[0], q[1] + 4, q[2], 'st');
     }
-    for (const p of this.world.poi.values()) if (['parco', 'scuola', 'chiesa', 'mercato', 'biblioteca', 'capolinea_bus'].includes(p.tipo) && p.posizione && !/senza nome|^Scuola$/.test(p.nome) && !this.ownName(p.posizione[0], p.posizione[2])) this.addName(p.nome.replace(/ \(.*\)$/, ''), p.posizione[0], p.posizione[1] + 12, p.posizione[2], 'poi');
+    for (const p of this.world.poi.values()) if (['parco', 'scuola', 'chiesa', 'mercato', 'biblioteca', 'capolinea_bus'].includes(p.tipo) && p.posizione && !/senza nome|^Scuola$/.test(p.nome) && !this.ownName(p.posizione[0], p.posizione[2])) this.addName(p.nome.replace(/ \(.*\)$/, '').replace(/^Mercato Serpentara$/, 'Mercato Serpentara II'), p.posizione[0], p.posizione[1] + 12, p.posizione[2], 'poi');
     this.bindInput();
     $('hubBack').addEventListener('click', () => this.on.back && this.on.back());
     $('hubPal').addEventListener('click', () => this.nextPalazzo());
