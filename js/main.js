@@ -7,12 +7,16 @@ import { Training } from './training.js';
 import { humanServe, makeServe, tracePath, SUPER_LABELS } from './shots.js';
 import { hostRoom, joinRoom, normCode, quickMatch, watchLobby, watchRoom } from './net.js';
 import { Watch } from './watch.js';
-import { profile, save as saveProfile, tierOf, startRanked, finishRanked, settlePending, noteOpponent, board, SKINS, skinOk, skinById, tourWin } from './profile.js';
+import { profile, save as saveProfile, tierOf, startRanked, finishRanked, settlePending, noteOpponent, board, skinById, tourWin } from './profile.js';
 import { TOUR } from './cpu.js';
 import { Hub } from './hub.js';
+import { PLACES } from './places.js';
+import { COUNTER } from './training.js';
+import * as Pr from './progress.js';
+import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '0.9';
+const VERSION = '1.0';
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
 const SPECIAL = new Set(['SMASH!', 'PERFETTO!', ...Object.values(SUPER_LABELS)]);
 const $ = (id) => document.getElementById(id);
@@ -53,27 +57,35 @@ renderer.warmup().then(() => { ready = true; loadMap(); });
 // ------------------------------------------------------------ mappa del quartiere
 // Si scarica dopo il gioco, in sottofondo: finché non è pronta il menu mostra il
 // campo e "Mappa · Carriera" apre l'elenco dei campioni.
-let fromMap = false;
+let fromMap = -1;              // luogo da cui si è partiti (-1 = dal menu)
 const hub = new Hub(renderer, {
-  onPlay: (i) => { fromMap = true; hub.setActive(false); startGame('cpu', { gesture: true, tour: i }); },
-  onBack: () => closeMap(),
+  play: (i) => { fromMap = i; hub.setActive(false); startGame('cpu', { gesture: true, tour: i }); },
+  challenge: (i) => { fromMap = i; hub.setActive(false); startGame('training', { gesture: true, challenge: i }); },
+  card: (c, res) => { openCard(c, res); },
+  back: () => closeMap(),
 });
 renderer.hub = hub;
-function loadMap() {
+function loadMap(again) {
   const prog = $('tourProg');
-  hub.load((k) => { if (!hub.ready) prog.textContent = `mappa ${Math.round(k * 100)}%`; })
-    .then(() => { showTourProg(); hub.visible = true; })
-    .catch((e) => { console.error('Mappa non caricata', e); showTourProg(); });
+  hub.load((k) => { if (!hub.ready) prog.textContent = `${Math.round(k * 100)}%`; })
+    .then(() => { hub.visible = true; showTourProg(); hub.refresh(); if (game) dressCourt(); })
+    .catch((e) => {
+      console.error('Mappa non caricata', e); showTourProg();
+      // rete instabile: un secondo tentativo, poi resta l'elenco dei campioni
+      if (!again) setTimeout(() => { hub.world.layers.length = 0; loadMap(true); }, 4000);
+    });
 }
-function openMap() {
+function openMap(focus) {
   if (!hub.ready) { renderTour(); showMenuPage('menuTour'); return; }
   $('lobby').hidden = true; hub.setActive(true);
+  if (typeof focus === 'number' && focus >= 0) hub.focus(focus);
 }
 function closeMap() { hub.setActive(false); $('lobby').hidden = false; showMenuPage('menuMain'); }
 renderer.shakeOn = settings.shake;
 const input = new Input(canvas, renderer);
 const isTouch = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
 if (isTouch) { input.mode = 'touch'; document.body.classList.add('touch'); }
+$('hubHint').textContent = isTouch ? 'Un dito per muoverti, due per zoom e rotazione' : 'Trascina per muoverti · rotella per lo zoom · tasto destro per ruotare · R per i segnali';
 input.aimZone = () => ($('aimPad').classList.contains('show') ? $('aimPad').querySelector('.pad').getBoundingClientRect() : null);
 
 let game = null;
@@ -162,7 +174,7 @@ segment('mouseMode', 'mouse', 'm');
 for (const b of document.querySelectorAll('#mouseMode button')) b.addEventListener('click', () => input.setMouseMode(settings.mouse));
 if (!input.canLock) document.querySelector('#mouseMode').closest('.set').hidden = true;
 $('version').textContent = 'v' + VERSION;
-const showBest = () => { $('bestTrain').textContent = settings.bestTrain ? 'record ' + settings.bestTrain : ''; };
+const showBest = () => { $('bestTrain').textContent = settings.bestTrain ? 'bersagli · record ' + settings.bestTrain : 'bersagli, 60 secondi'; };
 showBest();
 
 // pagine del menu
@@ -172,10 +184,9 @@ function showMenuPage(id) {
   else if (lobbyW) { lobbyW.stop(); lobbyW = null; }
   if (id === 'menuRank') renderRank();
   if (id === 'menuTour') renderTour();
-  if (id === 'menuSettings') renderSkins();
-  if (id === 'menuMain') showRank();
+  if (id === 'menuMain') { showRank(); showTourProg(); }
+  renderPage(id);
 }
-const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tierHtml = (r) => `<i class="tier ${tierOf(r).cls}"></i>`;
 function showRank() { $('rankChip').innerHTML = `${tierHtml(profile.rating)}${profile.rating}`; }
 function renderRank() {
@@ -197,54 +208,46 @@ function renderRooms({ open, live }) {
 $('openList').addEventListener('click', (e) => { const b = e.target.closest('[data-join]'); if (b) { showMenuPage('menuMain'); join(b.dataset.join); } });
 $('liveList').addEventListener('click', (e) => { const b = e.target.closest('[data-watch]'); if (b) startWatch(b.dataset.watch); });
 $('btnOnline').addEventListener('click', () => showMenuPage('menuOnline'));
-$('btnTour').addEventListener('click', openMap);
+$('btnTour').addEventListener('click', () => openMap());
 
 // ------------------------------------------------------------ carriera
 const TOUR_COL = ['#9fb8ff', '#3dffa0', '#b8ff3c', '#b46bff', '#ff6a3d', '#2ef2ff', '#ff4fd8', '#8a5cff', '#ffc94d'];
-// sbloccato: il primo, quelli dopo un campione battuto, e quelli già vinti
-function tourUnlocked(i) { return i === 0 || (profile.tour[TOUR[i - 1].id] || 0) > 0 || (profile.tour[TOUR[i].id] || 0) > 0; }
 function renderTour() {
   $('tourList').innerHTML = TOUR.map((t, i) => {
-    const st = profile.tour[t.id] || 0, ok = tourUnlocked(i);
-    const sk = SKINS.find((k) => k.unlock === t.id);
+    const st = profile.tour[t.id] || 0, ok = Pr.unlocked(i), it = Pr.ITEMS.find((k) => k.champ === t.id);
     return `<button class="opp" data-opp="${i}" ${ok ? '' : 'disabled'}><span class="av" style="background:${TOUR_COL[i]}">${ok ? t.name[0] : '🔒'}</span>`
-      + `<span><span class="nm">${t.name}<small>${t.title} · ${t.where}</small></span><span class="ds">${ok ? t.desc : 'Batti ' + TOUR[i - 1].name + ' per sbloccare.'}${sk && !st ? ' Premio: racchetta ' + sk.name + '.' : ''}</span></span>`
+      + `<span><span class="nm">${t.name}<small>${t.title} · ${esc(PLACES[i].name)}</small></span><span class="ds">${ok ? t.desc : 'Batti ' + TOUR[i - 1].name + ' per sbloccare.'}${it && !st ? ' Premio: racchetta ' + it.name + '.' : ''}</span></span>`
       + `<span class="st">${'★'.repeat(st)}<i>${'★'.repeat(3 - st)}</i></span></button>`;
   }).join('');
-  showTourProg();
 }
-function showTourProg() {
-  const won = TOUR.filter((t) => profile.tour[t.id]).length;
-  $('tourProg').textContent = `${won}/${TOUR.length}`;
-}
+function showTourProg() { $('tourProg').textContent = `${Pr.totalStars()} / ${Pr.MAX_STARS} stelle`; }
 $('tourList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-opp]');
   if (!b || b.disabled) return;
   startGame('cpu', { gesture: true, tour: +b.dataset.opp });
 });
-showTourProg();
 
-// ------------------------------------------------------------ racchette
-function renderSkins() {
-  $('skins').innerHTML = SKINS.map((k) => {
-    const ok = skinOk(k), opp = k.unlock && TOUR.find((t) => t.id === k.unlock);
-    return `<button class="skin${k.color === 'rainbow' ? ' rainbow' : ''}${profile.skin === k.id ? ' on' : ''}" data-skin="${k.id}" ${ok ? '' : 'disabled'}`
-      + ` style="background:${k.color === 'rainbow' ? '' : k.color}" title="${k.name}${ok ? '' : ' — batti ' + opp.name + ' in carriera'}"></button>`;
-  }).join('');
-  $('skinName').textContent = skinById(profile.skin).name;
+// ------------------------------------------------------------ aspetto (negozio)
+const mySkin = () => Pr.equipped('skin').v;
+function applyLook() {
+  renderer.setSkin(game ? game.me : 0, mySkin());
+  renderer.setLook({ ball: Pr.equipped('ball').v, trail: Pr.equipped('trail').v, table: Pr.equipped('table').v, joy: Pr.equipped('joy').v });
 }
-$('skins').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-skin]');
-  if (!b || b.disabled) return;
-  profile.skin = b.dataset.skin; saveProfile();
-  renderSkins();
-  renderer.setSkin(0, skinById(profile.skin).color);
-  A.play('ui');
+function toast(text) {
+  const el = $('toast'); el.textContent = text; el.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600);
+}
+initMenu({
+  hub, showPage: (id) => showMenuPage(id), start: (o) => startGame('cpu', { gesture: true, ...o }), look: applyLook, toast, myName: () => myName(),
+  syncSkin: (id) => { profile.skin = id; saveProfile(); },
+  toSignals: () => { leave(); if (!hub.active) openMap(); hub.select(null); hub.radar(); },
 });
+// campo del luogo e quartiere attorno (se la mappa è pronta)
+function dressCourt() { renderer.setCourt(hub.world, PLACES[game.court]); }
+
 $('rankChip').addEventListener('click', (e) => { e.preventDefault(); showMenuPage('menuRank'); });
 $('btnWatch').addEventListener('click', () => { const c = normCode($('watchInput').value); if (c.length === 5) startWatch(c); });
 $('watchInput').addEventListener('input', (e) => { e.target.value = normCode(e.target.value); });
-showRank();
 $('btnSettings').addEventListener('click', () => showMenuPage('menuSettings'));
 $('btnHelp').addEventListener('click', () => showMenuPage('menuHelp'));
 $('btnInfo').addEventListener('click', () => showMenuPage('menuInfo'));
@@ -293,12 +296,15 @@ function cpuReact(k, delay = 600) {
   setTimeout(() => game && showEmote(game.other, k), delay);
 }
 
+const TRAIN_HINT = { allenamento: 'Rispondi e colpisci i bersagli!', bersagli: 'Colpisci i bersagli: quelli di fila valgono di più', angoli: 'Bersagli piccoli, vicino ai bordi', corsie: 'Manda la palla nella corsia accesa',
+  banchi: 'Accendi tutti i banchi: taglio per i vicini, topspin per i lontani', arco: 'Accendi tutto il semicerchio', precisione: 'Conta il centro del bersaglio', smash: 'Palla alta: spingi forte in avanti!', muro: 'La palla torna sempre: non farla cadere', treno: 'Sempre più veloce: resisti!' };
 const hooks = {
   state: () => { if (game && game.mode === 'watch') { $('name0').textContent = game.names[0]; $('name1').textContent = game.names[1]; updateScore(); } },
   sound: (t, v, d) => { A.play(t, v, d); rec.event(t, v, d); },
   fx: (t, d) => renderer.fx(t, d),
   label: (text, p) => {
     lastLabel = { text, p };
+    if (game && p === game.me && (text === 'Tiro a giro' || text === 'Effetto laterale' || text === 'Taglio laterale')) game.spins = (game.spins || 0) + 1;
     if (text === 'PERFETTO!' && game && p === game.me) { A.play('target', 0.7); renderer.fx('perfect', { p }); }
     const el = $('shotLabel');
     el.textContent = text;
@@ -324,8 +330,13 @@ const hooks = {
   armed: (p) => { if (p === game.me) { A.play('charged'); hint('SUPER armato: il prossimo colpo è speciale. Avanti, di lato o indietro?'); } },
   target: (d) => {
     renderer.fx('target', d);
+    if (d.quiet) { if (d.combo % 5 === 0) { A.play('milestone'); floatText(String(d.combo), d.x, 0.2, d.z, 'pts gold'); } return; }
+    if (d.life) { A.play('lost'); banner(game.tr.left > 1 ? `${game.tr.left - 1} ${game.tr.left === 2 ? 'vita' : 'vite'}` : 'Ultimo errore', '', 0.8); return; }
+    if (d.full) { A.play('milestone'); banner('Tutti accesi!', '+500', 1.1, 'gold'); return; }
+    if (d.kmh !== undefined) { floatText(d.pts ? `${d.kmh} km/h` : 'Troppo piano', d.x, 0.15, d.z, d.gold ? 'pts gold' : d.pts ? 'pts' : 'pts miss'); if (d.pts) A.play('target'); return; }
     if (d.pts >= 100) { A.play('target'); floatText(`+${d.pts}${d.combo > 1 ? '  ×' + Math.min(d.combo, 5) : ''}`, d.x, 0.15, d.z, d.gold ? 'pts gold' : 'pts'); }
-    else if (d.pts > 0) floatText('+10', d.x, 0.1, d.z, 'pts dim');
+    else if (d.pts > 10) { A.play('target', 0.6); floatText('+' + d.pts, d.x, 0.1, d.z, 'pts'); }
+    else if (d.pts > 0) floatText('+' + d.pts, d.x, 0.1, d.z, 'pts dim');
     else if (d.x !== undefined) floatText('Mancata', game.ball.x, 0.2, game.ball.z, 'pts miss');
   },
   point: (w, reason) => {
@@ -352,7 +363,7 @@ const hooks = {
     $('rally').classList.remove('show');
     renderer.heat = 0;
     A.setMusicIntensity(0.25);
-    if (game.mode === 'training') { hint('Rispondi e colpisci i bersagli!'); return; }
+    if (game.mode === 'training') { hint(TRAIN_HINT[game.type] || ''); return; }
     if (game.mode === 'watch') hint(`Serve ${game.names[server]}`);
     else if (server === game.me) hint(input.mode === 'touch' ? 'Tocca: servizio base · Levetta: con effetto'
       : 'Tieni premuto, trascina per l\'effetto, rilascia per servire');
@@ -375,20 +386,25 @@ const hooks = {
     $('endText').textContent = `${game.score[game.me]} - ${game.score[1 - game.me]}`;
     $('endStats').innerHTML = statsHtml(game);
     $('endNote').innerHTML = game.mode === 'online' && game.ranked ? rankNote(rankResult(mine)) : '';
-    if (game.mode === 'cpu' && game.tour >= 0) {
-      const t = TOUR[game.tour];
-      if (mine) {
-        const r = tourWin(t.id, game.score[1 - game.me]);
-        const sk = SKINS.find((k) => k.unlock === t.id);
-        const next = TOUR[game.tour + 1];
-        $('endNote').innerHTML = `<div class="end-rank"><span class="stars">${'★'.repeat(r.stars)}</span><span>${r.first && sk ? 'Nuova racchetta: ' + sk.name + '!' : r.stars < 3 ? 'Lasciagli al massimo 5 punti per 3 stelle' : 'Vittoria perfetta'}</span></div>`
-          + (r.first && next ? `<div class="end-rank">Sbloccato: ${next.name} · ${next.title}</div>` : '');
+    $('btnShare').hidden = true; showRewards(null);
+    $('btnAgain').textContent = 'Rivincita'; $('btnAgain').hidden = false; $('btnAgain').disabled = false;
+    if (game.mode === 'cpu') {
+      const st = game.stats[game.me], base = { won: mine, lvl: game.lvl, stats: st, longest: game.longest, spins: game.spins || 0 };
+      if (game.cup) cupOver(mine, base);
+      else if (game.tour >= 0) {
+        const t = TOUR[game.tour], was = profile.tour[t.id] || 0;
+        if (mine) {
+          const r = tourWin(t.id, game.score[1 - game.me]);
+          const it = Pr.ITEMS.find((k) => k.champ === t.id), nx = PLACES[game.tour + 1];
+          $('endNote').innerHTML = `<div class="end-rank">${stars(r.stars)}<span>${r.first && it ? 'Nuova racchetta: ' + it.name + '!' : r.stars < 3 ? 'Lasciagli al massimo 5 punti per 3 stelle' : 'Vittoria perfetta'}</span></div>`
+            + (r.first && nx ? `<div class="end-rank">Sbloccato: <b>${esc(nx.name)}</b></div>` : r.first ? '<div class="end-rank"><b>Sei il campione della Serpentara!</b></div>' : '');
+          showRewards(Pr.matchDone({ ...base, starGain: Math.max(0, r.stars - was), firstWin: r.first }));
+          fromMap = r.first && nx ? game.tour + 1 : game.tour;
+        } else { $('endNote').textContent = `${t.name} vince questa volta. Riprova!`; showRewards(Pr.matchDone(base)); }
         showTourProg();
-      } else $('endNote').textContent = `${t.name} vince questa volta. Riprova!`;
+      } else showRewards(Pr.matchDone(base));
     }
     if (game.mode === 'online') clearResume();
-    $('btnAgain').textContent = 'Rivincita';
-    $('btnAgain').hidden = false; $('btnAgain').disabled = false;
     $('end').hidden = false;
     A.play(mine ? 'win' : 'lose');
     cpuReact(3, 900);
@@ -407,27 +423,54 @@ function statsHtml(g) {
     `</table><p class="note">Scambio più lungo: <b>${g.longest}</b> colpi</p>`;
 }
 
+// turno di torneo finito: vinto si va avanti, perso si esce
+function cupOver(mine, base) {
+  const run = Pr.state.cup.run, name = run ? Pr.ROUNDS[run.round] : '';
+  const c = Pr.cupDone(mine), r = Pr.matchDone({ ...base, short: true });
+  r.xp += c.xp || 0; r.tokens += c.tokens || 0; r.level = r.level || c.level;
+  $('endTitle').textContent = c.cup ? 'La coppa è tua!' : mine ? `${name} vinti!`.replace('Semifinale vinti', 'Semifinale vinta') : 'Fuori dal torneo';
+  $('endNote').textContent = c.cup ? 'Hai vinto il Torneo del quartiere, al Semicerchio.' : mine ? `Prossimo turno: ${Pr.ROUNDS[Pr.state.cup.run.round].toLowerCase()}.` : `Ti sei fermato ${name === 'Quarti' ? 'ai quarti' : 'in ' + name.toLowerCase()}. Puoi iscriverti di nuovo quando vuoi.`;
+  if (c.cup) renderer.joy('coppa');
+  $('btnAgain').textContent = 'Tabellone';
+  game.toCup = true;
+  showRewards(r);
+}
+
+// allenamento, sfida di un luogo, sfida del giorno o sfida via link
 function trainingOver() {
-  const tr = game.tr;
-  const rec2 = tr.score > settings.bestTrain;
-  if (rec2) { settings.bestTrain = tr.score; save(); showBest(); }
-  $('endTitle').textContent = rec2 ? 'Nuovo record!' : 'Tempo scaduto';
+  const tr = game.tr, c = game.challenge, duel = game.duel;
+  $('btnShare').hidden = c < 0; $('endStats').innerHTML = ''; $('endNote').innerHTML = ''; showRewards(null);
+  $('btnAgain').textContent = 'Riprova'; $('btnAgain').hidden = false; $('btnAgain').disabled = false;
   $('endText').textContent = String(tr.score);
-  $('endStats').innerHTML = `<p class="note">Bersagli colpiti: <b>${tr.hits}</b> su ${tr.shots} palle · Record: <b>${settings.bestTrain}</b></p>`;
-  $('endNote').textContent = '';
-  $('btnAgain').textContent = 'Riprova';
-  $('btnAgain').hidden = false; $('btnAgain').disabled = false;
+  let good;
+  if (c < 0) {
+    good = tr.score > settings.bestTrain;
+    if (good) { settings.bestTrain = tr.score; save(); showBest(); }
+    $('endTitle').textContent = good ? 'Nuovo record!' : 'Tempo scaduto';
+    $('endStats').innerHTML = `<p class="note">Bersagli colpiti: <b>${tr.hits}</b> su ${tr.shots} palle · Record: <b>${settings.bestTrain}</b></p>`;
+    const r = Pr.bump('target', tr.hits, {}); Pr.save(); if (r.missions) showRewards(r);
+  } else {
+    const P = PLACES[c], r = game.daily ? Pr.dailyDone(tr.score, tr.hits) : Pr.challengeDone(c, tr.score, tr.hits), th = P.game.stars.find((s) => tr.score < s);
+    good = r.record;
+    $('endTitle').textContent = duel ? (tr.score > duel.score ? `Hai battuto ${duel.name}!` : tr.score === duel.score ? 'Pareggio!' : `Vince ${duel.name}`) : r.record && r.stars ? 'Nuovo record!' : r.stars ? 'Ben fatto' : P.game.name;
+    if (duel) good = tr.score > duel.score;
+    $('endStats').innerHTML = `<p class="note">${esc(P.game.name)} · ${esc(game.daily ? 'sfida del giorno' : P.name)}${duel ? `<br>${esc(duel.name)}: <b>${duel.score}</b>` : ''}</p>`;
+    $('endNote').innerHTML = `<div class="end-rank">${stars(r.stars)}<span>${th ? `Prossima stella a ${th}` : 'Tre stelle!'}</span></div>`;
+    showRewards(r);
+    showTourProg();
+  }
   $('end').hidden = false;
-  A.play(rec2 ? 'win' : 'point');
+  A.play(good ? 'win' : 'point');
 }
 
 function updateScore() {
   if (!game) { renderer.setScore(null); return; }
   const me = game.me, op = 1 - me;
   if (game.mode === 'training') {
-    $('name0').textContent = 'Punti'; $('name1').textContent = 'Tempo';
+    const unit = COUNTER[game.tr.unit];
+    $('name0').textContent = 'Punti'; $('name1').textContent = unit;
     $('srv0').classList.remove('on'); $('srv1').classList.remove('on');
-    renderer.setScore({ names: ['Punti', 'Tempo'], score: [game.tr.score, Math.ceil(game.tr.time)], server: -1 });
+    renderer.setScore({ names: ['Punti', unit], score: [game.tr.score, game.counter], server: -1 });
     return;
   }
   setHtml('pts0', String(game.score[me]));
@@ -491,8 +534,8 @@ function updateHud(dt) {
   renderer.setShotPreview(settings.aim && game.mode !== 'watch' && game.phase === 'rally' && !game.paused ? game.shotPreview(game.me, input.swing()) : null);
   if (game.mode === 'training') {
     setHtml('pts0', String(game.tr.score));
-    setHtml('pts1', String(Math.ceil(game.tr.time)));
-    $('pts1').classList.toggle('low', game.tr.time < 10);
+    setHtml('pts1', String(game.counter));
+    $('pts1').classList.toggle('low', game.tr.unit === 'time' ? game.tr.time < 10 : game.tr.left <= 1);
   }
   if (link) game.p2p = link.kind === 'p2p';
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').className = ''; }
@@ -581,10 +624,19 @@ function startGame(mode, opts = {}) {
   const me = opts.me || 0;
   const arcade = mode === 'online' ? (opts.arcade ?? settings.rules === 'arcade') : settings.rules === 'arcade';
   const send = link ? (m) => link.send(m) : null;
-  const opp = opts.tour !== undefined ? TOUR[opts.tour] : null;
-  game = mode === 'training' ? new Training({ me, hooks })
-    : new Game({ mode, me, level: opp ? opp.base : settings.level, style: opp ? opp.style : null, send, hooks, arcade });
-  game.tour = opp ? opts.tour : -1;
+  const cup = !!opts.cup && Pr.state.cup.run, tour = cup ? Pr.cupOpponent() : opts.tour;
+  const opp = tour !== undefined ? TOUR[tour] : null;
+  const day = opts.daily ? Pr.daily() : null, duel = opts.duel || null, ch = day ? day.i : duel ? duel.i : opts.challenge ?? -1;
+  game = mode === 'training' ? new Training({ me, hooks, game: ch >= 0 ? PLACES[ch].game.type : 'allenamento', seed: day ? day.seed : duel ? duel.seed : undefined })
+    : new Game({ mode, me, level: opp ? opp.base : settings.level, style: opp ? opp.style : null, send, hooks, arcade: arcade && !cup, win: cup ? 7 : 11 });
+  // nella rivincita serve per primo l'altro
+  if (opts.again && mode === 'cpu') { opts.turn = opts.turn ? 0 : 1; if (opts.turn) game.reset(1); }
+  game.lvl = opp ? opp.base : settings.level;
+  game.tour = opp && !cup ? tour : -1; game.cup = !!cup;
+  game.challenge = ch; game.daily = !!day; game.duel = duel; game.opts = opts;
+  game.court = cup ? Pr.cupCourt() : opp ? tour : ch >= 0 ? ch : courtIndex();
+  dressCourt();
+  if (!reduceMotion && !opts.again) { renderer.startIntro(); if (game.tr && renderer.intro) game.tr.feedT = 3; }
   game.ranked = !!opts.ranked;
   waitingPeer = false; setHidden('netWait', true); setHidden('watchers', true);
   if (opts.resume) {
@@ -600,10 +652,13 @@ function startGame(mode, opts = {}) {
   renderer.tv = false;
   document.body.classList.remove('watching');
   renderer.setView(me);
-  renderer.setSkin(me, skinById(profile.skin).color);
-  renderer.setSkin(1 - me, mode === 'cpu' ? (opp ? TOUR_COL[opts.tour] : '#3d9bff') : '#3d9bff');
+  applyLook();
+  renderer.setSkin(1 - me, mode === 'cpu' && opp ? TOUR_COL[tour] : '#ff3dcb');
   $('name0').textContent = myName();
-  $('name1').textContent = mode === 'cpu' ? (opp ? opp.name : 'CPU ' + settings.level) : opName;
+  $('name1').textContent = mode === 'cpu' ? (opp ? opp.name : 'CPU ' + settings.level) : mode === 'training' ? COUNTER[game.tr.unit] : opName;
+  const pl = PLACES[game.court];
+  setHtml('placeTag', `<b>${esc(pl.name)}</b><small>${cup ? 'Torneo · ' + Pr.ROUNDS[Pr.state.cup.run.round] : ch >= 0 ? esc(pl.game.name) + (day ? ' · sfida del giorno' : '') : pl.zona === 'S1' ? 'Serpentara 1' : pl.zona === 'S2' ? 'Serpentara 2' : 'Confine ovest'}</small>`);
+  $('placeTag').classList.remove('show'); void $('placeTag').offsetWidth; if (mode !== 'online') $('placeTag').classList.add('show');
   if (opp) banner(`${opp.name} · ${opp.title}`, opp.desc, 2.6);
   prevAim = null; lastLabel = null; replay = null; replayAt = 0; readyMe = readyOp = -1;
   $('lobby').hidden = true; $('end').hidden = true; $('pause').hidden = true;
@@ -617,7 +672,7 @@ function startGame(mode, opts = {}) {
   updateScore();
   hooks.serve(game.server);
   if (mode === 'online') {
-    link.send({ t: 'hi', name: myName(), arcade: game.arcade, v: VERSION, pid: profile.pid, r: profile.rating, ranked: game.ranked, resume: !!opts.resume, skin: skinById(profile.skin).color });
+    link.send({ t: 'hi', name: myName(), arcade: game.arcade, v: VERSION, pid: profile.pid, r: profile.rating, ranked: game.ranked, resume: !!opts.resume, skin: mySkin() });
     saveResume();
     const q = msgQueue; msgQueue = [];
     q.forEach(onLinkMessage);
@@ -657,8 +712,8 @@ function leave() {
   A.setMusicIntensity(0.05);
   resetOnlineUi();
   // dopo una sfida della mappa si torna sulla mappa
-  if (fromMap && hub.ready) { fromMap = false; openMap(); }
-  fromMap = false;
+  const back = fromMap; fromMap = -1;
+  if (back >= 0 && hub.ready) openMap(back);
 }
 
 function opponentLeft() {
@@ -767,6 +822,25 @@ document.addEventListener('visibilitychange', () => {
 // ------------------------------------------------------------ menu
 $('btnCpu').addEventListener('click', () => startGame('cpu', { gesture: true }));
 $('btnTrain').addEventListener('click', () => startGame('training', { gesture: true }));
+$('btnDaily').addEventListener('click', () => startGame('training', { gesture: true, daily: true }));
+$('btnShare').addEventListener('click', async () => {
+  if (!game || game.challenge < 0) return;
+  const P = PLACES[game.challenge], url = Pr.duelLink(game.challenge, game.seed, game.tr.score, myName());
+  const text = `Ho fatto ${game.tr.score} a "${P.game.name}" (${P.name}). Riesci a battermi?`;
+  try { if (navigator.share) { await navigator.share({ title: 'Serpentara Smash', text, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Link copiato: incollalo in chat'); } catch (e) { toast('Non riesco a copiare il link'); }
+});
+// sfida ricevuta con un link
+const duelIn = Pr.parseDuel(new URLSearchParams(location.search).get('sfida'));
+if (duelIn) {
+  const P = PLACES[duelIn.i];
+  $('duelText').innerHTML = `<b>${esc(duelIn.name)}</b> ha fatto <b>${duelIn.score}</b> a ${esc(P.game.name)} (${esc(P.name)}). Le tue palle saranno le stesse.`;
+  $('duelBox').hidden = false;
+  const done = () => { $('duelBox').hidden = true; try { history.replaceState(null, '', location.pathname); } catch (e) { /* pagina aperta da file */ } };
+  $('btnDuel').addEventListener('click', () => { done(); startGame('training', { gesture: true, duel: duelIn }); });
+  $('btnDuelNo').addEventListener('click', done);
+}
+renderMain(); showTourProg();
 let readyMe = -1, readyOp = -1;
 $('btnAgain').addEventListener('click', () => {
   if (!game) return;
@@ -777,7 +851,8 @@ $('btnAgain').addEventListener('click', () => {
     link && link.send({ t: 'ready', g });
     if (readyOp === g) rematch(g);
     else { $('endNote').textContent = `In attesa di ${opName}…`; $('btnAgain').disabled = true; return; }
-  } else rematch(game.gameNo + 1);
+  } else if (game.toCup) { leave(); showMenuPage('menuCup'); return; }
+  else { startGame(game.mode, { ...game.opts, again: true, gesture: true }); return; }
   lockOrAsk();
 });
 $('btnMenu').addEventListener('click', leave);

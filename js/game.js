@@ -32,14 +32,14 @@ function newPad(p) {
   return { x: 0, y: 0.12, z: -P.dirOf(p) * 1.75, prevRel: 0, hitT: 9, tgt: null };
 }
 
-export function serverFor(score, first) {
+export function serverFor(score, first, win = WIN) {
   const tot = score[0] + score[1];
-  const n = score[0] >= WIN - 1 && score[1] >= WIN - 1 ? tot : Math.floor(tot / 2);
+  const n = score[0] >= win - 1 && score[1] >= win - 1 ? tot : Math.floor(tot / 2);
   return n % 2 === 0 ? first : 1 - first;
 }
 
-export function isOver(score) {
-  return Math.max(score[0], score[1]) >= WIN && Math.abs(score[0] - score[1]) >= 2;
+export function isOver(score, win = WIN) {
+  return Math.max(score[0], score[1]) >= win && Math.abs(score[0] - score[1]) >= 2;
 }
 
 // Modalità Arcade: l'energia si carica giocando bene; piena = super colpo.
@@ -56,8 +56,9 @@ export const REASONS = {
 };
 
 export class Game {
-  constructor({ mode, me = 0, level = 'normale', send = null, hooks = {}, arcade = false, style = null }) {
+  constructor({ mode, me = 0, level = 'normale', send = null, hooks = {}, arcade = false, style = null, win = WIN }) {
     this.mode = mode;
+    this.win = win;           // punti per vincere (7 nel torneo)
     this.arcade = arcade;
     this.me = me;
     this.send = send;
@@ -140,7 +141,7 @@ export class Game {
     return true;
   }
 
-  get server() { return serverFor(this.score, this.first); }
+  get server() { return serverFor(this.score, this.first, this.win); }
   get other() { return 1 - this.me; }
 
   isAuthority() {
@@ -535,7 +536,7 @@ export class Game {
     if (this.phase === 'point') {
       this.timer -= dt;
       if (this.timer <= 0) {
-        if (isOver(this.score)) {
+        if (isOver(this.score, this.win)) {
           this.phase = 'over';
           this.winner = this.score[0] > this.score[1] ? 0 : 1;
           this.hooks.over && this.hooks.over(this.winner, this.score);

@@ -1,39 +1,91 @@
-// Serpentara Smash — allenamento "Bersagli".
-// Un lanciapalle dall'altra parte del tavolo manda palle sempre diverse
-// (topspin, taglio, effetto laterale, sempre più veloci). Sul tavolo
-// avversario compaiono dei bersagli: centrali per fare punti, la serie di
-// bersagli consecutivi moltiplica il punteggio. 60 secondi.
+// Serpentara Smash — i mini-giochi dei luoghi (e l'allenamento).
+// Un lanciapalle dall'altra parte del tavolo manda palle sempre diverse; ogni
+// gioco ha le sue regole. Le palle e i bersagli nascono da un "seme": con lo
+// stesso seme tutti ricevono le stesse palle (sfida del giorno, sfide via link).
 
 import * as P from './physics.js';
 import { makeShot } from './shots.js';
 import { Game } from './game.js';
 
-export const TRAIN_TIME = 60;
+const { HL, HW } = P.TABLE;
 
-const rnd = (a, b) => a + Math.random() * (b - a);
+export function mulberry(a) {
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// time = secondi a disposizione, balls = palle, lives = errori concessi
+export const GAMES = {
+  allenamento: { time: 60 }, bersagli: { time: 45 }, angoli: { time: 45 }, corsie: { time: 45 }, banchi: { time: 75 }, arco: { time: 75 },
+  precisione: { balls: 15 }, smash: { balls: 12 }, muro: { lives: 3 }, treno: { lives: 3 },
+};
+export const COUNTER = { time: 'Tempo', balls: 'Palle', lives: 'Vite' };
 
 export class Training extends Game {
-  constructor(opts) {
-    super({ ...opts, mode: 'training' });
+  constructor({ game = 'allenamento', seed = (Math.random() * 4294967296) >>> 0, ...opts }) {
+    // `type` e `seed` servono già dentro reset(), chiamato dal costruttore base
+    super({ ...opts, mode: 'training', hooks: Object.assign(opts.hooks || {}, { trainInit: { type: GAMES[game] ? game : 'allenamento', seed } }) });
   }
 
   reset(first) {
-    this.tr = { time: TRAIN_TIME, score: 0, combo: 0, hits: 0, shots: 0, targets: [], feedT: 1.2, started: false, best: 0 };
+    const ini = this.hooks.trainInit, R = GAMES[ini.type];
+    this.type = ini.type; this.seed = ini.seed;
+    this.rand = mulberry(this.seed);
+    this.tr = { type: this.type, time: R.time || 0, left: R.balls || R.lives || 0, unit: R.time ? 'time' : R.balls ? 'balls' : 'lives',
+      score: 0, combo: 0, hits: 0, shots: 0, good: 0, targets: [], tiles: [], feedT: 1.2, started: false, best: 0, level: 0 };
     super.reset(first);
-    this.tr.targets = [this.newTarget(), this.newTarget(), this.newTarget(true)];
+    this.setup();
   }
 
+  rnd(a, b) { return a + this.rand() * (b - a); }
   get server() { return 1 - this.me; }   // il lanciapalle "serve" sempre
+  get counter() { return this.tr.unit === 'time' ? Math.ceil(this.tr.time) : this.tr.left; }
+
+  setup() {
+    const tr = this.tr, d = P.dirOf(this.me);
+    if (['allenamento', 'bersagli', 'angoli'].includes(this.type)) { tr.targets = []; for (let i = 0; i < 3; i++) tr.targets.push(this.newTarget(i === 2)); }
+    if (this.type === 'precisione') tr.targets = [this.newTarget(true)];
+    if (this.type === 'banchi') {
+      // otto banchi: la fila corta si prende col taglio, quella lunga col topspin
+      const w = HW / 2;
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) tr.tiles.push({ x: (c - 1.5) * w, z: d * (r ? 1.165 : 0.78), w: w - 0.05, d: r ? 0.34 : 0.38, on: false, hot: false });
+    }
+    if (this.type === 'corsie') {
+      const w = HW * 2 / 3;
+      for (let c = 0; c < 3; c++) tr.tiles.push({ x: (c - 1) * w, z: d * (HL / 2 + 0.03), w: w - 0.05, d: HL - 0.14, on: false, hot: false });
+      this.callLane();
+    }
+    if (this.type === 'arco') this.newArc();
+  }
+
+  callLane() {
+    const t = this.tr.tiles, was = t.findIndex((q) => q.hot);
+    let k = Math.floor(this.rand() * 3); if (k === was) k = (k + 1 + Math.floor(this.rand() * 2)) % 3;
+    t.forEach((q, i) => { q.hot = i === k; });
+  }
+
+  // cinque bersagli a semicerchio, come il palazzo di Via dei Colli della Serpentara
+  newArc() {
+    const d = P.dirOf(this.me), now = performance.now();
+    this.tr.targets = [];
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI * (i / 4);
+      this.tr.targets.push({ x: Math.cos(a) * 0.56, z: d * (0.8 + Math.sin(a) * 0.32), r: 0.175, gold: false, born: now + i * 60, on: false });
+    }
+  }
 
   // bersaglio sul campo avversario; i dorati valgono di più e sono più piccoli
-  newTarget(gold = Math.random() < 0.18) {
-    const d = P.dirOf(this.me);
+  newTarget(gold = this.rand() < 0.18) {
+    const d = P.dirOf(this.me), corner = this.type === 'angoli';
     let x, z, ok = false;
     for (let k = 0; k < 20 && !ok; k++) {
-      x = rnd(-0.55, 0.55); z = d * rnd(0.35, 1.2);
-      ok = this.tr.targets.every((t) => Math.hypot(t.x - x, t.z - z) > 0.42);
+      if (corner) {
+        const side = this.rand() < 0.5 ? -1 : 1;
+        if (this.rand() < 0.6) { x = side * this.rnd(0.5, 0.62); z = d * this.rnd(0.74, 1.16); } else { x = this.rnd(-0.5, 0.5); z = d * this.rnd(1.08, 1.22); }
+      } else { x = this.rnd(-0.55, 0.55); z = d * this.rnd(0.74, 1.18); }
+      ok = this.tr.targets.every((t) => Math.hypot(t.x - x, t.z - z) > (k < 12 ? 0.42 : 0.32));
     }
-    return { x, z, r: gold ? 0.13 : rnd(0.17, 0.22), gold, born: performance.now() };
+    const r = this.type === 'precisione' ? 0.24 : corner ? (gold ? 0.12 : 0.155) : gold ? 0.13 : this.rnd(0.17, 0.22);
+    return { x, z, r, gold: this.type === 'precisione' ? true : gold, born: performance.now() };
   }
 
   startServe() {
@@ -42,28 +94,50 @@ export class Training extends Game {
     this.serveT = 0;
     this.ball = P.newBall();
     this.placeHeldBall();
-    if (this.tr) this.tr.feedT = this.tr.started ? 0.55 : 1.2;
+    if (this.tr) {
+      const fast = this.type === 'treno' ? Math.max(0.12, 0.6 - this.tr.good * 0.014) : 0.55;
+      this.tr.feedT = this.tr.started ? fast : 1.2;
+    }
   }
 
   // il lanciapalle tira una palla verso di me
   feed() {
-    const m = 1 - this.me, d = P.dirOf(m), tr = this.tr;
-    const lvl = Math.min(1, tr.hits / 25);
-    const b0 = { ...P.newBall(), x: rnd(-0.3, 0.3), y: 0.3, z: -d * (P.TABLE.HL + 0.25) };
-    const k = Math.random();
+    const m = 1 - this.me, d = P.dirOf(m), tr = this.tr, rnd = (a, b) => this.rnd(a, b);
+    const b0 = { ...P.newBall(), x: rnd(-0.3, 0.3), y: 0.3, z: -d * (HL + 0.25) };
     const o = { tx: rnd(-0.5, 0.5), depth: rnd(0.75, 1.2), margin: 0.05, side: 0, cork: 0 };
-    if (k < 0.45) Object.assign(o, { speed: rnd(7, 10 + lvl * 6), top: rnd(250, 600 + lvl * 400) });
-    else if (k < 0.7) Object.assign(o, { speed: rnd(5, 7), top: -rnd(250, 600) });
-    else { const sd = (Math.random() < 0.5 ? -1 : 1) * rnd(400, 800 + lvl * 300); Object.assign(o, { speed: rnd(6, 9), top: rnd(100, 300), side: sd, cork: -sd * 0.4 }); }
+    const k = this.rand();
+    if (this.type === 'smash') Object.assign(o, { speed: rnd(5, 5.8), top: rnd(60, 160), margin: rnd(0.42, 0.55), depth: rnd(0.8, 1.05), tx: rnd(-0.35, 0.35) });
+    else if (this.type === 'treno') { const l = Math.min(1.6, tr.good / 45); Object.assign(o, { speed: rnd(7, 8.5) + l * 8, top: rnd(200, 420) + l * 420, tx: rnd(-0.35, 0.35) - 0.2 * l * Math.sign(o.tx || 1) }); }
+    else if (this.type === 'muro' || this.type === 'precisione') Object.assign(o, { speed: rnd(6.5, 8), top: rnd(120, 280), tx: rnd(-0.3, 0.3) });
+    else {
+      const lvl = Math.min(1, tr.hits / 25);
+      if (k < 0.45) Object.assign(o, { speed: rnd(7, 10 + lvl * 6), top: rnd(250, 600 + lvl * 400) });
+      else if (k < 0.7) Object.assign(o, { speed: rnd(5, 7), top: -rnd(250, 600) });
+      else { const sd = (this.rand() < 0.5 ? -1 : 1) * rnd(400, 800 + lvl * 300); Object.assign(o, { speed: rnd(6, 9), top: rnd(100, 300), side: sd, cork: -sd * 0.4 }); }
+    }
     const nb = makeShot(b0, m, o, 0);
     this.pads[m].x = b0.x;
     this.applyHit(m, nb, null, false);
     tr.started = true;
   }
 
-  // regole dell'allenamento al posto di quelle della partita
+  // il muro rimanda la palla da dove l'ha presa, ogni volta un po' più forte
+  wall() {
+    const m = 1 - this.me, tr = this.tr, b = this.ball, l = Math.min(1.6, tr.good / 45);
+    const vin = Math.hypot(b.vx, b.vy, b.vz);
+    const b0 = { ...P.newBall(), x: P.clamp(b.x, -0.9, 0.9), y: P.clamp(b.y, 0.12, 0.7), z: b.z };
+    const o = { tx: P.clamp(b.x * 0.55 + b.vx * 0.05 + this.rnd(-0.18, 0.18), -0.55, 0.55), depth: this.rnd(0.85, 1.15), margin: 0.05, side: 0, cork: 0,
+      speed: P.clamp(vin * 0.62, 5.5, 8) + l * 7, top: 160 + l * 420 };
+    this.pads[m].x = b0.x;
+    this.applyHit(m, makeShot(b0, m, o, 0), null, false);
+    this.hooks.fx && this.hooks.fx('wall', { x: b0.x, y: b0.y, z: b0.z });
+  }
+
+  score_(pts, d) { this.tr.score += pts; this.hooks.target && this.hooks.target({ pts, combo: this.tr.combo, ...d }); }
+
+  // regole dei mini-giochi al posto di quelle della partita
   rules(type, side) {
-    const r = this.rally, tr = this.tr, me = this.me;
+    const r = this.rally, me = this.me;
     if (this.phase !== 'rally' || !r || r.over) return;
     if (type === 'net') { r.net = true; return; }
     if (r.hitter !== me) {
@@ -73,55 +147,103 @@ export class Training extends Game {
       return;
     }
     // il mio colpo: dove rimbalza?
-    if (type === 'table' && side !== me) {
-      const b = this.ball;
-      let hit = -1, best = 1e9;
-      tr.targets.forEach((t, i) => { const dd = Math.hypot(b.x - t.x, b.z - t.z); if (dd < t.r && dd < best) { best = dd; hit = i; } });
-      if (hit >= 0) {
-        const t = tr.targets[hit];
-        tr.combo++;
-        const centre = 1 - best / t.r;                         // 1 = centro perfetto
-        const pts = Math.round(((t.gold ? 250 : 100) + centre * 50) * Math.min(tr.combo, 5));
-        tr.score += pts;
-        tr.hits++;
-        this.hooks.target && this.hooks.target({ x: t.x, z: t.z, pts, combo: tr.combo, gold: t.gold });
-        tr.targets[hit] = this.newTarget();
-      } else {
-        tr.score += 10; tr.combo = 0;
-        this.hooks.target && this.hooks.target({ x: b.x, z: b.z, pts: 10, combo: 0, miss: true });
+    if (type === 'table' && side !== me) { if (r.landed) return; r.landed = true; this.landed(); }
+    else if (type === 'table' && side === me) this.endShot(false);
+    else if ((type === 'floor' || type === 'dead') && !r.landed) this.endShot(false);
+  }
+
+  landed() {
+    const tr = this.tr, b = this.ball, at = { x: b.x, z: b.z };
+    tr.good++;
+    const dist = (t) => Math.hypot(b.x - t.x, b.z - t.z);
+    const inTile = (t) => Math.abs(b.x - t.x) < t.w / 2 + 0.025 && Math.abs(b.z - t.z) < t.d / 2 + 0.025;
+    switch (this.type) {
+      case 'muro': tr.hits++; tr.combo = tr.good; this.score_(1, { ...at, small: true, quiet: true }); return;   // torna da sola (vedi update)
+      case 'treno': tr.hits++; tr.combo = tr.good; this.score_(1, { ...at, small: true, quiet: true }); break;
+      case 'smash': {
+        const v = Math.hypot(b.vx, b.vy, b.vz) * 3.6 / 0.86, k = Math.round(Math.max(v, (this.lastTop || 0)));
+        const pts = k >= 45 ? k : 0; if (pts) tr.hits++;
+        tr.combo = 0; this.score_(pts, { ...at, gold: k >= 80, kmh: k, miss: !pts });
+        break;
       }
-      this.endShot(true);
-    } else if (type === 'table' && side === me) this.endShot(false);
-    else if (type === 'floor' || type === 'dead') this.endShot(false);
+      case 'precisione': {
+        const t = tr.targets[0], q = dist(t);
+        const pts = q < t.r ? Math.round(100 - q / t.r * 60) : 5;
+        if (q < t.r) tr.hits++;
+        this.score_(pts, { ...at, gold: pts >= 85, miss: pts === 5 });
+        tr.targets = []; tr.targets = [this.newTarget(true)];
+        break;
+      }
+      case 'banchi': case 'arco': {
+        const L = this.type === 'arco' ? tr.targets : tr.tiles;
+        const hit = this.type === 'arco' ? L.filter((t) => dist(t) < t.r).sort((a, c) => dist(a) - dist(c))[0] : L.find(inTile);
+        if (hit && !hit.on) {
+          hit.on = true; tr.hits++; tr.combo++;
+          this.score_(100, { x: hit.x, z: hit.z });
+          if (L.every((t) => t.on)) { this.score_(500, { x: 0, z: P.dirOf(this.me) * 0.7, gold: true, full: true }); tr.level++; if (this.type === 'arco') this.newArc(); else L.forEach((t) => { t.on = false; }); }
+        } else { tr.combo = 0; this.score_(10, { ...at, miss: true }); }
+        break;
+      }
+      case 'corsie': {
+        const hot = tr.tiles.find((t) => t.hot);
+        if (inTile(hot)) { tr.hits++; tr.combo++; this.score_(100 * Math.min(tr.combo, 5), { x: hot.x, z: b.z, gold: tr.combo >= 5 }); }
+        else { tr.combo = 0; this.score_(10, { ...at, miss: true }); }
+        this.callLane();
+        break;
+      }
+      default: {
+        let hit = -1, best = 1e9;
+        tr.targets.forEach((t, i) => { const q = dist(t); if (q < t.r && q < best) { best = q; hit = i; } });
+        if (hit >= 0) {
+          const t = tr.targets[hit], centre = 1 - best / t.r;          // 1 = centro perfetto
+          tr.combo++; tr.hits++;
+          const pts = Math.round(((t.gold ? 250 : 100) + centre * 50) * Math.min(tr.combo, 5));
+          this.score_(pts, { x: t.x, z: t.z, gold: t.gold });
+          tr.targets[hit] = this.newTarget();
+        } else { tr.combo = 0; this.score_(10, { ...at, miss: true }); }
+      }
+    }
+    this.endShot(true);
+  }
+
+  // il mio colpo: la velocità della schiacciata si misura alla partenza
+  applyHit(p, nb, ...rest) {
+    super.applyHit(p, nb, ...rest);
+    if (p === this.me) this.lastTop = Math.hypot(nb.vx, nb.vy, nb.vz) * 3.6;
   }
 
   endShot(ok, unfair) {
     const tr = this.tr;
     if (this.rally) this.rally.over = true;
-    if (!ok && !unfair) { tr.combo = 0; this.hooks.target && this.hooks.target({ miss: true, pts: 0, combo: 0 }); }
+    if (!ok && !unfair) {
+      tr.combo = 0;
+      this.hooks.target && this.hooks.target({ miss: true, pts: 0, combo: 0, life: tr.unit === 'lives' });
+      if (tr.unit === 'lives') tr.left--;
+    }
+    if (tr.unit === 'balls' && !unfair) tr.left--;
     tr.shots++;
     this.phase = 'point';
-    this.timer = 0.35;
+    this.timer = this.type === 'treno' && ok ? 0.12 : 0.35;
+  }
+
+  finish() {
+    this.phase = 'over';
+    if (this.rally) this.rally.over = true;
+    this.hooks.over && this.hooks.over(this.me, this.score);
   }
 
   update(dtReal, input) {
     const dt = Math.min(dtReal, 0.05);
     super.update(dtReal, input);
     if (this.paused || this.phase === 'over') return;
-    const tr = this.tr;
-    if (tr.started) {
-      tr.time -= dt;
-      if (tr.time <= 0) {
-        tr.time = 0;
-        this.phase = 'over';
-        if (this.rally) this.rally.over = true;
-        this.hooks.over && this.hooks.over(this.me, this.score);
-        return;
-      }
+    const tr = this.tr, r = this.rally, b = this.ball;
+    if (tr.started && tr.unit === 'time') { tr.time -= dt; if (tr.time <= 0) { tr.time = 0; this.finish(); return; } }
+    if (tr.unit !== 'time' && tr.left <= 0 && this.phase !== 'rally') { tr.left = 0; this.finish(); return; }
+    // muro: rimanda appena la palla rimbalzata arriva in fondo al tavolo (o ricade)
+    if (this.type === 'muro' && this.phase === 'rally' && r && r.hitter === this.me && r.landed && !r.over) {
+      const far = b.z * P.dirOf(this.me);
+      if (far > HL + 0.22 || (b.vy < 0 && b.y < 0.16 && far > 0.2)) this.wall();
     }
-    if (this.phase === 'serve') {
-      tr.feedT -= dt;
-      if (tr.feedT <= 0) this.feed();
-    }
+    if (this.phase === 'serve') { tr.feedT -= dt; if (tr.feedT <= 0) this.feed(); }
   }
 }

@@ -35,6 +35,11 @@
 <link rel="modulepreload" href="js/watch.js">
 <link rel="modulepreload" href="js/profile.js">
 <link rel="modulepreload" href="js/hub.js">
+<link rel="modulepreload" href="js/world.js">
+<link rel="modulepreload" href="js/places.js">
+<link rel="modulepreload" href="js/album.js">
+<link rel="modulepreload" href="js/progress.js">
+<link rel="modulepreload" href="js/menu.js">
 <link rel="modulepreload" href="js/vendor/three.module.min.js">
 <link rel="modulepreload" href="js/vendor/addons/postprocessing/EffectComposer.js">
 <link rel="modulepreload" href="js/vendor/addons/postprocessing/RenderPass.js">
@@ -62,7 +67,10 @@
   <div class="bar"><i></i></div>
 </div>
 
+<div id="toast" role="status"></div>
+
 <div id="hud" hidden>
+  <div id="placeTag"></div>
   <div id="score">
     <div class="pl me"><i class="srv" id="srv0"></i><span class="name" id="name0">Tu</span><span class="pts" id="pts0">0</span></div>
     <div class="pl op"><span class="pts" id="pts1">0</span><span class="name" id="name1">CPU</span><i class="srv" id="srv1"></i></div>
@@ -107,17 +115,24 @@
 
 <div id="hubUI" hidden>
   <div id="hubLabels"></div>
-  <div class="hub-top"><button id="hubBack" class="round" aria-label="Indietro">&larr;</button><div class="hub-title">MAPPA<small>SERPENTARA · CARRIERA</small></div></div>
+  <div class="hub-top"><button id="hubBack" class="round" aria-label="Indietro">&larr;</button><div class="hub-title">MAPPA<small>SERPENTARA</small></div></div>
   <div id="hubLegend"><span class="s1">SERPENTARA 1</span><span class="s2">SERPENTARA 2</span></div>
-  <div id="hubHint">Trascina per muoverti · rotella o due dita per lo zoom · tasto destro o due dita per ruotare · tocca un luogo o un palazzo</div>
+  <div id="hubHint"></div>
+  <button id="hubRadar" class="radarbtn" hidden><i></i>Segnali <b id="hubRadarN">0</b></button>
   <div id="hubCard" class="hcard" hidden>
     <button id="hubClose" class="hclose" aria-label="Chiudi">&times;</button>
     <div class="k" id="hubKicker"></div>
     <h2 id="hubTitle"></h2>
-    <p id="hubText"></p>
-    <div class="row"><div class="stars" id="hubStars"></div><button id="hubPlay" class="primary">SFIDA</button></div>
+    <div class="txt" id="hubText"></div>
+    <div class="row"><button id="hubMini" class="line">Mini-gioco</button><button id="hubPlay" class="primary">Sfida</button></div>
   </div>
   <div id="hubCredit">Mappa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL) · Terreno TINITALY/1.1, INGV (CC BY 4.0)</div>
+</div>
+
+<div id="cardModal" class="overlay" hidden>
+  <div class="fig" id="fig"></div>
+  <p id="figPrize" class="figprize"></p>
+  <div class="figbtns"><button id="figOk" class="primary">Nell'album</button></div>
 </div>
 
 <div id="lobby" class="overlay menu">
@@ -132,20 +147,27 @@
       <div class="row"><button id="btnResumeMatch" class="primary">Rientra</button><button id="btnDropMatch" class="ghost">Abbandona</button></div>
     </div>
 
-    <label class="namefield" hidden><span>Il tuo nome</span><input id="nameInput" maxlength="14" placeholder="Giocatore" autocomplete="nickname" spellcheck="false"><button id="rankChip" class="rank-chip" title="Classifica"></button></label>
+    <button id="btnProfile" class="player" aria-label="Profilo">
+      <span class="lv" id="plLevel">1</span>
+      <span class="pi"><b id="plTitle">Esordiente</b><i class="xp"><i id="plXp"></i></i></span>
+      <span class="tok" id="plTokens">0</span>
+    </button>
 
-    <section class="block">
-      <div class="label">Gioca</div>
-      <div class="seg two" id="rules">
-        <button data-r="classic">Classica</button><button data-r="arcade">Arcade <small>super colpi</small></button>
-      </div>
-      <div class="seg" id="levels">
-        <button data-l="facile">Facile</button><button data-l="normale">Normale</button><button data-l="difficile">Difficile</button>
-      </div>
-      <button id="btnCpu" class="primary wide">Partita veloce <span class="arr">&rarr;</span></button>
-      <button id="btnTour" class="line wide mt accent2">Mappa · Carriera <small id="tourProg"></small></button>
-      <button id="btnTrain" class="line wide mt">Allenamento · bersagli <small id="bestTrain"></small></button>
-    </section>
+    <div id="duelBox" hidden>
+      <p id="duelText"></p>
+      <div class="row"><button id="btnDuel" class="primary">Accetta la sfida</button><button id="btnDuelNo" class="ghost">Dopo</button></div>
+    </div>
+
+    <button id="btnTour" class="primary wide big">Mappa del quartiere <small id="tourProg"></small></button>
+    <div class="tiles">
+      <button id="btnPlay"><b>Partita veloce</b><small id="playSub"></small></button>
+      <button id="btnDaily"><b>Sfida del giorno</b><small id="dailySub"></small></button>
+      <button id="btnCup"><b>Torneo</b><small id="cupSub"></small></button>
+      <button id="btnTrain"><b>Allenamento</b><small id="bestTrain">bersagli, 60 secondi</small></button>
+      <button id="btnAlbum"><b>Album</b><small id="albumSub"></small></button>
+      <button id="btnShop"><b>Negozio</b><small id="shopSub"></small></button>
+    </div>
+    <div class="missions" id="missions"></div>
 
     <section class="block" id="onlineBlock" hidden>
       <div class="label">Online 1 contro 1</div>
@@ -174,6 +196,52 @@
     </footer>
   </div>
 
+  <div class="menu-panel" id="menuPlay" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Partita veloce</h2>
+    <div class="label">Regole</div>
+    <div class="seg two" id="rules">
+      <button data-r="classic">Classica</button><button data-r="arcade">Arcade <small>super colpi</small></button>
+    </div>
+    <div class="label">Avversario</div>
+    <div class="seg" id="levels">
+      <button data-l="facile">Facile</button><button data-l="normale">Normale</button><button data-l="difficile">Difficile</button>
+    </div>
+    <div class="label">Campo</div>
+    <div id="courts" class="courts"></div>
+    <button id="btnCpu" class="primary wide mt">Gioca <span class="arr">&rarr;</span></button>
+  </div>
+
+  <div class="menu-panel wide" id="menuCup" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Torneo del quartiere</h2>
+    <div id="cupBody"></div>
+  </div>
+
+  <div class="menu-panel wide" id="menuAlbum" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Album <small id="albumCount"></small></h2>
+    <div id="albumTabs" class="tabs"></div>
+    <div id="albumInfo" class="lead"></div>
+    <div id="albumGrid" class="cards"></div>
+  </div>
+
+  <div class="menu-panel wide" id="menuShop" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Negozio <span class="tok" id="shopTokens">0</span></h2>
+    <div id="shopTabs" class="tabs"></div>
+    <div id="shopGrid" class="items"></div>
+    <p class="small-t left">I gettoni si guadagnano solo giocando: partite, sfide, missioni e figurine.</p>
+  </div>
+
+  <div class="menu-panel" id="menuProfile" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Profilo</h2>
+    <label class="namefield"><span>Nome</span><input id="nameInput" maxlength="14" placeholder="Giocatore" autocomplete="nickname" spellcheck="false"></label>
+    <div id="profileBody"></div>
+    <button id="rankChip" class="rank-chip" title="Classifica" hidden></button>
+  </div>
+
   <div class="menu-panel" id="menuOnline" hidden>
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Online</h2>
@@ -189,7 +257,7 @@
   <div class="menu-panel" id="menuTour" hidden>
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Carriera</h2>
-    <p class="small-t">Sei avversari, ognuno con il suo stile. Battili in ordine: ogni vittoria sblocca una racchetta nuova.</p>
+    <p class="small-t left">Nove campioni, uno per ogni luogo della Serpentara. Battili in ordine: ogni vittoria sblocca una racchetta nuova.</p>
     <div id="tourList" class="tour-list"></div>
   </div>
 
@@ -206,10 +274,6 @@
   <div class="menu-panel" id="menuSettings" hidden>
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Impostazioni</h2>
-    <div class="set">
-      <label>Racchetta <output id="skinName"></output></label>
-      <div id="skins" class="skins"></div>
-    </div>
     <div class="set">
       <label>Sensibilità <output id="sensOut">1.0</output></label>
       <input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="1">
@@ -256,8 +320,11 @@
       </ul>
       <p><b>Servizio</b>: tieni premuto (mouse, spazio o levetta sul telefono), trascina per l'effetto e guarda l'anteprima, rilascia.</p>
       <p><b>Arcade</b>: giocando bene si carica la barra <b>SUPER</b>. Quando è piena premi <b>E</b>, <b>Shift</b>, il tasto destro del mouse o il pulsante SUPER: il colpo dopo è speciale e il gesto sceglie quale. Avanti = <b>Fulmine</b> (velocissimo), di lato = <b>Boomerang</b> (curva enorme), indietro = <b>Fantasma</b> (sparisce dopo la rete).</p>
-      <p><b>Scambi lunghi</b>: il contatore dei colpi sale e l'arena si accende. <b>Allenamento</b>: 60 secondi per colpire i bersagli; quelli di fila moltiplicano i punti, i dorati valgono di più.</p>
-            <p>Scia: <span class="c-top">arancio</span> topspin, <span class="c-back">azzurro</span> taglio, <span class="c-side">viola</span> laterale. A 11, con 2 punti di scarto.</p>
+      <p><b>Mappa</b>: nove luoghi della Serpentara, ognuno con un campione e un mini-gioco. Fino a 6 stelle per luogo.</p>
+      <p><b>Segnali</b>: dopo ogni partita sulla mappa compaiono delle figurine. Tasto <b>R</b> o pulsante "Segnali" per trovarle, un tocco per raccoglierle. Con una serie completa si sbloccano premi speciali.</p>
+      <p><b>Sfida del giorno</b>: ogni giorno un mini-gioco con le stesse palle per tutti. Con "Sfida un amico" mandi un link: giocherà le tue stesse palle.</p>
+      <p><b>Torneo</b>: otto giocatori, partite a 7. Si apre dopo quattro campioni battuti.</p>
+      <p>Scia: <span class="c-top">arancio</span> topspin, <span class="c-back">azzurro</span> taglio, <span class="c-side">viola</span> laterale. A 11, con 2 punti di scarto.</p>
     </div>
   </div>
 
@@ -269,7 +336,7 @@
       <p>Si può installare come app: dal menu del browser scegli "Installa" o "Aggiungi a schermata Home". Funziona anche senza internet.</p>
       <p><b>Privacy</b>: progressi e impostazioni restano su questo dispositivo. Il gioco non usa account e non manda dati a nessun server.</p>
       <p><b>Crediti</b>: grafica 3D con Three.js (licenza MIT). Caratteri Orbitron e Chakra Petch (SIL Open Font License 1.1). Suoni e musica generati dal gioco stesso.</p>
-      <p><b>Mappa</b>: dati cartografici © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Open Database License). Terreno: TINITALY/1.1 DEM, INGV, Tarquini e altri (2023), <a href="https://doi.org/10.13127/tinitaly/1.1" target="_blank" rel="noopener">doi:10.13127/tinitaly/1.1</a>, licenza CC BY 4.0 (quote ricampionate e modificate). Elaborazione: progetto Serpentara 3D.</p>
+      <p><b>Mappa</b>: dati cartografici © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Open Database License). Terreno: TINITALY/1.1 DEM, INGV, Tarquini e altri (2023), <a href="https://doi.org/10.13127/tinitaly/1.1" target="_blank" rel="noopener">doi:10.13127/tinitaly/1.1</a>, licenza CC BY 4.0 (quote ricampionate e modificate). Elaborazione: progetto Serpentara 3D. <b>Album</b>: notizie sugli artisti dalle voci di Wikipedia in italiano (CC BY-SA 4.0), riassunte.</p>
     </div>
   </div>
 </div>
@@ -280,7 +347,9 @@
     <p id="endText"></p>
     <div id="endStats"></div>
     <p id="endNote" class="note"></p>
+    <div id="endRewards" hidden></div>
     <button id="btnAgain" class="primary">Rivincita</button>
+    <button id="btnShare" class="line" hidden>Sfida un amico</button>
     <button id="btnMenu" class="ghost">Menu</button>
   </div>
 </div>
