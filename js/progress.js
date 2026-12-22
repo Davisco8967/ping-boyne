@@ -8,7 +8,7 @@
 import { profile } from './profile.js';
 import { PLACES } from './places.js';
 import { CARDS, SERIES, cardById } from './album.js';
-import { PLAY, NEAR, STREETS, LAWS, onStreet, palazzoById } from './palazzi.js';
+import { PLAY, SEMICERCHIO, NEAR, STREETS, LAWS, onStreet, palazzoById } from './palazzi.js';
 
 const KEY = 'serpentara-progress';
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -85,6 +85,7 @@ export const ITEMS = [
   I('table:base', 'Del luogo', 'c', { free: true, v: '' }, 'Ogni campo ha il suo colore.'), I('table:torneo', 'Blu torneo', 'c', { price: 100 }, 'Il blu dei tavoli da gara.'), I('table:verde', 'Verde classico', 'c', { price: 150 }, 'Il verde dei tavoli da oratorio.'),
   I('table:griglia', 'Griglia', 'r', { price: 700 }, 'Una griglia di luce su fondo scuro.'), I('table:cemento', 'Cemento', 'e', { series: 'palazzi' }, 'Cemento a vista, con la luce che passa dalle crepe.'),
   I('table:circuito', 'Circuito', 'e', { price: 2200 }, 'Il tavolo sembra una scheda elettronica.'),
+  I('table:semi', 'Il Semicerchio', 'l', { feat: 'semi' }, 'Il palazzo curvo e il suo parco, in oro, su tutte e due le metà del tavolo.'),
   I('table:mappa', 'La mappa', 'l', { feat: 'palS2' }, 'Le vie della Serpentara disegnate al neon sul tavolo.'),
   I('joy:base', 'Onda', 'c', { free: true, v: 'onda' }, 'Cerchi di luce che si allargano sul tavolo.'), I('joy:fuochi', 'Fuochi', 'r', { price: 500 }, 'Fuochi d\'artificio sopra il campo.'), I('joy:serpe', 'Spirale', 'r', { price: 600 }, 'Una spirale di scintille che sale dal tavolo.'),
   I('joy:acuto', 'Acuto', 'e', { series: 'voci' }, 'Cerchi che si aprono uno dopo l\'altro, come una nota tenuta.'), I('joy:sipario', 'Sipario', 'e', { series: 'scena' }, 'Coriandoli colorati, come a fine spettacolo.'), I('joy:tuono', 'Tuono', 'e', { price: 2600 }, 'Quattro saette sul campo.'),
@@ -115,8 +116,8 @@ export const FEATS = [
   Q('back5', 'Gioco', 'Rimonta', 'Vinci una partita a 11 recuperando 5 punti di svantaggio.', 'e', 5, () => tot('back')),
   Q('velvet', 'Gioco', 'Mano di velluto', 'Batti uno dei campioni più forti (da Nico in poi) senza mai schiacciare.', 'e', 1, () => tot('velvet')),
   Q('champs', 'Campioni', 'Giro completo', 'Batti tutti e nove i campioni.', 'l', 9, () => PLACES.filter((p, i) => tourStars(i) > 0).length),
-  Q('viktor4', 'Campioni', 'Senza storia', 'Batti Valerio lasciandogli al massimo 4 punti.', 'l', 7, () => tot('viktor')),
-  Q('viktor0', 'Campioni', 'Undici a zero', 'Batti Valerio 11 a 0.', 'm', 11, () => tot('viktor')),
+  Q('viktor4', 'Campioni', 'Senza storia', 'Batti David lasciandogli al massimo 4 punti.', 'l', 7, () => tot('viktor')),
+  Q('viktor0', 'Campioni', 'Undici a zero', 'Batti David 11 a 0.', 'm', 11, () => tot('viktor')),
   Q('stars27', 'Campioni', 'Tutti a tre stelle', 'Prendi 3 stelle con ogni campione.', 'l', 27, () => PLACES.reduce((a, p, i) => a + tourStars(i), 0)),
   Q('mini27', 'Campioni', 'Specialista', 'Prendi 3 stelle in ogni mini-gioco.', 'l', 27, () => PLACES.reduce((a, p, i) => a + challengeStars(i), 0)),
   Q('stars54', 'Campioni', 'Tutte le stelle', 'Prendi tutte le 54 stelle dei nove luoghi.', 'm', 54, () => totalStars()),
@@ -126,6 +127,7 @@ export const FEATS = [
   Q('vie5', 'Palazzi', 'Padrone di casa', 'Completa 5 vie che hanno almeno 2 palazzi.', 'e', 5, () => STREETS.filter((v) => onStreet(v).length > 1 && streetCount(v) === onStreet(v).length).length),
   Q('laws', 'Palazzi', 'Regole della casa', 'Vinci almeno una volta con ognuna delle sette regole dei tetti.', 'e', 7, () => Object.keys(state.laws).length),
   Q('grado5', 'Palazzi', 'Ultimo piano', 'Prendi 3 stelle in tutti i palazzi di grado V.', 'm', PLAY.filter((p) => p.grado === 5).length, () => PLAY.filter((p) => p.grado === 5 && palStars(p.id) === 3).length),
+  Q('semi', 'Palazzi', 'Tutto il Semicerchio', `Conquista i ${SEMICERCHIO.length} palazzi attorno al Parco Angelo Musco.`, 'l', SEMICERCHIO.length, () => semiCount()),
   Q('palS1', 'Palazzi', 'Tutta la collina', 'Conquista tutti i palazzi di Serpentara 1.', 'l', PLAY.filter((p) => p.zona === 'S1').length, () => PLAY.filter((p) => p.zona === 'S1' && owns(p.id)).length),
   Q('palS2', 'Palazzi', 'Tutto il piano', 'Conquista tutti i palazzi di Serpentara 2.', 'l', PLAY.filter((p) => p.zona === 'S2').length, () => PLAY.filter((p) => p.zona === 'S2' && owns(p.id)).length),
   Q('palAll', 'Palazzi', 'Tutta la Serpentara', `Conquista tutti i ${PLAY.length} palazzi.`, 'm', PLAY.length, () => palCount()),
@@ -445,6 +447,8 @@ export function cupDone(won, opp = 0) {
 export const owns = (id) => state.pal[id] !== undefined;
 export const palStars = (id) => state.pal[id] || 0;
 export const palCount = () => Object.keys(state.pal).length;
+export const semiCount = () => SEMICERCHIO.filter((p) => owns(p.id)).length;
+export const SEMI_TOK = 300;
 export const palFloors = () => Object.keys(state.pal).reduce((a, k) => a + palazzoById(k).piani, 0);
 export const streetCount = (via) => onStreet(via).filter((p) => owns(p.id)).length;
 // home = scegli casa (nessun palazzo ancora), mine, open (attaccabile), far, off
@@ -469,6 +473,7 @@ export function palDone(id, won, opp, r = {}) {
   // via completata
   const n = onStreet(p.via).length;
   if (out.first && n > 1 && streetCount(p.via) === n) { out.street = p.via; out.streetTok = 20 + n * 10; grant(r, 40, out.streetTok); }
+  if (out.first && p.semi && semiCount() === SEMICERCHIO.length) { out.semi = SEMI_TOK; grant(r, 120, SEMI_TOK); }
   bump('pal', out.first ? 1 : 0, r); checkFeats(r); save();
   return out;
 }

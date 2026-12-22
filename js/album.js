@@ -18,7 +18,7 @@ const V = A('voci'), S = A('scena');
 export const CARDS = [
   L('l-ugo', "Chiesa di Sant'Ugo", 'chiesa-sant-ugo', "Sta sul confine tra Serpentara 1 e Serpentara 2: di qua la collina, di là il piano verso Val Melaina."),
   L('l-palareny', 'Palareny', 'palareny', 'La tensostruttura con la copertura a botte bianca e azzurra, accanto al Pacinotti.'),
-  L('l-mercato', 'Mercato Serpentara', 'mercato-serpentara', 'I tetti a shed del mercato di Piazza Marianna Benti Bulgarelli: vetrate inclinate, come nelle fabbriche.'),
+  L('l-mercato', 'Mercato Serpentara II', 'mercato-serpentara', 'I tetti a shed del mercato di Piazza Marianna Benti Bulgarelli: vetrate inclinate, come nelle fabbriche.'),
   L('l-delucia', 'Piazza Fernando De Lucia', 'piazza-fernando-de-lucia', 'La piazza dentro i due semicerchi concentrici, il cuore di Serpentara 1.', true),
   L('l-labia', 'Collina di Largo Labia', 'parco-largo-labia', 'Con i suoi 67 metri è il punto più alto della mappa.', true),
   L('l-musco', 'Parco Angelo Musco', 'parco-angelo-musco', 'Il parco dentro il Semicerchio. Angelo Musco (Catania 1871 – Milano 1937) era un attore, quattordicesimo figlio di un bottegaio.'),

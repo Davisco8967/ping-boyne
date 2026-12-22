@@ -16,23 +16,27 @@ classificate) è ancora nel progetto ma non compare nel menu e i link d'invito n
 È lo sfondo del menu; **Mappa del quartiere** la apre sul prossimo campione da battere. Si
 trascina per muoversi (un dito), rotella o pizzico per lo zoom, tasto destro oppure la manopola
 **GIRA** per ruotare; doppio tocco per avvicinarsi. Da tastiera frecce/WASD, Q/E, +/-, **R** per i segnali. Confini di
-Serpentara 1 (magenta) e 2 (ciano), traffico sulle strade vere, il treno sulla Firenze-Roma;
+Serpentara 1 (magenta) e 2 (ciano) e del Semicerchio (oro), traffico sulle strade vere, il treno sulla Firenze-Roma;
 da vicino compaiono i nomi di vie, piazze, parchi e scuole.
 
-- **Nove luoghi** in ordine (`js/places.js`): Parrocchia Sant'Ugo (Leo), Scuola Pacinotti
-  (Greta), Parco delle Betulle (Sara), Mercato Serpentara (Elia), Heaven Bar (Bruno),
-  Ferrovia (Nico), Largo Labia (Mira), MA Supermercati (Dario), Il Semicerchio (Valerio, la
-  finale). Ognuno ha un campione e un mini-gioco: fino a 3 + 3 stelle.
+- **Nove luoghi** in ordine (`js/places.js`): Parrocchia Sant'Ugo (Matteo
+  Coluzzi), Pacinotti (Natalia), Parco delle Betulle (Sara), Mercato Serpentara II (Elia),
+  Heaven Bar (Bruno), Ferrovia (Nico), Largo Labia (Gabriele), MA Supermercati (Dario),
+  Il Semicerchio (David, la finale). Ognuno ha un campione e un mini-gioco: fino a 3 + 3 stelle.
 - **Campi**: `World.cut()` ritaglia il modello attorno al punto vero del campo (coordinate e
   direzione in `places.js`) e lo mette attorno al tavolo in scala reale; il campo sta su una
   piattaforma, ha i colori e l'insegna del luogo e si presenta con un breve volo. Finché la
   mappa non è pronta c'è un fondale provvisorio.
 - **Segnali**: dopo ogni partita compaiono sulla mappa delle figurine da raccogliere, nel
   posto o nella via di cui parlano. La foto di ogni figurina è scattata dal modello 3D.
-- **Palazzi** (`js/palazzi.js`): 107 palazzi singoli, chiamati con la via vera e, per 15 di loro,
-  con i civici veri di OpenStreetMap; per gli altri il numero lo dà il gioco. Si sceglie la propria casa e da lì si attaccano i vicini: ognuno
-  ha un grado, un difensore e a volte una regola speciale (tavolo bagnato, gravità lunare…).
-  Finire una via dà un premio.
+- **Palazzi** (`js/palazzi.js`): 103 palazzi singoli, chiamati con la via vera e, per 17 di loro,
+  con i civici veri; per gli altri il numero lo dà il gioco. Si sceglie la propria casa e da
+  lì si attaccano i vicini: ognuno ha un grado, un difensore e a volte una regola speciale
+  (tavolo bagnato, gravità lunare…). Finire una via dà un premio.
+- **Il Semicerchio** è una zona a parte, color oro: i 19 palazzi curvi e il Parco Angelo Musco
+  hanno un loro confine, il conto dei palazzi presi e un premio per chi li conquista tutti.
+- **Correzioni al modello** (`GONE`, `LOW` e `repair()` in `js/world.js`): gli edifici che nella
+  realtà non esistono si tolgono, quelli con l'altezza sbagliata si abbassano.
 - **Stile** (`js/world.js`): le strade sono nastri ridisegnati dalle linee del modello
   (marciapiede, bordo al neon, asfalto) al posto dei pezzi originali; fuori dal confine del
   quartiere si dissolve tutto nel buio e non ci si può andare.
@@ -82,9 +86,9 @@ compare un avviso e tutto riparte da solo; dopo 6 secondi c'è il pulsante per r
   - di lato: **Boomerang**, parte verso l'esterno e rientra con una curva enorme;
   - indietro: **Fantasma**, taglio lento che diventa quasi invisibile dopo la rete.
 - **Carriera**: nove campioni controllati dal computer, uno per luogo della mappa, ognuno con
-  un suo stile (Leo il principiante, Greta "il muro", Sara degli angoli, Elia degli effetti,
-  Bruno il cannone, Nico "il treno", Mira la maga delle smorzate, Dario il contropiede, Valerio
-  il campione). Si battono in ordine; ogni vittoria dà da 1 a 3 stelle (3 = al massimo 5 punti concessi) e sblocca una
+  un suo stile (Matteo Coluzzi il primo, Natalia che rimanda tutto, Sara degli angoli, Elia
+  degli effetti, Bruno il cannone, Nico "il treno", Gabriele delle smorzate, Dario di rimessa,
+  David il campione). Si battono in ordine; ogni vittoria dà da 1 a 3 stelle (3 = al massimo 5 punti concessi) e sblocca una
   racchetta nuova.
 - **Mini-giochi** (`js/training.js`), uno per luogo: Bersagli, Il muro, Precisione, I banchi,
   Gara di smash, Treno in corsa, Gli angoli, Le corsie, L'arco. Le soglie delle stelle sono

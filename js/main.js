@@ -20,7 +20,7 @@ import * as Pr from './progress.js';
 import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks, unlocking } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '1.3';
+const VERSION = '1.4';
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
 const SPECIAL = new Set(['SMASH!', 'PERFETTO!', ...Object.values(SUPER_LABELS)]);
 const $ = (id) => document.getElementById(id);
@@ -462,7 +462,7 @@ function palOver(mine, base) {
   if (!r.feats.length) delete r.feats; if (!r.missions.length) delete r.missions;
   $('endTitle').textContent = !mine ? 'Per stavolta niente' : d.first ? 'Palazzo conquistato!' : 'Hai vinto!';
   const next = Pr.palOpen().length;
-  $('endNote').innerHTML = mine ? `<div class="end-rank">${stars(d.stars)}<span>${esc(p.name)}</span></div>${d.street ? `<div class="end-rank"><b class="v">${esc(d.street)} è tutta tua: +${d.streetTok} gettoni</b></div>` : ''}<div class="small-t">${Pr.palCount()} palazzi su ${PLAY.length}${next ? ` · ${next} attaccabili` : ''}</div>`
+  $('endNote').innerHTML = mine ? `<div class="end-rank">${stars(d.stars)}<span>${esc(p.name)}</span></div>${d.street ? `<div class="end-rank"><b class="v">${esc(d.street)} è tutta tua: +${d.streetTok} gettoni</b></div>` : ''}${d.semi ? `<div class="end-rank"><b class="v">Il Semicerchio è tutto tuo: +${d.semi} gettoni</b></div>` : ''}<div class="small-t">${Pr.palCount()} palazzi su ${PLAY.length}${next ? ` · ${next} attaccabili` : ''}</div>`
     : `${esc(p.name)}. ${p.law ? 'Occhio alla regola: ' + esc(p.law.name.toLowerCase()) + '.' : 'Riprova quando vuoi.'}`;
   if (mine && d.first) renderer.joy('coppa');
   $('btnAgain').textContent = mine ? 'Torna alla mappa' : 'Riprova'; game.toPal = mine;
@@ -492,7 +492,7 @@ function trainingOver() {
     const first = !Pr.state.seen.school, r = {};
     if (first) { Pr.state.seen.school = 1; Pr.reward(r, 40, 30, 1); }
     $('endTitle').textContent = 'Sei pronto!'; $('endText').textContent = '5 colpi';
-    $('endNote').textContent = 'Adesso Leo ti aspetta al campo di Sant\'Ugo.';
+    $('endNote').textContent = `Adesso ${TOUR[0].name} ti aspetta al campo di Sant'Ugo.`;
     $('btnAgain').textContent = 'Vai alla mappa'; game.toMap = true;
     showRewards(first ? r : null); $('end').hidden = false; A.play('win'); return;
   }

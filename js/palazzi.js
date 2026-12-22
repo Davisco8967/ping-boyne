@@ -32,9 +32,8 @@ const ROWS = [
   ["way/121786207", "Via Gaspare Pacchiarotti", 4, "S1", 7, 22, -446, 191, 1],
   ["way/121786206", "Via Gaspare Pacchiarotti", 5, "S1", 7, 22, -472, 146, 1],
   ["way/121786218", "Via Gaspare Pacchiarotti", 6, "S1", 7, 22, -431, 121, 2],
-  ["way/336026935", "Via Gennaro Pasquariello", 0, "S1", 2, 7, -96, 92, 1],
+  ["way/336026935", "Via Gennaro Pasquariello", 0, "S1", 2, 7, -96, 92, 1, "Scuola Pacinotti"],
   ["way/121786210", "Via Luigi Cimara", 0, "S1", 9, 28, -295, 155, 4],
-  ["way/1544781507", "Via Luigi Lablache", 0, "S1", 9, 28, -273, 169, 2],
   ["way/336026410", "Via Maria Melato", 1, "S1", 9, 28, -345, -406, 3],
   ["way/336026413", "Via Maria Melato", 2, "S1", 9, 28, -323, -372, 3],
   ["way/336026414", "Via Maria Melato", 3, "S1", 9, 28, -375, -381, 3],
@@ -67,11 +66,11 @@ const ROWS = [
   ["way/424882294", "Via Bernardo De Muro", 2, "S2", 6, 19, -224, -460, 1],
   ["way/424882376", "Via Bernardo De Muro", 3, "S2", 6, 19, -190, -473, 1],
   ["way/336026700", "Via Camillo Pilotto", 1, "S2", 10, 31, -63, -156, 4],
-  ["way/336026769", "Via Camillo Pilotto", 2, "S2", 16, 49, 3, -203, 5],
-  ["way/336026774", "Via Camillo Pilotto", 3, "S2", 9, 28, 11, -249, 3],
-  ["way/336026092", "Via Camillo Pilotto", 4, "S2", 10, 31, -23, -302, 4],
-  ["way/336026772", "Via Camillo Pilotto", 5, "S2", 9, 28, 71, -243, 3],
-  ["way/336026771", "Via Camillo Pilotto", 6, "S2", 9, 28, 105, -267, 3],
+  ["way/336026769", "Via Camillo Pilotto", 1, "S2", 16, 49, 3, -203, 5],
+  ["way/336026774", "Via Camillo Pilotto", 2, "S2", 9, 28, 11, -249, 3],
+  ["way/336026092", "Via Camillo Pilotto", 3, "S2", 10, 31, -23, -302, 4],
+  ["way/336026772", "Via Camillo Pilotto", 4, "S2", 9, 28, 71, -243, 3],
+  ["way/336026771", "Via Camillo Pilotto", 5, "S2", 9, 28, 105, -267, 3],
   ["way/423655799", "Via Cesare Badiali", 1, "S2", 6, 19, -173, -385, 1],
   ["way/423655714", "Via Cesare Badiali", 2, "S2", 15, 46, -232, -405, 5],
   ["way/424094735", "Via Cesarino Dondini", 0, "S2", 6, 19, -122, -314, 1],
@@ -93,7 +92,7 @@ const ROWS = [
   ["way/336024253", "Via Sorelle Tetrazzini", 4, "S2", 15, 46, 296, -203, 5],
   ["way/336025237", "Via Virgilio Talli", 1, "S2", 10, 31, -6, -31, 4],
   ["way/336025135", "Via Virgilio Talli", 2, "S2", 11, 34, 146, -42, 4],
-  ["way/336025136", "Via Virgilio Talli", 3, "S2", 8, 25, 233, 12, 2],
+  ["way/336025136", "Via Virgilio Talli", 2, "S2", 8, 25, 233, 12, 2],
   ["way/336024656", "Via dei Colli della Serpentara", 1, "S2", 9, 28, 504, -203, 2],
   ["way/336024655", "Via dei Colli della Serpentara", 2, "S2", 9, 28, 503, -222, 2],
   ["way/336024660", "Via dei Colli della Serpentara", 3, "S2", 9, 28, 497, -240, 2],
@@ -105,27 +104,27 @@ const ROWS = [
   ["way/336024659", "Via dei Colli della Serpentara", 9, "S2", 9, 28, 463, -120, 2],
   ["way/336024662", "Via dei Colli della Serpentara", 10, "S2", 9, 28, 446, -111, 2],
   ["way/336024665", "Via dei Colli della Serpentara", 11, "S2", 9, 28, 428, -105, 3],
-  ["way/336024667", "Via dei Colli della Serpentara", 12, "S2", 9, 28, 409, -86, 3],
-  ["way/336024657", "Via dei Colli della Serpentara", 13, "S2", 9, 28, 409, -103, 2],
-  ["way/336024663", "Via dei Colli della Serpentara", 14, "S2", 9, 28, 390, -104, 2],
-  ["way/336024651", "Via dei Colli della Serpentara", 15, "S2", 9, 28, 371, -109, 2],
-  ["way/336024664", "Via dei Colli della Serpentara", 16, "S2", 9, 28, 356, -117, 2],
-  ["way/336025108", "Via dei Colli della Serpentara", 17, "S2", 8, 25, 596, -211, 3],
-  ["way/336025107", "Via dei Colli della Serpentara", 18, "S2", 8, 25, 593, -137, 3],
-  ["way/336025106", "Via dei Colli della Serpentara", 19, "S2", 8, 25, 551, -93, 2],
-  ["way/336025105", "Via dei Colli della Serpentara", 20, "S2", 9, 28, 533, -30, 4],
-  ["way/336024650", "Via dei Colli della Serpentara", 21, "S2", 9, 28, 385, -87, 3],
-  ["way/336024666", "Via dei Colli della Serpentara", 22, "S2", 9, 28, 362, -94, 3],
-  ["way/336024189", "Via dei Colli della Serpentara", 23, "S2", 9, 28, 322, -120, 2],
-  ["way/336024187", "Via dei Colli della Serpentara", 24, "S2", 9, 28, 311, -130, 2],
-  ["way/336024188", "Via dei Colli della Serpentara", 25, "S2", 9, 28, 302, -142, 2],
-  ["way/336024190", "Via dei Colli della Serpentara", 26, "S2", 9, 28, 295, -154, 2],
+  ["way/336024657", "Via dei Colli della Serpentara", 12, "S2", 9, 28, 409, -103, 2],
+  ["way/336024663", "Via dei Colli della Serpentara", 13, "S2", 9, 28, 390, -104, 2],
+  ["way/336024651", "Via dei Colli della Serpentara", 14, "S2", 9, 28, 371, -109, 2],
+  ["way/336024664", "Via dei Colli della Serpentara", 15, "S2", 9, 28, 356, -117, 2],
+  ["way/336025108", "Via dei Colli della Serpentara", 16, "S2", 8, 25, 596, -211, 3],
+  ["way/336025107", "Via dei Colli della Serpentara", 17, "S2", 8, 25, 593, -137, 3],
+  ["way/336025106", "Via dei Colli della Serpentara", 18, "S2", 8, 25, 551, -93, 2],
+  ["way/336025105", "Via dei Colli della Serpentara", 19, "S2", 9, 28, 533, -30, 4],
+  ["way/336024189", "Via dei Colli della Serpentara", 20, "S2", 9, 28, 322, -120, 2],
+  ["way/336024187", "Via dei Colli della Serpentara", 21, "S2", 9, 28, 311, -130, 2],
+  ["way/336024188", "Via dei Colli della Serpentara", 22, "S2", 9, 28, 302, -142, 2],
+  ["way/336024190", "Via dei Colli della Serpentara", 23, "S2", 9, 28, 295, -154, 2],
   ["way/594233246", "Via Gennaro Pasquariello", 0, "S1", 3, 11, -126, 65, 0, "Palareny"],
   ["relation/5939082", "Viale Lina Cavalieri", 0, "S1", 4, 33, -105, 6, 0, "Chiesa di Sant'Ugo"],
-  ["relation/12039637", "Piazza Marianna Benti Bulgarelli", 0, "S2", 1, 5, 159, -154, 0, "Mercato Serpentara"],
+  ["relation/12039637", "Piazza Marianna Benti Bulgarelli", 0, "S2", 1, 5, 159, -154, 0, "Mercato Serpentara II"],
   ["way/336026773", "Piazza Marianna Benti Bulgarelli", 0, "S2", 1, 4, 85, -165, 0],
   ["way/421971051", "Via Camillo Pilotto", 0, "S2", 2, 7, 181, -315, 0],
   ["way/776573239", "Via Camillo Pilotto", 0, "S2", 1, 4, 223, -244, 0, "III Gruppo Nomentano Polizia Locale di Roma Capitale"],
+  ["way/336024667", "Via dei Colli della Serpentara", 0, "S2", 1, 4, 409, -86, 0, "Galleria commerciale"],
+  ["way/336024666", "Via dei Colli della Serpentara", 0, "S2", 1, 4, 362, -94, 0, "Galleria commerciale"],
+  ["way/336024650", "Via dei Colli della Serpentara", 0, "S2", 1, 4, 385, -87, 0, "Galleria commerciale"],
   ["way/886488638", "Via Flavio Andò", 0, "S2", 2, 8, 217, -212, 0],
   ["way/1545408174", "Via Sorelle Tetrazzini", 0, "S2", 2, 7, 422, -263, 0],
   ["way/422040196", "Viale Titina De Filippo", 0, "S2", 1, 5, -129, -543, 0, "Distributore IP"],
@@ -283,8 +282,15 @@ const PACC = 'Via Gaspare Pacchiarotti', CIVICI = {
   'way/121786206': [PACC, 48, 78], 'way/121786207': [PACC, 75, 105], 'way/121786215': [PACC, 80, 114], 'way/121786216': [PACC, 107, 139],
   'way/121786217': [PACC, 116, 146], 'way/336030472': ['Piazza Fernando De Lucia', 100, 110], 'way/336028097': ['Via Nicola Maldacea', 2, 26],
   'way/121786210': ['Via Luigi Lablache', 4, 42], 'way/121786213': ['Via Luigi Lablache', 13, 41],
+  'way/336026700': ['Via Virgilio Talli', 170, 170], 'way/336025135': ['Via Virgilio Talli', 141, 141],
   'way/336026935': ['Via Gennaro Pasquariello', 27, 27], 'way/424094684': ['Via Ezio Pinza', 6, 6],
 };
+
+// I palazzi del Semicerchio, attorno al Parco Angelo Musco: sulla mappa sono una zona a parte.
+const SEMI = new Set([
+  '336024187', '336024188', '336024189', '336024190', '336024651', '336024652', '336024653', '336024654', '336024655', '336024656',
+  '336024657', '336024658', '336024659', '336024660', '336024661', '336024662', '336024663', '336024664', '336024665',
+].map((i) => 'way/' + i));
 
 export const hashId = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
@@ -324,7 +330,7 @@ const PAIR = { S1: [['#ff3dcb', '#8a5cff'], ['#ff6a8a', '#ffb35c'], ['#ff3dcb', 
 
 export const PALAZZI = ROWS.map(([id, via0, num0, zona, piani, h, x, z, grado, nome]) => {
   const C = CIVICI[id], via = C ? C[0] : via0, num = C ? 0 : num0, civ = C ? (C[1] === C[2] ? `${C[1]}` : `${C[1]}-${C[2]}`) : '';
-  const k = hashId(id), p = { id, via, num, civ, zona, piani, h, x, z, grado, nome: nome || '', play: grado > 0, k };
+  const k = hashId(id), p = { id, via, num, civ, semi: SEMI.has(id), zona, piani, h, x, z, grado, nome: nome || '', play: grado > 0, k };
   p.name = nome || (civ ? `${via} ${civ}` : num ? `${via}, palazzo ${num}` : via);
   p.short = nome || `${via.replace(/^Via (dei |della )?/, 'V. ').replace(/^Piazza /, 'P.za ')} ${civ || num || ''}`.trim();
   if (p.play) {
@@ -338,6 +344,7 @@ export const PALAZZI = ROWS.map(([id, via0, num0, zona, piani, h, x, z, grado, n
   return p;
 });
 export const PLAY = PALAZZI.filter((p) => p.play);
+export const SEMICERCHIO = PLAY.filter((p) => p.semi);
 const BY = new Map(PALAZZI.map((p) => [p.id, p]));
 export const palazzoById = (id) => BY.get(id);
 export const STREETS = [...new Set(PLAY.map((p) => p.via))].sort((a, b) => a.localeCompare(b, 'it'));
@@ -387,5 +394,5 @@ export function roofSite(world, p, b) {
 export function roofPlace(world, p) {
   const b = world && world.ready && world.byId(p.id), site = b ? roofSite(world, p, b) : { x: p.x, z: p.z, yaw: 0 };
   return { id: 'tetto-' + p.id, name: p.name, zona: p.zona, col: p.col, table: p.table, roof: true, law: p.law,
-    sign: p.via.replace(/^(Via|Viale|Piazza|Largo) (dei |della |delle )?/, '').toUpperCase() + (p.civ || p.num ? ' ' + (p.civ || p.num) : ''), court: { x: site.x, z: site.z, yaw: site.yaw, y: b ? site.y : undefined } };
+    sign: p.nome ? p.nome.toUpperCase() : p.via.replace(/^(Via|Viale|Piazza|Largo) (dei |della |delle )?/, '').toUpperCase() + (p.civ || p.num ? ' ' + (p.civ || p.num) : ''), court: { x: site.x, z: site.z, yaw: site.yaw, y: b ? site.y : undefined } };
 }

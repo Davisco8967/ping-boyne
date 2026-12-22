@@ -14,8 +14,15 @@ import { MeshoptDecoder } from './vendor/addons/libs/meshopt_decoder.module.js';
 import { screen } from './tone.js';
 
 const BASE = 'map/';
-export const ZONES = { S1: 0, S2: 1 };
-export const ZCOL = ['#ff3dcb', '#2ef2ff', '#8a5cff'];
+export const ZONES = { S1: 0, S2: 1, SC: 3 };     // SC = il Semicerchio con il suo parco
+const SEMI = 'semicerchio-musco';
+// il lato del Parco Angelo Musco che resta fuori dall'arco dei palazzi (x, z)
+const PARCO = [[322, -200], [371, -206], [405, -233], [441, -261], [463, -236]];
+// Correzioni al modello di partenza. GONE: edifici che nella realtà non esistono (il
+// pezzo a V tra le due stecche di Via Lablache). LOW: la galleria commerciale fuori dal
+// Semicerchio, che è alta un piano e non nove (LOW_H parte dalle fondamenta, 1,9 m sotto).
+const GONE = new Set(['way/1544781507']), LOW = new Set(['way/336024650', 'way/336024666', 'way/336024667']), LOW_H = 6.3;
+export const ZCOL = ['#ff3dcb', '#2ef2ff', '#8a5cff', 0xffb52e];
 
 // Tinte del suolo, come si vedono sullo schermo: notte, asfalto bagnato. La
 // luce non sta nelle tinte: arriva dai palazzi e dai lampioni (vedi `area`).
@@ -30,7 +37,7 @@ const LINES = {
   linee_campi: [0xb8ff3c, 0.95], ferrovia_binari: [0x2ef2ff, 0.42], acqua: [0x2ef2ff, 0.8],
 };
 // muri e tetti: Serpentara 1 (magenta), Serpentara 2 (ciano), il resto di Roma
-const WALL = [0x1c1033, 0x0d1c36, 0x0f0c26], ROOF = [0x241443, 0x0c2140, 0x131030];
+const WALL = [0x1c1033, 0x0d1c36, 0x0f0c26, 0x2b1c10], ROOF = [0x241443, 0x0c2140, 0x131030, 0x35220f];
 export const FOG = 0x080516;
 // Pulizia: quello che non serve al gioco non si carica. Le superfici delle
 // strade del modello sono piene di buchi e spigoli sbagliati: al loro posto ci
@@ -61,12 +68,13 @@ export const hash = (i) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.54
 // PAD: rettangolo del campo dove il quartiere non si disegna.
 const COMMON = `uniform vec3 fogC; uniform float fogD, time, lod, glow; uniform vec2 pad; uniform sampler2D area;
   vec3 fogMix(vec3 c, vec3 w){ float d = length(w - cameraPosition); return mix(c, fogC, 1.0 - exp(-fogD * fogD * d * d)); }
-  const vec3 MINE = vec3(0.42, 1.0, 0.04), CS1 = vec3(1.0, 0.045, 0.58), CS2 = vec3(0.02, 0.78, 1.0);
-  vec3 tint(float z){ return z < 0.5 ? CS1 : (z < 1.5 ? CS2 : vec3(0.22, 0.10, 0.95)); }
+  const vec3 MINE = vec3(0.42, 1.0, 0.04), CS1 = vec3(1.0, 0.045, 0.58), CS2 = vec3(0.02, 0.78, 1.0), CSC = vec3(1.0, 0.44, 0.035);
+  vec3 tint(float z){ return z < 0.5 ? CS1 : (z < 1.5 ? CS2 : (z < 2.5 ? vec3(0.22, 0.10, 0.95) : CSC)); }
   // luce al suolo (r = neon della S1, g = neon della S2, a = lampioni) e
   // quartiere (b = 1 dentro la Serpentara, 0 fuori), in un'unica texture
   vec4 areaAt(vec2 p){ return texture2D(area, p / 2000.0 + 0.5); }
-  vec3 spill(vec4 a){ return CS1 * a.r * 0.30 + CS2 * a.g * 0.22 + vec3(1.0, 0.42, 0.12) * a.a * 0.22; }
+  // r e g insieme = oro del Semicerchio
+  vec3 spill(vec4 a){ float s = min(a.r, a.g); s *= smoothstep(0.25, 0.42, s); return CS1 * (a.r - s) * 0.30 + CS2 * (a.g - s) * 0.22 + CSC * s * 0.24 + vec3(1.0, 0.42, 0.12) * a.a * 0.22; }
   float inside(vec4 a){
     #ifdef PAD
       return 1.0;
@@ -104,9 +112,9 @@ const FRAG = {
   // volumi: corpi scuri. In basso li accendono i neon della strada, in alto la
   // notte. Dove il modello non ha finestre vere se ne disegnano di finte (vWin)
   build: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; varying float vWin; varying vec3 vNor;
-    uniform vec3 mine; uniform vec3 wall[3]; uniform vec3 roof[3];
+    uniform vec3 mine; uniform vec3 wall[4]; uniform vec3 roof[4];
     float rnd(vec2 p){ vec3 k = fract(vec3(p.xyx) * 0.1031); k += dot(k, k.yzx + 33.33); return fract((k.x + k.y) * k.z); }
-    void main(){ int z = int(vZone + 0.5); vec3 a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]), b = z == 0 ? roof[0] : (z == 1 ? roof[1] : roof[2]);
+    void main(){ int z = int(vZone + 0.5); vec3 a = z == 0 ? wall[0] : (z == 1 ? wall[1] : (z == 2 ? wall[2] : wall[3])), b = z == 0 ? roof[0] : (z == 1 ? roof[1] : (z == 2 ? roof[2] : roof[3]));
       float o = step(0.5, vOwn), h = vRnd * 50.0; a = mix(a, mine * 0.34, o); b = mix(b, mine * 0.6, o);
       vec4 A = areaAt(q.xz); float in0 = inside(A); vec3 t = mix(tint(vZone), MINE, o), col;
       if (vNor.y > 0.6) { vec2 g = abs(fract(q.xz / 12.0) - 0.5); float dd = length(w - cameraPosition) * lod, e = (1.0 - smoothstep(200.0, 900.0, dd));
@@ -131,16 +139,16 @@ const FRAG = {
       gl_FragColor = vec4(fogMix(mix(fogC, col, 0.06 + 0.94 * in0), w), 1.0); }`,
   // linee: vRnd = 1 bordi dei tetti e spigoli (tubi al neon), 0 dettagli delle
   // facciate, che da lontano si spengono
-  line: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; uniform vec3 wall[3];
-    void main(){ int z = int(vZone + 0.5); vec3 t = mix(tint(vZone), MINE, step(0.5, vOwn)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]); float d = length(w - cameraPosition) * lod;
+  line: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; uniform vec3 wall[4];
+    void main(){ int z = int(vZone + 0.5); vec3 t = mix(tint(vZone), MINE, step(0.5, vOwn)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : (z == 2 ? wall[2] : wall[3])); float d = length(w - cameraPosition) * lod;
       float k = vRnd > 0.5 ? mix(1.5, 0.62, smoothstep(250.0, 1500.0, d)) : mix(0.26, 0.0, smoothstep(90.0, 460.0, d));
       vec3 col = mix(a, t, min(k, 1.0)) * max(k, 1.0) * (1.0 + glow) + t * (vSel * (vRnd > 0.5 ? 1.4 : 0.3) + sweep(q.xz) * 1.2 * vRnd);
       gl_FragColor = vec4(fogMix(mix(fogC, col, inside(areaAt(q.xz))), w), 1.0); }`,
   // finestre: poco più di una su tre accesa (calda, ciano o magenta); da
   // lontano si confondono con la facciata invece di sfarfallare
-  win: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; uniform vec3 off; uniform vec3 wall[3];
+  win: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; uniform vec3 off; uniform vec3 wall[4];
     void main(){ float r = vRnd, on = step(0.62, fract(r * 7.31 + floor(time * 0.04 + r * 50.0) * 0.137)), c = fract(r * 3.7), d = length(w - cameraPosition) * lod; int z = int(vZone + 0.5);
-      vec3 lit = c < 0.70 ? vec3(1.0, 0.46, 0.13) : (c < 0.88 ? vec3(0.04, 0.75, 1.0) : vec3(1.0, 0.06, 0.6)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]);
+      vec3 lit = c < 0.70 ? vec3(1.0, 0.46, 0.13) : (c < 0.88 ? vec3(0.04, 0.75, 1.0) : vec3(1.0, 0.06, 0.6)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : (z == 2 ? wall[2] : wall[3]));
       vec3 col = mix(off, lit * (0.45 + 1.05 * fract(r * 13.1)) * (1.0 + glow * 0.8), on) + tint(vZone) * vSel * 0.2;
       col = mix(col, a, smoothstep(520.0, 860.0, d));
       gl_FragColor = vec4(fogMix(mix(fogC, col, inside(areaAt(q.xz))), w), 1.0); }`,
@@ -245,13 +253,31 @@ const getJson = async (f) => {
 };
 const breathe = () => new Promise((r) => setTimeout(r, 0));   // lascia disegnare il menu tra un pezzo e l'altro
 
+// distanza in pianta di un punto da un triangolo [ax, az, bx, bz, cx, cz] (0 = dentro)
+function triDist(t, x, z) {
+  let m = 1e9, pos = 0;
+  for (let i = 0; i < 6; i += 2) {
+    const ax = t[i], az = t[i + 1], dx = t[(i + 2) % 6] - ax, dz = t[(i + 3) % 6] - az, px = x - ax, pz = z - az;
+    if (dx * pz - dz * px >= 0) pos++;
+    const k = Math.max(0, Math.min(1, (px * dx + pz * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(px - dx * k, pz - dz * k); if (d < m) m = d;
+  }
+  return pos === 0 || pos === 3 ? 0 : m;
+}
+// contorno convesso di un gruppo di punti, allargato di qualche metro
+function hull(P, grow) {
+  P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (L) => { const h = []; for (const p of L) { while (h.length > 1) { const [a, b] = h.slice(-2); if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break; h.pop(); } h.push(p); } h.pop(); return h; };
+  const h = [...half(P), ...half(P.reverse())], cx = h.reduce((a, p) => a + p[0], 0) / h.length, cz = h.reduce((a, p) => a + p[1], 0) / h.length;
+  return h.map(([x, z]) => { const d = Math.hypot(x - cx, z - cz) || 1; return [x + (x - cx) / d * grow, z + (z - cz) / d * grow]; });
+}
+
 export class World {
   constructor() {
     this.ready = false;
     this.glow = glowTex();
     this.trees = treeTex();
     this.layers = [];
-    this.palazzi = [];               // [1..N]: un elemento per edificio
+    this.gone = []; this.palazzi = [];               // [1..N]: un elemento per edificio
     this.own = new THREE.DataTexture(new Uint8Array(512 * 4), 512, 1); this.own.needsUpdate = true;
     this.area = new THREE.DataTexture(new Uint8Array(AREA * AREA * 4), AREA, AREA); this.area.minFilter = this.area.magFilter = THREE.LinearFilter;
   }
@@ -307,6 +333,7 @@ export class World {
       if (SKIP_MAT.has(name) || /carri/.test(o.name)) return skip();
       if (name === 'edifici_volumi') {
         const e = o.userData && Object.keys(o.userData).length ? o.userData : (o.parent && o.parent.userData) || {};
+        if (GONE.has(String(e.osm_id))) { this.gone.push([o, e.complesso]); return skip(); }
         const small = e.tipo === 'tettoia' || e.tipo === 'accessorio' || SKIP_BUILD.test(String(e.osm_id || '') + ' ' + o.name) || (e.altezza && e.altezza < 3.5);
         if (small && !e.poi_id) return skip();
       }
@@ -317,13 +344,14 @@ export class World {
         const e = o.userData && Object.keys(o.userData).length ? o.userData : (o.parent && o.parent.userData) || {};
         if (e.osm_id && e.tipo !== 'accessorio' && e.tipo !== 'tettoia' && this.palazzi.length < 510) {
           b = this.palazzi.length + 1;
-          this.palazzi.push({ n: b, id: String(e.osm_id), zona: e.zona, cx: e.complesso, piani: e.piani || 1, h: e.altezza || 4, tipo: e.tipo, poi: e.poi_id || null, nome: e.nome || '' });
+          this.palazzi.push({ n: b, id: String(e.osm_id), zona: e.zona, cx: e.complesso, piani: LOW.has(String(e.osm_id)) ? 1 : e.piani || 1, h: LOW.has(String(e.osm_id)) ? 4.4 : e.altezza || 4, tipo: e.tipo, poi: e.poi_id || null, nome: e.nome || '' });
         }
       }
       const key = name + (o.isMesh ? '|m' : '|l');
       if (!parts.has(key)) parts.set(key, []);
       parts.get(key).push({ o, z: zoneOf(o), b });
     });
+    this.repair(parts);
     // prima il terreno (serve la quota), poi i volumi (servono i tetti), poi il resto
     const rank = (k) => (k.startsWith('terreno') ? 0 : k.startsWith('edifici_volumi') ? 1 : 2);
     for (const key of [...parts.keys()].sort((a, b) => rank(a) - rank(b))) {
@@ -342,14 +370,14 @@ export class World {
     let ov = 0, oi = 0, win = 0;
     const lift = kind === 'l' && name !== 'edifici_linee' ? (name === 'linee_campi' ? 0.6 : 0.35) : 0;
     const byPlace = name === 'edifici_linee' || name === 'edifici_finestre';
-    for (const { o, z, b } of list) {
-      const g = o.geometry, P = g.attributes.position, n = P.count, zi = (z.zona in ZONES ? ZONES[z.zona] : 2) + (name === 'fondale_edifici' || (name === 'edifici_volumi' && !(z.c && z.c.real)) ? 4 : 0);
+    for (const { o, z, b, cap } of list) {
+      const g = o.geometry, P = g.attributes.position, n = P.count, zi = (z.c && z.c.id === SEMI ? 3 : z.zona in ZONES ? ZONES[z.zona] : 2) + (name === 'fondale_edifici' || (name === 'edifici_volumi' && !(z.c && z.c.real)) ? 4 : 0);
       for (let i = 0; i < n; i++) {
         v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
         const k = ov + i;
-        pos[k * 3] = v.x; pos[k * 3 + 1] = v.y + lift; pos[k * 3 + 2] = v.z;
+        pos[k * 3] = v.x; pos[k * 3 + 1] = (v.y > cap ? cap : v.y) + lift; pos[k * 3 + 2] = v.z;
         dat[k * 4] = zi;
-        const id = b || (byPlace ? this.palazzoAt(v.x, v.z, 2) : 0); dat[k * 4 + 1] = id & 255; dat[k * 4 + 3] = id >> 8;
+        const id = b || (byPlace ? this.palazzoAt(v.x, v.z, 2, v.y) : 0); dat[k * 4 + 1] = id & 255; dat[k * 4 + 3] = id >> 8;
         if (name === 'edifici_finestre') dat[k * 4 + 2] = Math.floor(hash(win + (i >> 2)) * 256);
       }
       if (name === 'edifici_finestre') win += n >> 2;
@@ -387,19 +415,21 @@ export class World {
   // ai palazzi il neon della loro zona, sotto i lampioni una pozza calda, e nel
   // canale b la Serpentara (1 dentro, poi sfuma a 0 in un centinaio di metri).
   buildArea() {
+    this.semi = [];
     const N = AREA, H = N * APX / 2, F = [0, 1, 2, 3].map(() => new Float32Array(N * N)), put = (f, x, z, v) => { const i = Math.floor((x + H) / APX), j = Math.floor((z + H) / APX); if (i >= 0 && j >= 0 && i < N && j < N) f[j * N + i] += v; };
     for (let r = 0; r < CELL.H; r++) for (let c = 0; c < CELL.W; c++) {
       const b = this.cells[r * CELL.W + c]; if (!b) continue;
-      const p = this.palazzi[b - 1]; if (p.zona in ZONES) put(F[ZONES[p.zona]], (c + CELL.x0) * 2 + 1, (r + CELL.z0) * 2 + 1, 0.25);
+      const p = this.palazzi[b - 1], X = (c + CELL.x0) * 2 + 1, Z = (r + CELL.z0) * 2 + 1;
+      if (p.cx === SEMI) { put(F[0], X, Z, 0.25); put(F[1], X, Z, 0.25); this.semi.push([X, Z]); } else if (p.zona in ZONES) put(F[ZONES[p.zona]], (c + CELL.x0) * 2 + 1, (r + CELL.z0) * 2 + 1, 0.25);
     }
     for (const q of this.lights.lampioni) put(F[3], q[0], q[2], 1);
-    for (const z of this.zones) {
-      const P = z.contorno;
+    this.semi = hull([...this.semi, ...PARCO], 13);
+    for (const [P, f, v] of [...this.zones.map((z) => [z.contorno, [F[2]], 1]), [this.semi, [F[0], F[1]], 0]]) {
       for (let j = 0; j < N; j++) {
         const y = (j + 0.5) * APX - H, X = [];
         for (let i = 0, k = P.length - 1; i < P.length; k = i++) if ((P[i][1] > y) !== (P[k][1] > y)) X.push(P[i][0] + (y - P[i][1]) / (P[k][1] - P[i][1]) * (P[k][0] - P[i][0]));
         X.sort((a, b) => a - b);
-        for (let e = 0; e + 1 < X.length; e += 2) for (let i = Math.max(0, Math.ceil((X[e] + H) / APX - 0.5)); i < N && (i + 0.5) * APX - H < X[e + 1]; i++) F[2][j * N + i] = 1;
+        for (let e = 0; e + 1 < X.length; e += 2) for (let i = Math.max(0, Math.ceil((X[e] + H) / APX - 0.5)); i < N && (i + 0.5) * APX - H < X[e + 1]; i++) { for (const g of f) if (v) g[j * N + i] = v; else g[j * N + i] = Math.max(g[j * N + i], 0.3); }
       }
     }
     for (const [x, z, r] of this.extra || []) for (let j = -r; j <= r; j += APX) for (let i = -r; i <= r; i += APX) if (i * i + j * j < r * r) { const a = Math.floor((x + i + H) / APX), b = Math.floor((z + j + H) / APX); if (a >= 0 && b >= 0 && a < N && b < N) F[2][b * N + a] = 1; }
@@ -460,6 +490,55 @@ export class World {
     return ((g(0, 0) * (1 - a) + g(1, 0) * a) * (1 - b) + (g(0, 1) * (1 - a) + g(1, 1) * a) * b) / 255;
   }
 
+  // Applica GONE e LOW: toglie linee e finestre che non servono più e porta il
+  // bordo del tetto della galleria alla sua altezza vera.
+  repair(parts) {
+    const v = new THREE.Vector3(), M = 2.4, fix = new Map(), near = new Map();
+    const plan = (o) => {                                    // triangoli della pianta, con il loro ingombro
+      const P = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : P.count, t = [], b = [1e9, 1e9, -1e9, -1e9]; let y0 = 1e9, y1 = -1e9;
+      for (let i = 0; i < n; i += 3) {
+        const q = []; for (let k = 0; k < 3; k++) { v.fromBufferAttribute(P, I ? I.getX(i + k) : i + k).applyMatrix4(o.matrixWorld); q.push(v.x, v.z); if (v.y < y0) y0 = v.y; if (v.y > y1) y1 = v.y; }
+        if (Math.abs((q[2] - q[0]) * (q[5] - q[1]) - (q[4] - q[0]) * (q[3] - q[1])) < 0.1) continue;
+        t.push(q); for (let k = 0; k < 6; k += 2) { b[0] = Math.min(b[0], q[k]); b[1] = Math.min(b[1], q[k + 1]); b[2] = Math.max(b[2], q[k]); b[3] = Math.max(b[3], q[k + 1]); }
+      }
+      return { t, b, y0, y1 };
+    };
+    const add = (m, cx, q) => { if (!m.has(cx)) m.set(cx, []); m.get(cx).push(q); };
+    for (const [o, cx] of this.gone) add(fix, cx, plan(o));
+    const vols = parts.get('edifici_volumi|m') || [];
+    for (const it of vols) if (it.b && LOW.has(this.palazzi[it.b - 1].id)) { const q = plan(it.o); q.cap = it.cap = q.y0 + LOW_H; add(fix, this.palazzi[it.b - 1].cx, q); }
+    for (const it of vols) if (it.b && it.cap === undefined && fix.has(this.palazzi[it.b - 1].cx)) add(near, this.palazzi[it.b - 1].cx, plan(it.o));
+    const far = (q, x, z, r) => x < q.b[0] - r || z < q.b[1] - r || x > q.b[2] + r || z > q.b[3] + r;
+    const inside = (L, x, z, r) => L.find((q) => !far(q, x, z, r) && q.t.some((t) => triDist(t, x, z) <= r));
+    for (const key of ['edifici_linee|l', 'edifici_finestre|m']) for (const it of parts.get(key) || []) {
+      const cx = it.z.c && it.z.c.id, F = fix.get(cx); if (!F) continue;
+      const N = near.get(cx) || [], { o } = it, P = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : P.count, at = (i) => v.fromBufferAttribute(P, I ? I.getX(i) : i).applyMatrix4(o.matrixWorld);
+      if (key.endsWith('l')) {
+        const out = [];
+        for (let i = 0; i < n; i += 2) {
+          at(i); const ax = v.x, az = v.z; let ay = v.y; at(i + 1); const bx = v.x, bz = v.z; let by = v.y;
+          const x = (ax + bx) / 2, z = (az + bz) / 2, q = inside(F, x, z, M);
+          if (q && !inside(N, x, z, 0.3)) {
+            if (q.cap === undefined) continue;
+            if (Math.min(ay, by) > q.cap && !(Math.max(ay, by) < q.y1 - 2.55 && Math.min(ay, by) > q.y1 - 3.1)) continue;   // resta il bordo del tetto, che scende
+            ay = Math.min(ay, q.cap); by = Math.min(by, q.cap);
+          }
+          out.push(ax, ay, az, bx, by, bz);
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(out), 3));
+        it.o = { geometry: g, matrixWorld: new THREE.Matrix4() };
+      } else {
+        const keep = [];
+        for (let i = 0; i < n; i += 6) {                     // una finestra = due triangoli
+          let x = 0, y = 0, z = 0; for (let k = 0; k < 6; k++) { at(i + k); x += v.x / 6; y += v.y / 6; z += v.z / 6; }
+          const q = inside(F, x, z, 1); if (q && !(y < q.cap - 0.4) && !inside(N, x, z, 0.3)) continue;
+          for (let k = 0; k < 6; k++) keep.push(I ? I.getX(i + k) : i + k);
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', P); g.setIndex(keep);
+        it.o = { geometry: g, matrixWorld: o.matrixWorld };
+      }
+    }
+  }
   // Pianta dei palazzi su una griglia di 2 m: dice quale edificio c'è in un
   // punto (per il tocco, per le linee e per trovare posto a un campo).
   footprint(b, pos, ov, n, index) {
@@ -480,14 +559,15 @@ export class World {
     }
     P.top = y1; P.y = y0; P.area = cnt * 4; P.x = cnt ? sx / cnt : pos[ov * 3]; P.z = cnt ? sz / cnt : pos[ov * 3 + 2];
   }
-  // palazzo in un punto (0 = nessuno); r = quante celle guardare attorno
-  palazzoAt(x, z, r = 0) {
+  // palazzo in un punto (0 = nessuno); r = quante celle guardare attorno;
+  // y = salta quelli più bassi di così
+  palazzoAt(x, z, r = 0, y = -1e9) {
     if (!this.cells) return 0;
     const c = Math.floor(x / 2) - CELL.x0, q = Math.floor(z / 2) - CELL.z0;
     for (let k = 0; k <= r; k++) for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) {
       if (Math.max(Math.abs(i), Math.abs(j)) !== k) continue;
       const a = c + i, b = q + j;
-      if (a >= 0 && b >= 0 && a < CELL.W && b < CELL.H) { const v = this.cells[b * CELL.W + a]; if (v) return v; }
+      if (a >= 0 && b >= 0 && a < CELL.W && b < CELL.H) { const v = this.cells[b * CELL.W + a]; if (v && this.palazzi[v - 1].top > y - 1.2) return v; }
     }
     return 0;
   }

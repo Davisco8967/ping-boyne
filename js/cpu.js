@@ -15,24 +15,24 @@ export const LEVELS = {
 // registro dei punti di interesse della mappa, zona = S1, S2 o bordo).
 // base = livello di partenza; style = come cambia le sue scelte.
 export const TOUR = [
-  { id: 'leo', name: 'Leo', title: 'Alle prime armi', base: 'facile', style: {}, place: 'chiesa-sant-ugo', where: "Parrocchia Sant'Ugo", zona: 'S1',
-    desc: 'Ha cominciato da poco ma rimanda quasi tutto. Buono per scaldarsi.' },
-  { id: 'greta', name: 'Greta', title: 'Non molla una palla', base: 'facile', style: { mix: 0.6, block: 0.55, move: 0.3, err: -0.03 }, place: 'pacinotti-archimede', where: 'Scuola Pacinotti', zona: 'S1',
-    desc: 'Difende bene e sbaglia pochissimo: il punto te lo devi andare a prendere.' },
+  { id: 'leo', name: 'Matteo Coluzzi', title: 'Tiene la racchetta nelle mani di Dio', base: 'facile', style: {}, place: 'chiesa-sant-ugo', where: "Parrocchia Sant'Ugo", zona: 'S1',
+    desc: `Gioca letteralmente le partite in casa: mettersi contro di lui equivale a sfidare Dio!` },
+  { id: 'greta', name: 'Natalia', title: 'Eccezionale campionessa della migliore scuola di Roma', base: 'facile', style: { mix: 0.6, block: 0.55, move: 0.3, err: -0.03 }, place: 'pacinotti-archimede', where: 'Pacinotti', zona: 'S1',
+    desc: `Nei pochi giorni in cui la sua scuola è aperta, riesce pure a essere la campionessa di ping pong.` },
   { id: 'sara', name: 'Sara', title: 'Gioca sugli angoli', base: 'normale', style: { ease: 0.35, aim: 0.8, side: 0.45, err: 0.01 }, place: 'parco-betulle', where: 'Parco delle Betulle', zona: 'S1',
     desc: 'Ti sposta da un lato all\'altro. Torna al centro dopo ogni colpo.' },
-  { id: 'kenji', name: 'Elia', title: 'Specialista degli effetti', base: 'normale', style: { spin: 1.3, side: 0.8, chop: 0.3 }, place: 'mercato-serpentara', where: 'Mercato Serpentara', zona: 'S2',
-    desc: 'Mette effetto su ogni palla: guarda il colore della scia prima di rispondere.' },
+  { id: 'kenji', name: 'Elia', title: 'Specialista degli effetti', base: 'normale', style: { spin: 1.3, side: 0.8, chop: 0.3 }, place: 'mercato-serpentara', where: 'Mercato Serpentara II', zona: 'S2',
+    desc: `Mette effetto su ogni palla: guarda il colore della scia prima di rispondere.` },
   { id: 'bruno', name: 'Bruno', title: 'Tira forte', base: 'normale', style: { power: 1.14, smash: 1, err: 0.03 }, place: 'heaven', where: 'Heaven Bar', zona: 'S2',
     desc: 'Schiaccia appena può. Quando esagera, sbaglia.' },
   { id: 'nico', name: 'Nico', title: 'Ritmo altissimo', base: 'difficile', style: { ease: 0.6, power: 1.08, move: 0.3, spin: 0.9, err: 0.01 }, place: 'scarpata-ferrovia', where: 'Ferrovia', zona: 'bordo',
-    desc: 'Non ti lascia tempo tra un colpo e l\'altro. Prova a rallentare con il taglio.' },
-  { id: 'mira', name: 'Mira', title: 'Cambia sempre ritmo', base: 'difficile', style: { ease: 0.7, drop: 0.3, side: 0.6, aim: 0.86 }, place: 'parco-largo-labia', where: 'Largo Labia', zona: 'S2',
-    desc: 'Smorzate, angoli stretti e palle che curvano: mai due colpi uguali di fila.' },
+    desc: `Si è allenato sul dirupo della ferrovia, con i treni che gli passavano accanto. Non ti lascia tempo tra un colpo e l'altro: prova a rallentare con il taglio.` },
+  { id: 'mira', name: 'Gabriele', title: 'Cambia sempre ritmo', base: 'difficile', style: { ease: 0.7, drop: 0.3, side: 0.6, aim: 0.86 }, place: 'parco-largo-labia', where: 'Largo Labia', zona: 'S2',
+    desc: `Smorzate, angoli stretti e palle che curvano: mai due colpi uguali di fila.` },
   { id: 'dario', name: 'Dario', title: 'Gioca di rimessa', base: 'difficile', style: { ease: 0.35, block: 0.35, power: 1.1, chop: 0.25, err: 0.005 }, place: 'ma-supermercati', where: 'MA Supermercati', zona: 'S2',
-    desc: 'Ti lascia attaccare e riparte forte quando sbagli. Cambia spesso colpo.' },
-  { id: 'viktor', name: 'Valerio', title: 'Campione in carica', base: 'difficile', style: { ease: 0.38, power: 1.06, spin: 1.12, move: 0.35, err: -0.004, smash: 0.6 }, place: 'semicerchio-musco', where: 'Il Semicerchio', zona: 'S2',
-    desc: 'Sa fare tutto e sbaglia poco. La finale si gioca al Semicerchio.' },
+    desc: `Ti lascia attaccare e riparte forte quando sbagli, sempre sotto effetto di energy drink. Cambia spesso colpo.` },
+  { id: 'viktor', name: 'David', title: 'Teletrasporto', base: 'difficile', style: { ease: 0.38, power: 1.06, spin: 1.12, move: 0.35, err: -0.004, smash: 0.6 }, place: 'semicerchio-musco', where: 'Il Semicerchio', zona: 'S2',
+    desc: `Riesce a trovarsi in tutti i punti del campo e non ti lascia mai prendere fiato. Se ti fermi, arriva anche nel campo tuo.` },
 ];
 
 const rnd = (a, b) => a + Math.random() * (b - a);

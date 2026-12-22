@@ -10,7 +10,7 @@ import { World, Traffic, ZONES, ZCOL, FOG, hash } from './world.js';
 import { screen, toScreen } from './tone.js';
 import { PLACES } from './places.js';
 import { cardById, cardPos } from './album.js';
-import { PLAY, PALAZZI, GRADES, palazzoById, onStreet } from './palazzi.js';
+import { PLAY, SEMICERCHIO, PALAZZI, GRADES, palazzoById, onStreet } from './palazzi.js';
 import * as Pr from './progress.js';
 
 const BOUNDS = { x0: -760, x1: 860, z0: -760, z1: 760 };
@@ -102,7 +102,7 @@ export class Hub {
     m.frustumCulled = false; this.scene.add(m);
     // fari
     const cone = new THREE.CylinderGeometry(26, 1.2, 520, 14, 1, true); cone.translate(0, 260, 0);
-    this.beams = [[398, -192, 0xff3dcb], [-420, -250, 0x8a5cff], [90, -420, 0x2ef2ff]].map(([x, z, c], i) => {
+    this.beams = [[398, -192, 0xffb52e], [-420, -250, 0x8a5cff], [90, -420, 0x2ef2ff]].map(([x, z, c], i) => {
       const o = new THREE.Mesh(cone, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(c) } },
         vertexShader: 'varying float v; varying vec3 n, e; void main(){ v = uv.y; vec4 m = modelViewMatrix * vec4(position, 1.0); n = normalMatrix * normal; e = m.xyz; gl_Position = projectionMatrix * m; }',
         fragmentShader: 'uniform vec3 c; varying float v; varying vec3 n, e; void main(){ float f = abs(dot(normalize(n), normalize(e))); gl_FragColor = vec4(c * f * f * pow(1.0 - v, 1.8) * 0.16, 1.0); }' }));
@@ -113,8 +113,8 @@ export class Hub {
   // confini di Serpentara 1 (magenta) e 2 (ciano), tratteggiati
   buildZones() {
     const pos = [], col = [];
-    this.zones.forEach((z) => {
-      const c = new THREE.Color(ZCOL[ZONES[z.id] ?? 2]).multiplyScalar(1.3), lift = z.id === 'S2' ? 4 : 3;
+    [...this.zones, { id: 'SC', contorno: this.world.semi }].forEach((z) => {
+      const c = new THREE.Color(ZCOL[ZONES[z.id] ?? 2]).multiplyScalar(1.3), lift = z.id === 'S1' ? 3 : 4;
       const P = z.contorno, pts = [];
       for (let i = 0; i < P.length; i++) {
         const [ax, az] = P[i], [bx, bz] = P[(i + 1) % P.length], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 12));
@@ -290,7 +290,7 @@ export class Hub {
       if (q[0] < BOUNDS.x0 || q[0] > BOUNDS.x1 || Math.abs(q[2]) > BOUNDS.z1) continue;
       this.addName(s.nome, q[0], q[1] + 4, q[2], 'st');
     }
-    for (const p of this.world.poi.values()) if (['parco', 'scuola', 'chiesa', 'mercato', 'biblioteca', 'capolinea_bus'].includes(p.tipo) && p.posizione && !/senza nome|^Scuola$/.test(p.nome)) this.addName(p.nome.replace(/ \(.*\)$/, ''), p.posizione[0], p.posizione[1] + 12, p.posizione[2], 'poi');
+    for (const p of this.world.poi.values()) if (['parco', 'scuola', 'chiesa', 'mercato', 'biblioteca', 'capolinea_bus'].includes(p.tipo) && p.posizione && !/senza nome|^Scuola$/.test(p.nome) && !this.ownName(p.posizione[0], p.posizione[2])) this.addName(p.nome.replace(/ \(.*\)$/, ''), p.posizione[0], p.posizione[1] + 12, p.posizione[2], 'poi');
     this.bindInput();
     $('hubBack').addEventListener('click', () => this.on.back && this.on.back());
     $('hubPal').addEventListener('click', () => this.nextPalazzo());
@@ -370,6 +370,8 @@ export class Hub {
     this.fly = { x: p.x, z: p.z, dist: Math.min(this.cam.dist, s.b ? 330 : 420) };
   }
 
+  // sul palazzo c'è già il suo nome (il Pacinotti): niente scritta doppia
+  ownName(x, z) { const b = this.world.palazzoAt(x, z, 3), p = b && palazzoById(this.world.palazzi[b - 1].id); return !!(p && p.play && p.nome); }
   showCard(s) {
     const card = this.ui.card; card.hidden = false;
     if (s.pl) {
@@ -390,14 +392,15 @@ export class Hub {
   cardPalazzo(card, p) {
     const st = Pr.palState(p), n = p.play ? onStreet(p.via).length : 0, r = p.piani === 1 ? '1 piano' : p.piani + ' piani', stars = Pr.palStars(p.id);
     card.className = 'hcard pal ' + st;
-    $('hubKicker').textContent = `${ZNAME[p.zona] || 'FUORI DAL QUARTIERE'} · ${r}${p.grado ? ' · GRADO ' + GRADES[p.grado] : ''}`;
+    $('hubKicker').textContent = `${p.semi ? 'IL SEMICERCHIO' : ZNAME[p.zona] || 'FUORI DAL QUARTIERE'} · ${r}${p.grado ? ' · GRADO ' + GRADES[p.grado] : ''}`;
     $('hubTitle').textContent = p.nome ? p.nome : p.via;
-    const sub = p.nome ? p.via : p.civ ? (p.civ.includes('-') ? `Civici dal ${p.civ.replace('-', ' al ')}` : `Civico ${p.civ}`) : p.num ? `Palazzo ${p.num} di ${n}` : p.play ? (n > 1 ? `Uno dei ${n} palazzi della via` : "L'unico palazzo della via") : '';
+    const sub = p.nome ? `${p.via} ${p.civ}`.trim() : p.civ ? (p.civ.includes('-') ? `Civici dal ${p.civ.replace('-', ' al ')}` : `Civico ${p.civ}`) : p.num ? `Palazzo ${p.num} di ${n}` : p.play ? (n > 1 ? `Uno dei ${n} palazzi della via` : "L'unico palazzo della via") : '';
     let h = `<span class="addr">${esc(sub)}${st === 'mine' ? `<em class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></em>` : ''}</span>`;
     if (p.play) {
       h += `<span class="duo"><span><b>${esc(p.cpu.name)} ${GRADES[p.grado]}</b><small>${esc(p.cpu.desc)} Si vince a ${p.cpu.win}.</small></span>`
         + (p.law ? `<span style="--lc:${p.law.col}"><b class="law">${esc(p.law.name)}</b><small>${esc(p.law.text)}</small></span>` : '<span><b>Nessuna regola</b><small>Si gioca come sempre, solo più in alto.</small></span>') + '</span>';
-      if (n > 1) h += `<span class="via"><i style="width:${Math.round(Pr.streetCount(p.via) / n * 100)}%"></i><small>${esc(p.via)}: ${Pr.streetCount(p.via)} su ${n}${Pr.streetCount(p.via) === n ? ', via completata' : ` · completa la via: +${20 + n * 10} gettoni`}</small></span>`;
+      if (p.semi) { const c = Pr.semiCount(), t = SEMICERCHIO.length; h += `<span class="via gold"><i style="width:${Math.round(c / t * 100)}%"></i><small>Il Semicerchio: ${c} su ${t}${c === t ? ', è tutto tuo' : ` · completa la zona: +${Pr.SEMI_TOK} gettoni`}</small></span>`; }
+      else if (n > 1) h += `<span class="via"><i style="width:${Math.round(Pr.streetCount(p.via) / n * 100)}%"></i><small>${esc(p.via)}: ${Pr.streetCount(p.via)} su ${n}${Pr.streetCount(p.via) === n ? ', via completata' : ` · completa la via: +${20 + n * 10} gettoni`}</small></span>`;
       if (st === 'far') h += '<em class="lock">Ancora lontano: conquista prima un palazzo qui vicino.</em>';
       if (st === 'home') h += '<em class="lock ok">Il primo palazzo è gratis: scegli da dove comincia la tua Serpentara.</em>';
     } else h += `<span class="fact">${st === 'off' && p.zona === 'bordo' ? 'È fuori dalla Serpentara: qui non si gioca.' : 'È un luogo pubblico: non si conquista.'}</span>`;

@@ -782,7 +782,7 @@ export class Renderer {
   // ------------------------------------------------------------ tavolo
   // piano: colore del luogo, oppure uno dei tavoli del negozio
   paintTable(g, w, h) {
-    const kind = this.tableKind || '', base = { torneo: '#0d2f86', verde: '#0c4a3a', griglia: '#0a0820', cemento: '#33343f', circuito: '#04251c', mappa: '#0d0a26' }[kind] || (this.theme ? this.theme.table : '#0f1745');
+    const kind = this.tableKind || '', base = { torneo: '#0d2f86', verde: '#0c4a3a', griglia: '#0a0820', cemento: '#33343f', circuito: '#04251c', mappa: '#0d0a26', semi: '#140d2a' }[kind] || (this.theme ? this.theme.table : '#0f1745');
     g.fillStyle = base; g.fillRect(0, 0, w, h);
     g.globalAlpha = kind === 'cemento' ? 0.22 : 0.05;       // grana della vernice (o del cemento)
     for (let i = 0; i < 9000; i++) { g.fillStyle = i % 2 ? '#000' : '#fff'; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
@@ -814,6 +814,14 @@ export class Renderer {
         g.strokeStyle = ty === 'ferrovia' ? `rgba(233,246,255,${a * 0.8})` : ty === 'principale' ? `rgba(255,179,92,${a})` : `rgba(138,110,255,${a * (ty === 'pedonale' ? 0.5 : 0.9)})`; g.stroke();
       }
       g.fillStyle = 'rgba(184,255,60,.9)'; for (const pl of this.hub.places || []) { g.beginPath(); g.arc(X(pl.x), Y(pl.z), 4.5, 0, 7); g.fill(); }
+    }
+    if (kind === 'semi') {                                   // il palazzo curvo a blocchi, con il parco dentro
+      for (const [y, d] of [[h * 0.29, 1], [h * 0.71, -1]]) {
+        g.save(); g.translate(w / 2, y); g.scale(1, d); g.shadowColor = '#ffb52e'; g.shadowBlur = 14; g.lineWidth = 3; g.strokeStyle = 'rgba(255,194,74,.95)'; g.fillStyle = 'rgba(255,181,46,.16)';
+        for (let i = 0; i < 13; i++) { const a = -0.25 + i * (Math.PI + 0.5) / 13, b = a + (Math.PI + 0.5) / 13 - 0.035; g.beginPath(); g.arc(0, 0, 178, a, b); g.arc(0, 0, 134, b, a, true); g.closePath(); g.fill(); g.stroke(); }
+        g.shadowBlur = 0; g.fillStyle = 'rgba(184,255,60,.5)'; for (let i = 0; i < 70; i++) { const r = 112 * Math.sqrt((i + 0.5) / 70), a = i * 2.39996; g.beginPath(); g.arc(Math.cos(a) * r, Math.sin(a) * r, 3 + (i % 3), 0, 7); g.fill(); }
+        g.restore();
+      }
     }
     if (kind === 'cemento') {                                // giunti e crepe con la luce che filtra
       g.strokeStyle = 'rgba(12,12,18,0.7)'; g.lineWidth = 3;
