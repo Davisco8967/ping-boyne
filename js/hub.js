@@ -392,7 +392,7 @@ export class Hub {
     card.className = 'hcard pal ' + st;
     $('hubKicker').textContent = `${ZNAME[p.zona] || 'FUORI DAL QUARTIERE'} · ${r}${p.grado ? ' · GRADO ' + GRADES[p.grado] : ''}`;
     $('hubTitle').textContent = p.nome ? p.nome : p.via;
-    const sub = p.nome ? p.via : p.num ? `Palazzo ${p.num} di ${n}` : p.play ? "L'unico palazzo della via" : '';
+    const sub = p.nome ? p.via : p.civ ? (p.civ.includes('-') ? `Civici dal ${p.civ.replace('-', ' al ')}` : `Civico ${p.civ}`) : p.num ? `Palazzo ${p.num} di ${n}` : p.play ? (n > 1 ? `Uno dei ${n} palazzi della via` : "L'unico palazzo della via") : '';
     let h = `<span class="addr">${esc(sub)}${st === 'mine' ? `<em class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></em>` : ''}</span>`;
     if (p.play) {
       h += `<span class="duo"><span><b>${esc(p.cpu.name)} ${GRADES[p.grado]}</b><small>${esc(p.cpu.desc)} Si vince a ${p.cpu.win}.</small></span>`

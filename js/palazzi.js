@@ -4,10 +4,11 @@
 // dell'edificio, che non cambia, così la stessa tabella servirà anche per la
 // conquista tra giocatori.
 //
-// La via è quella vera più vicina all'edificio (OpenStreetMap, ODbL). Il numero
-// del palazzo NON è il numero civico: i dati non lo riportano, quindi i palazzi
-// di una via sono contati in ordine lungo la strada. Le righe si possono
-// correggere a mano.
+// La via è quella vera più vicina all'edificio (OpenStreetMap, ODbL). Dove
+// OpenStreetMap riporta i numeri civici si usano quelli (tabella CIVICI, che
+// corregge anche la via). Negli altri casi il numero del palazzo NON è il
+// civico: i palazzi di una via sono contati in ordine lungo la strada. Le righe
+// si possono correggere a mano.
 //
 // [codice OSM, via, palazzo (0 = l'unico della via), zona, piani, altezza,
 //  x, z, grado 1-5 (0 = non si conquista), nome se è un luogo pubblico]
@@ -53,7 +54,7 @@ const ROWS = [
   ["way/336026362", "Via Tina Pica", 1, "S1", 7, 22, -315, -633, 2],
   ["way/336026364", "Via Tina Pica", 2, "S1", 8, 25, -339, -586, 3],
   ["way/121786213", "Via Ugo Farulli", 1, "S1", 9, 28, -258, 122, 4],
-  ["way/121786209", "Via Ugo Farulli", 2, "S1", 9, 28, -220, 87, 4],
+  ["way/121786209", "Via Ugo Farulli", 0, "S1", 9, 28, -220, 87, 4],
   ["way/336026776", "Piazza Marianna Benti Bulgarelli", 1, "S2", 2, 7, 17, -150, 1],
   ["way/336026775", "Piazza Marianna Benti Bulgarelli", 2, "S2", 8, 25, 56, -161, 2],
   ["way/336025236", "Piazza Marianna Benti Bulgarelli", 3, "S2", 10, 31, 40, -30, 4],
@@ -275,6 +276,16 @@ const ROWS = [
   ["way/600654595", "Via di Santa Maria della Speranza", 0, "bordo", 6, 19, 51, 368, 0],
 ];
 
+// Numeri civici veri, dal più basso al più alto (OpenStreetMap, dicembre 2026):
+// solo dove sono segnati sull'edificio o ce ne sono almeno due della stessa via.
+const PACC = 'Via Gaspare Pacchiarotti', CIVICI = {
+  'way/336028096': [PACC, 1, 35], 'way/336028094': [PACC, 2, 34], 'way/336028803': [PACC, 40, 46], 'way/121786218': [PACC, 41, 71],
+  'way/121786206': [PACC, 48, 78], 'way/121786207': [PACC, 75, 105], 'way/121786215': [PACC, 80, 114], 'way/121786216': [PACC, 107, 139],
+  'way/121786217': [PACC, 116, 146], 'way/336030472': ['Piazza Fernando De Lucia', 100, 110], 'way/336028097': ['Via Nicola Maldacea', 2, 26],
+  'way/121786210': ['Via Luigi Lablache', 4, 42], 'way/121786213': ['Via Luigi Lablache', 13, 41],
+  'way/336026935': ['Via Gennaro Pasquariello', 27, 27], 'way/424094684': ['Via Ezio Pinza', 6, 6],
+};
+
 export const hashId = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
 // Regole della casa: cambiano la fisica per tutti e due i giocatori.
@@ -311,10 +322,11 @@ const TEMPERS = [
 const TABLES = ['#1a0f3c', '#0f1745', '#0b2a24', '#2a1238', '#331022', '#101c3a'];
 const PAIR = { S1: [['#ff3dcb', '#8a5cff'], ['#ff6a8a', '#ffb35c'], ['#ff3dcb', '#2ef2ff']], S2: [['#2ef2ff', '#8a5cff'], ['#2ef2ff', '#b8ff3c'], ['#2ef2ff', '#ff3dcb']] };
 
-export const PALAZZI = ROWS.map(([id, via, num, zona, piani, h, x, z, grado, nome]) => {
-  const k = hashId(id), p = { id, via, num, zona, piani, h, x, z, grado, nome: nome || '', play: grado > 0, k };
-  p.name = nome || (num ? `${via}, palazzo ${num}` : via);
-  p.short = nome || (num ? `${via.replace(/^Via (dei |della )?/, 'V. ').replace(/^Piazza /, 'P.za ')} ${num}` : via.replace(/^Via /, 'V. ').replace(/^Piazza /, 'P.za '));
+export const PALAZZI = ROWS.map(([id, via0, num0, zona, piani, h, x, z, grado, nome]) => {
+  const C = CIVICI[id], via = C ? C[0] : via0, num = C ? 0 : num0, civ = C ? (C[1] === C[2] ? `${C[1]}` : `${C[1]}-${C[2]}`) : '';
+  const k = hashId(id), p = { id, via, num, civ, zona, piani, h, x, z, grado, nome: nome || '', play: grado > 0, k };
+  p.name = nome || (civ ? `${via} ${civ}` : num ? `${via}, palazzo ${num}` : via);
+  p.short = nome || `${via.replace(/^Via (dei |della )?/, 'V. ').replace(/^Piazza /, 'P.za ')} ${civ || num || ''}`.trim();
   if (p.play) {
     const g = GRADE_CPU[grado], t = TEMPERS[(k >>> 8) % TEMPERS.length], s = { ...g.style };
     for (const [n, v] of Object.entries(t.style)) s[n] = n === 'power' || n === 'spin' ? (s[n] || 1) * v : n === 'move' || n === 'err' ? (s[n] || 0) + v : v;
@@ -375,5 +387,5 @@ export function roofSite(world, p, b) {
 export function roofPlace(world, p) {
   const b = world && world.ready && world.byId(p.id), site = b ? roofSite(world, p, b) : { x: p.x, z: p.z, yaw: 0 };
   return { id: 'tetto-' + p.id, name: p.name, zona: p.zona, col: p.col, table: p.table, roof: true, law: p.law,
-    sign: p.via.replace(/^(Via|Viale|Piazza|Largo) (dei |della |delle )?/, '').toUpperCase() + (p.num ? ' ' + p.num : ''), court: { x: site.x, z: site.z, yaw: site.yaw, y: b ? site.y : undefined } };
+    sign: p.via.replace(/^(Via|Viale|Piazza|Largo) (dei |della |delle )?/, '').toUpperCase() + (p.civ || p.num ? ' ' + (p.civ || p.num) : ''), court: { x: site.x, z: site.z, yaw: site.yaw, y: b ? site.y : undefined } };
 }

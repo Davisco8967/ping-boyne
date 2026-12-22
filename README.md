@@ -29,8 +29,8 @@ da vicino compaiono i nomi di vie, piazze, parchi e scuole.
   mappa non è pronta c'è un fondale provvisorio.
 - **Segnali**: dopo ogni partita compaiono sulla mappa delle figurine da raccogliere, nel
   posto o nella via di cui parlano. La foto di ogni figurina è scattata dal modello 3D.
-- **Palazzi** (`js/palazzi.js`): 107 palazzi singoli, chiamati con la via vera e un numero dato
-  dal gioco (non è il civico). Si sceglie la propria casa e da lì si attaccano i vicini: ognuno
+- **Palazzi** (`js/palazzi.js`): 107 palazzi singoli, chiamati con la via vera e, per 15 di loro,
+  con i civici veri di OpenStreetMap; per gli altri il numero lo dà il gioco. Si sceglie la propria casa e da lì si attaccano i vicini: ognuno
   ha un grado, un difensore e a volte una regola speciale (tavolo bagnato, gravità lunare…).
   Finire una via dà un premio.
 - **Stile** (`js/world.js`): le strade sono nastri ridisegnati dalle linee del modello

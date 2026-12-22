@@ -3,7 +3,7 @@
 // versione ha la sua copia completa, così file vecchi e nuovi non si
 // mescolano mai: quando esce una versione nuova il browser la scarica in
 // sottofondo e la pagina propone di ricaricare.
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const CACHE = 'serpentara-' + VERSION;
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'img/icon.svg', 'img/icon-192.png',
