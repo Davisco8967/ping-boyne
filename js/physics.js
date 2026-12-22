@@ -21,6 +21,12 @@ export const MU_TABLE = 0.25;     // attrito pallina-tavolo
 export const DT = 1 / 240;        // passo fisso di simulazione
 export const TIME_SCALE = 0.72;   // il gioco scorre un po' più lento del reale
 
+// Regole della casa (i tetti da conquistare): moltiplicatori letti da ogni
+// calcolo, quindi anche dalla mira, dal servizio e dal computer. Normalmente
+// tutto vale 1 e il vento 0.
+export const ENV = { g: 1, wind: 0, e: 1, mu: 1, ts: 1, dark: 0 };
+export function setEnv(o) { Object.assign(ENV, { g: 1, wind: 0, e: 1, mu: 1, ts: 1, dark: 0 }, o || {}); }
+
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const dirOf = (p) => (p === 0 ? -1 : 1);   // verso in cui tira il giocatore p
 export const sideOfZ = (z) => (z >= 0 ? 0 : 1);    // metà campo di chi
@@ -67,8 +73,8 @@ function integrate(b, dt) {
   // della pallina smette di crescere (come misurato in galleria del vento)
   const w = Math.sqrt(b.wx * b.wx + b.wy * b.wy + b.wz * b.wz);
   const km = KM / (1 + (R * w) / ((sp + 0.5) * S_SAT));
-  const ax = -KD * sp * vx + km * (b.wy * vz - b.wz * vy);
-  const ay = -GRAV - KD * sp * vy + km * (b.wz * vx - b.wx * vz);
+  const ax = ENV.wind - KD * sp * vx + km * (b.wy * vz - b.wz * vy);
+  const ay = -GRAV * ENV.g - KD * sp * vy + km * (b.wz * vx - b.wx * vz);
   const az = -KD * sp * vz + km * (b.wx * vy - b.wy * vx);
   b.vx += ax * dt; b.vy += ay * dt; b.vz += az * dt;
   b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
@@ -123,7 +129,7 @@ export function step(b, dt, ev) {
   if (b.vy < 0 && b.y < R && py >= R - 0.012 &&
       Math.abs(b.x) <= HW + R * 0.5 && Math.abs(b.z) <= HL + R * 0.5) {
     b.y = R;
-    bounce(b, E_TABLE, MU_TABLE);
+    bounce(b, E_TABLE * ENV.e, MU_TABLE * ENV.mu);
     ev && ev('table', sideOfZ(b.z));
     return;
   }
@@ -273,7 +279,7 @@ function serveFlight(s) {
       clear = py + (s.y - py) * f - (TABLE.NET_H + R);
     }
     if (s.vy < 0 && s.y < R && Math.abs(s.x) <= HW + 3 && Math.abs(s.z) <= HL + 0.5) {
-      s.y = R; bounce(s, E_TABLE, MU_TABLE); s.roll = false;
+      s.y = R; bounce(s, E_TABLE * ENV.e, MU_TABLE * ENV.mu); s.roll = false;
       ev('table', sideOfZ(s.z));
     }
     if (s.y < TABLE.FLOOR) break;

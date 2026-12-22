@@ -14,10 +14,12 @@ import { Reflector } from './vendor/addons/objects/Reflector.js';
 import { LineSegments2 } from './vendor/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from './vendor/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from './vendor/addons/lines/LineMaterial.js';
+import { screen } from './tone.js';
 import { TABLE, R, clamp } from './physics.js';
+import { Paddle, Aura, BALLS, ballTex, skinOf } from './look.js';
 
 const BALL_VIS = 0.028;     // raggio disegnato (un po' più grande del reale per vederla bene)
-const PAD_SCALE = 1.45;     // racchette un po' più grandi del reale
+const PAD_SCALE = 1.45;     // racchette un po' più grandi del reale (come in look.js)
 const F = TABLE.FLOOR;
 const ME_COL = new THREE.Color(0x2ef2ff);   // ciano: il mio lato
 const OP_COL = new THREE.Color(0xff3dcb);   // magenta: l'avversario
@@ -30,9 +32,9 @@ const COL = {
 // px = massimo di pixel disegnati per fotogramma: su uno schermo Retina
 // grande non si disegnano 5 milioni di pixel, che renderebbero il gioco lento.
 export const QUALITY = {
-  alta:  { dpr: 2,    px: 3.2e6, bloom: true,  reflect: true,  shadow: 2048, dust: 200, msaa: 4 },
-  media: { dpr: 2,    px: 1.9e6, bloom: true,  reflect: false, shadow: 1024, dust: 80,  msaa: 4 },
-  bassa: { dpr: 1.6,  px: 1.1e6, bloom: false, reflect: false, shadow: 0,    dust: 0,   msaa: 2 },
+  alta:  { dpr: 2,    px: 3.0e6, bloom: 0.75,  reflect: true,  shadow: 2048, dust: 200, msaa: 4 },
+  media: { dpr: 2,    px: 1.7e6, bloom: 0.5,  reflect: false, shadow: 1024, dust: 80,  msaa: 4 },
+  bassa: { dpr: 1.5,  px: 0.9e6, bloom: 0.4,  reflect: false, shadow: 0,    dust: 0,   msaa: 2 },
 };
 const ORDER = ['alta', 'media', 'bassa'];
 const REFL = 1;   // layer degli oggetti che si riflettono nel pavimento
@@ -146,11 +148,11 @@ export class Renderer {
     // pavimento a specchio
     this.mirror.visible = q.reflect;
     this.floorTop.material.transparent = q.reflect;
-    this.floorTop.material.opacity = q.reflect ? 0.84 : 1;
+    this.floorU.alpha.value = q.reflect ? 0.8 : 1;
     this.floorTop.material.needsUpdate = true;
     this.dust.visible = q.dust > 0;
     this.dust.geometry.setDrawRange(0, q.dust);
-    if (this.bloom) this.bloom.enabled = q.bloom;
+    if (this.bloom) this.bloom.enabled = !!q.bloom;
     if (!first) this.resize(true);
   }
 
@@ -328,7 +330,6 @@ export class Renderer {
     this.mirror.userData.keep = true;
     this.mirror.rotation.x = -Math.PI / 2; this.mirror.position.y = F - 0.002;
     s.add(this.mirror);
-    // griglia: una cella da 1 m, una linea più chiara ogni 4 m
     const grid = (bg) => canvasTex(512, 512, (g, w, h) => {
       g.fillStyle = bg; g.fillRect(0, 0, w, h);
       if (bg !== '#000000') {          // grana dell'asfalto
@@ -340,13 +341,30 @@ export class Renderer {
       for (let x = 128; x < w; x += 128) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(w, x); g.stroke(); }
       g.strokeStyle = 'rgba(46,242,255,0.38)'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, w - 3, h - 3);
     });
-    const floorTex = grid('#07061a'), floorGlow = grid('#000000');
-    for (const t of [floorTex, floorGlow]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(15, 15); t.anisotropy = 8; }
-    this.floorTop = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({
-      map: floorTex, emissiveMap: floorGlow, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.5, metalness: 0.2, envMapIntensity: 0.22 }));
+    // Pavimento: lastre scure e lucide con la griglia al neon. Riflessi delle
+    // transenne, luce del tavolo e onda del punto sono calcolati nello shader:
+    // costa meno di un materiale vero con le ombre, e copre mezzo schermo.
+    this.floorU = { fogC: { value: new THREE.Color() }, fogD: { value: 0 }, base: { value: screen(0x0b0922) }, c0: { value: new THREE.Color(0x2ef2ff) }, c1: { value: new THREE.Color(0xff3dcb) }, wc: { value: new THREE.Color() },
+      time: { value: 0 }, heat: { value: 0 }, wave: { value: 1 }, k: { value: 1 }, alpha: { value: 1 } };
+    this.floorTop = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShaderMaterial({ uniforms: this.floorU,
+      vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+      fragmentShader: `uniform vec3 fogC, base, c0, c1, wc; uniform float fogD, time, heat, wave, k, alpha; varying vec3 w;
+        float rnd(vec2 p){ vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
+        float lines(vec2 p, float s, float t){ vec2 g = abs(fract(p / s - 0.5) - 0.5) * s, a = fwidth(p) + 0.0001, l = 1.0 - smoothstep(vec2(t), t + a * 1.3, g); return max(l.x, l.y) * (1.0 - smoothstep(0.12, 0.5, max(a.x, a.y) / s)); }
+        void main(){
+          vec2 p = w.xz; vec3 V = normalize(w - cameraPosition); float gl = 1.0 + V.y, d = length(max(abs(p) - vec2(0.76, 1.37), 0.0)), near = smoothstep(-2.2, 2.2, p.y);
+          vec3 neon = mix(c1, c0, near), col = base * (0.72 + 0.5 * rnd(floor(p) + 7.0)) * (1.0 - 0.72 * exp(-d * 2.6));
+          float g1 = lines(p, 1.0, 0.004), g4 = lines(p - 2.0, 4.0, 0.012);
+          col += (vec3(0.22, 0.10, 0.95) * 0.13 * g1 + mix(vec3(0.22, 0.10, 0.95), neon, 0.6) * 0.42 * g4) * (1.0 + heat * 1.6);
+          col += neon * 0.10 * exp(-d * 1.25) * smoothstep(0.0, 0.25, d) + vec3(0.09, 0.035, 0.26) * 0.55 * gl * gl * gl;
+          if (abs(p.x) < 4.0 && abs(p.y) < 7.0) {                // riflesso delle transenne luminose
+            vec3 R = vec3(V.x, -V.y, V.z); float tz = ((R.z < 0.0 ? -7.0 : 7.0) - p.y) / (abs(R.z) < 0.0001 ? 0.0001 : R.z), tx = ((R.x < 0.0 ? -4.0 : 4.0) - p.x) / (abs(R.x) < 0.0001 ? 0.0001 : R.x), t = min(tz, tx), h = R.y * t;
+            vec3 e = vec3(p.x, 0.0, p.y) + R * t; float u = tz < tx ? e.x : e.z, b = 0.03 + 0.035 * t, s = (h - 0.63) / b;
+            col += mix(c1, c0, step(0.0, e.z)) * (0.55 * exp(-s * s) + 0.10 * smoothstep(0.08, 0.2, h) * (1.0 - smoothstep(0.42, 0.56, h)) * (0.4 + rnd(vec2(floor(u * 5.0 - time * 1.7), 3.0)))) * (0.22 + 0.78 * gl * gl) * exp(-t * 0.10);
+          }
+          float r = (length(p) - wave * 11.0) / 0.45; col += wc * exp(-r * r) * (1.0 - wave) * (0.25 + g1 + g4);
+          float f = length(w - cameraPosition) * fogD; gl_FragColor = vec4(mix(fogC, col * k, exp(-f * f)), alpha); }` }));
     this.floorTop.rotation.x = -Math.PI / 2; this.floorTop.position.y = F;
-    this.floorTex = [floorTex, floorGlow];
-    this.floorTop.receiveShadow = true;
     this.floorTop.userData.keep = this.floorTop.userData.noRefl = true;
     s.add(this.floorTop);
     // terreno oltre il campo, fino ai palazzi
@@ -383,12 +401,13 @@ export class Renderer {
       const g = lc.getContext('2d'), w = lc.width, h = lc.height;
       g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
       g.font = "900 34px Orbitron, 'Chakra Petch', system-ui, sans-serif"; g.textBaseline = 'middle'; g.fillStyle = '#fff';
-      let x = 20;
-      const T = this.theme;
-      for (const word of T ? [T.sign, 'SERPENTARA SMASH', T.sign, 'ROMA · MUNICIPIO III', T.sign] : ['SERPENTARA SMASH', 'ROMA · MUNICIPIO III', 'SERPENTARA SMASH', 'S1 · S2']) {
-        if (x > w) break;
-        g.fillText(word, x, h / 2 + 2); x += g.measureText(word).width + 40; g.fillText('◆', x, h / 2); x += 64;
-      }
+      // le parole riempiono la striscia in un giro esatto: la giuntura non si vede
+      const T = this.theme, all = T ? [T.sign, 'SERPENTARA SMASH', T.sign, 'ROMA · MUNICIPIO III'] : ['SERPENTARA SMASH', 'ROMA · MUNICIPIO III', 'SERPENTARA SMASH', 'S1 · S2'];
+      const wid = (t) => g.measureText(t).width + 104, words = []; let W = 0;
+      for (let i = 0; i < 12; i++) { const t = all[i % all.length]; if (i % 2 === 0 && W + wid(t) + wid(all[(i + 1) % all.length]) > w * 1.12 && i) break; words.push(t); W += wid(t); }
+      g.save(); g.scale(w / W, 1); let x = 20;
+      for (const t of words) { g.fillText(t, x, h / 2 + 2); x += wid(t) - 64; g.fillText('◆', x, h / 2); x += 64; }
+      g.restore();
       ledTex.needsUpdate = true;
       for (const m of this.leds[1]) if (m.map) m.map.needsUpdate = true;
     };
@@ -443,7 +462,7 @@ export class Renderer {
     const fr = new THREE.Group();
     const bar = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), frameMat); m.position.set(x, 0, z); fr.add(m); };
     bar(3.6, 0.08, 0, -2.9); bar(3.6, 0.08, 0, 2.9); bar(0.08, 5.8, -1.8, 0); bar(0.08, 5.8, 1.8, 0);
-    fr.position.y = 3.6; s.add(fr);
+    fr.position.y = 3.6; s.add(fr); this.rig = fr;
     const beamTex = canvasTex(4, 128, (g, w, h) => {
       const gr = g.createLinearGradient(0, 0, 0, h);
       gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
@@ -464,13 +483,13 @@ export class Renderer {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     for (const z of [-14.6, 14.6]) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.4), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.3, 1.3, 1.3), fog: false }));
-      m.position.set(0, F + 5.6, z); m.rotation.y = z > 0 ? Math.PI : 0;
+      m.position.set(0, F + 6.9, z); m.rotation.y = z > 0 ? Math.PI : 0;
       s.add(m);
       const edge = new THREE.Mesh(new THREE.BoxGeometry(6.6, 2.6, 0.05), new THREE.MeshStandardMaterial({ color: 0x0a0820, metalness: 0.7, roughness: 0.3 }));
-      edge.position.set(0, F + 5.6, z + (z > 0 ? 0.04 : -0.04)); s.add(edge);
+      edge.position.set(0, F + 6.9, z + (z > 0 ? 0.04 : -0.04)); s.add(edge);
       for (const sx of [-1, 1]) {
-        const pole = new THREE.Mesh(new THREE.BoxGeometry(0.05, 4.3, 0.05), emissive(0x8a5cff, 1.4));
-        pole.position.set(sx * 3, F + 2.15, z + (z > 0 ? 0.06 : -0.06)); s.add(pole);
+        const pole = new THREE.Mesh(new THREE.BoxGeometry(0.07, 5.6, 0.07), new THREE.MeshStandardMaterial({ color: 0x14102a, metalness: 0.6, roughness: 0.4 }));
+        pole.position.set(sx * 3, F + 2.8, z + (z > 0 ? 0.06 : -0.06)); s.add(pole);
       }
       this.screens.push({ c, t });
     }
@@ -525,27 +544,28 @@ export class Renderer {
     fence(FX * 2, 0, -FZ, 0, 0xff3dcb); fence(FX * 2, 0, FZ, 0, 0x2ef2ff);
     fence(FZ * 2, -FX, 0, Math.PI / 2, 0x8a5cff); fence(FZ * 2, FX, 0, Math.PI / 2, 0x8a5cff);
     // insegna al neon sulla rete di fondo (dalla parte dell'avversario)
-    const sc = document.createElement('canvas'); sc.width = 1024; sc.height = 288;
-    const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace;
+    const sc = document.createElement('canvas'); sc.width = 1536; sc.height = 432;
+    const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 8;
     this.drawSign = () => {
       const g = sc.getContext('2d'), w = sc.width, h = sc.height;
       g.clearRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
+      const C0 = this.theme ? this.theme.col : ['#2ef2ff', '#ff3dcb'];
+      g.fillStyle = 'rgba(8, 5, 26, .93)'; g.fillRect(8, 8, w - 16, h - 16); g.strokeStyle = C0[0]; g.lineWidth = 6; g.globalAlpha = 0.8; g.strokeRect(11, 11, w - 22, h - 22); g.globalAlpha = 1;
       const neon = (txt, font, y, col) => {
-        g.font = font;
-        g.shadowColor = col; g.shadowBlur = 28; g.fillStyle = col; g.fillText(txt, w / 2, y);
-        g.shadowBlur = 10; g.fillText(txt, w / 2, y);
-        g.shadowBlur = 0; g.fillStyle = '#ffffff'; g.globalAlpha = 0.75; g.fillText(txt, w / 2, y); g.globalAlpha = 1;
+        g.font = font; g.lineJoin = 'round';
+        g.shadowColor = col; g.shadowBlur = 22; g.globalAlpha = 0.45; g.fillStyle = col; g.fillText(txt, w / 2, y); g.shadowBlur = 0; g.globalAlpha = 1;
+        g.strokeStyle = col; g.lineWidth = 9; g.strokeText(txt, w / 2, y); g.fillStyle = '#ffffff'; g.fillText(txt, w / 2, y);
       };
       const T = this.theme, big = T ? T.sign : 'SERPENTARA', D = "Orbitron, 'Chakra Petch', system-ui, sans-serif";
-      let px = 118; g.font = `900 ${px}px ${D}`;
-      while (px > 50 && g.measureText(big).width > w - 60) { px -= 4; g.font = `900 ${px}px ${D}`; }
+      let px = 190; g.font = `900 ${px}px ${D}`;
+      while (px > 60 && g.measureText(big).width > w - 80) { px -= 4; g.font = `900 ${px}px ${D}`; }
       neon(big, `900 ${px}px ${D}`, h * 0.4, T ? T.col[1] : '#ff3dcb');
-      neon(T ? 'SERPENTARA SMASH' : 'S  M  A  S  H', `900 ${T ? 44 : 58}px ${D}`, h * 0.82, T ? T.col[0] : '#2ef2ff');
+      neon(T ? 'SERPENTARA SMASH' : 'S  M  A  S  H', `900 ${T ? 60 : 84}px ${D}`, h * 0.83, T ? T.col[0] : '#2ef2ff');
       st.needsUpdate = true;
     };
     this.drawSign();
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.46), new THREE.MeshBasicMaterial({ map: st, color: new THREE.Color(1.5, 1.5, 1.5),
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.46), new THREE.MeshBasicMaterial({ map: st, color: new THREE.Color(0.62, 0.62, 0.62),
+      transparent: true, depthWrite: false, fog: false }));
     sign.position.set(0, F + 1.65, -FZ + 0.06); sign.userData.noRefl = true; s.add(sign);
     // lampioni agli angoli: palo, braccio e testa luminosa con il cono di luce
     const coneTex = canvasTex(4, 128, (g, w, h) => {
@@ -588,7 +608,21 @@ export class Renderer {
       const b = new THREE.Mesh(new THREE.BoxGeometry(w, 5, d), side); b.position.set(x, F - 2.51, z); b.userData.noRefl = true; g.add(b);
       const e = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.05, d + 0.06), this.platEdge); e.position.set(x, F - 0.06, z); e.userData.noRefl = true; g.add(e);
     }
+    this.platSides = g.children.filter((o) => o.geometry.parameters.height === 5);
+    // sui tetti: quattro bracci e i propulsori che tengono sospesa la piattaforma
+    const py = this.pylons = new THREE.Group(); py.visible = false; py.userData.keep = true;
+    for (const x of [-7.4, 7.4]) for (const z of [-9.8, 9.8]) {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.4, 0.9, 20), side); c.position.set(x * 1.13, F - 0.5, z * 1.1); c.userData.noRefl = true; py.add(c);
+      const e = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.045, 8, 32), this.platEdge); e.rotation.x = Math.PI / 2; e.position.set(x * 1.13, F - 0.02, z * 1.1); e.userData.noRefl = true; py.add(e);
+    }
+    g.add(py);
     this.scene.add(g);
+  }
+  // regola "Blackout": si spengono le luci del campo, restano i neon e la palla
+  setDark(on) {
+    this.dark = on;
+    this.scene.traverse((o) => { if (o.isLight) { if (o.userData.k0 === undefined) o.userData.k0 = o.intensity; o.intensity = o.userData.k0 * (on ? 0.28 : 1); } });
+    if (this.scene.environmentIntensity !== undefined) this.scene.environmentIntensity = on ? 0.25 : 0.75;
   }
 
   // Cielo notturno: sfumatura viola verso l'orizzonte e stelle.
@@ -744,7 +778,7 @@ export class Renderer {
   // ------------------------------------------------------------ tavolo
   // piano: colore del luogo, oppure uno dei tavoli del negozio
   paintTable(g, w, h) {
-    const kind = this.tableKind || '', base = { torneo: '#0d2f86', verde: '#0c4a3a', griglia: '#0a0820', cemento: '#33343f' }[kind] || (this.theme ? this.theme.table : '#0f1745');
+    const kind = this.tableKind || '', base = { torneo: '#0d2f86', verde: '#0c4a3a', griglia: '#0a0820', cemento: '#33343f', circuito: '#04251c', mappa: '#0d0a26' }[kind] || (this.theme ? this.theme.table : '#0f1745');
     g.fillStyle = base; g.fillRect(0, 0, w, h);
     g.globalAlpha = kind === 'cemento' ? 0.22 : 0.05;       // grana della vernice (o del cemento)
     for (let i = 0; i < 9000; i++) { g.fillStyle = i % 2 ? '#000' : '#fff'; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
@@ -753,6 +787,29 @@ export class Renderer {
       g.strokeStyle = 'rgba(138,92,255,0.75)'; g.lineWidth = 1.5;
       for (let x = w / 12; x < w; x += w / 12) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
       for (let y = h / 22; y < h; y += h / 22) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    }
+    if (kind === 'circuito') {
+      // piste a 45 gradi, piazzole e un "chip" per metà campo
+      let sd = 5; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }, u = w / 32;
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      for (let i = 0; i < 120; i++) {
+        let x = Math.round(rnd() * 32) * u, y = Math.round(rnd() * 58) * (h / 58); const c = i % 9 === 0 ? 'rgba(255,196,106,.75)' : 'rgba(61,255,160,.42)';
+        g.strokeStyle = g.fillStyle = c; g.lineWidth = i % 9 === 0 ? 2.6 : 1.8; g.beginPath(); g.arc(x, y, 3.4, 0, 7); g.fill(); g.beginPath(); g.moveTo(x, y);
+        for (let k = 0; k < 3; k++) { const d = Math.floor(rnd() * 8) * Math.PI / 4, l = (1 + Math.floor(rnd() * 5)) * u; x += Math.cos(d) * l; y += Math.sin(d) * l; g.lineTo(x, y); }
+        g.stroke(); g.beginPath(); g.arc(x, y, 3.4, 0, 7); g.fill();
+      }
+      for (const y of [h * 0.25, h * 0.75]) { g.fillStyle = '#0a1512'; g.fillRect(w / 2 - 62, y - 46, 124, 92); g.strokeStyle = 'rgba(61,255,160,.9)'; g.lineWidth = 2; g.strokeRect(w / 2 - 62, y - 46, 124, 92); for (let i = 0; i < 9; i++) { g.fillStyle = 'rgba(255,214,140,.9)'; g.fillRect(w / 2 - 56 + i * 13.4, y - 55, 6, 9); g.fillRect(w / 2 - 56 + i * 13.4, y + 46, 6, 9); } g.save(); g.translate(w / 2, y); if (y > h / 2) g.rotate(0); else g.rotate(Math.PI); g.fillStyle = 'rgba(61,255,160,.95)'; g.font = '900 25px Orbitron, sans-serif'; g.textAlign = 'center'; g.fillText('SMASH', 0, 9); g.restore(); }
+    }
+    if (kind === 'mappa' && this.hub && this.hub.world.streets) {
+      // le vie vere: 1,1 km di quartiere sul tavolo (nord in alto per chi gioca)
+      const k = h / 1250, X = (x) => w / 2 + (x + 20) * k, Y = (z) => h / 2 + (z + 110) * k; g.lineCap = g.lineJoin = 'round';
+      const path = (pts) => { g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(X(q[0]), Y(q[q.length - 1])) : g.moveTo(X(q[0]), Y(q[q.length - 1])))); };
+      for (const z of this.hub.world.zones) { path(z.contorno); g.closePath(); g.fillStyle = z.id === 'S1' ? 'rgba(255,61,203,.13)' : 'rgba(46,242,255,.11)'; g.fill(); }
+      for (const [l, a] of [[7, 0.12], [2.4, 0.85]]) for (const st of this.hub.world.streets) {
+        const ty = st.tipo; if (ty === 'pedonale' && l > 3) continue; path(st.punti); g.lineWidth = ty === 'principale' ? l * 1.7 : ty === 'pedonale' ? 1 : l;
+        g.strokeStyle = ty === 'ferrovia' ? `rgba(233,246,255,${a * 0.8})` : ty === 'principale' ? `rgba(255,179,92,${a})` : `rgba(138,110,255,${a * (ty === 'pedonale' ? 0.5 : 0.9)})`; g.stroke();
+      }
+      g.fillStyle = 'rgba(184,255,60,.9)'; for (const pl of this.hub.places || []) { g.beginPath(); g.arc(X(pl.x), Y(pl.z), 4.5, 0, 7); g.fill(); }
     }
     if (kind === 'cemento') {                                // giunti e crepe con la luce che filtra
       g.strokeStyle = 'rgba(12,12,18,0.7)'; g.lineWidth = 3;
@@ -774,6 +831,8 @@ export class Renderer {
   // campo con i colori e l'insegna del luogo. Senza mappa resta il fondale
   // provvisorio.
   setCourt(world, place) {
+    const dark = !!(place && place.law && place.law.env.dark);
+    if (dark !== !!this.dark) this.setDark(dark);
     if (this.courtId === (place && place.id) && !!this.city === !!(world && world.ready)) return;
     this.courtId = place && place.id;
     if (this.city) {
@@ -789,17 +848,18 @@ export class Renderer {
       let hi = -1e9; const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
       for (let u = -8.3; u <= 8.4; u += 4.15) for (let v = -10.8; v <= 10.9; v += 3.6) hi = Math.max(hi, world.heightAt(c.x + u * cs - v * sn, c.z + u * sn + v * cs));
       U.pad.value.set(8.3, 10.8);
-      this.city = world.cut({ x: c.x, z: c.z, y: hi + 0.18, yaw: c.yaw }, U, F);
+      this.city = world.cut({ x: c.x, z: c.z, y: c.y !== undefined ? c.y : hi + 0.18, yaw: c.yaw, roof: !!place.roof }, U, F);
       this.cityWorld = world;
       this.city.traverse((o) => { o.layers.set(0); });
       this.scene.add(this.city);
     }
     this.generic.forEach((o) => { o.visible = !on; });
-    this.platform.visible = on;
+    this.rig.visible = this.holoRing.visible = !on;   // nei campi veri la luce la fanno i lampioni
+    this.platform.visible = on; this.pylons.visible = on && !!place.roof;
+    for (const o of this.platSides) { const k = this.pylons.visible ? 0.1 : 1; o.scale.y = k; o.position.y = F - 2.5 * k - 0.01; }
     // pavimento: 60 x 60 m senza mappa, piattaforma di 16,6 x 21,6 m con la mappa
     const sx = on ? 16.6 : 60, sz = on ? 21.6 : 60;
     this.floorTop.scale.set(sx / 60, sz / 60, 1); this.mirror.scale.set(sx / 60, sz / 60, 1);
-    for (const t of this.floorTex) { t.repeat.set(sx / 4, sz / 4); t.offset.set(0.5 - sx / 8, 0.5 - sz / 8); }
     this.scene.fog.density = on ? 0.0019 : 0.014;
     if (T) { this.rails[0].color.set(T.col[1]).multiplyScalar(1.8); this.rails[1].color.set(T.col[0]).multiplyScalar(1.8); this.rails[2].color.set(T.col[0]).multiplyScalar(1.5); this.rails[3].color.set(T.col[0]).multiplyScalar(1.5); this.platEdge.color.set(T.col[0]).multiplyScalar(1.6); }
     this.drawLed(); this.drawSign(); this.drawTable();
@@ -847,34 +907,6 @@ export class Renderer {
     const ledL = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, HL * 2 - 0.06), this.tableLed);
     for (const z of [-1, 1]) { const m = ledW.clone(); m.position.set(0, -0.034, z * (HL - 0.03)); s.add(m); }
     for (const x of [-1, 1]) { const m = ledL.clone(); m.position.set(x * (HW - 0.03), -0.034, 0); s.add(m); }
-    const halo = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2 + 1.6, HL * 2 + 1.6), new THREE.MeshBasicMaterial({
-      map: canvasTex(128, 200, (g, w, h) => {
-        g.clearRect(0, 0, w, h);
-        g.filter = 'blur(14px)';
-        g.fillStyle = 'rgba(138,92,255,0.6)';
-        g.fillRect(w * 0.22, h * 0.17, w * 0.56, h * 0.66);
-        g.filter = 'none';
-      }), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6 }));
-    halo.rotation.x = -Math.PI / 2; halo.position.y = F + 0.006; halo.userData.noRefl = true; s.add(halo);
-    // ombra d'ambiente sotto il tavolo: lo "appoggia" sul pavimento
-    const ao = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2 + 0.9, HL * 2 + 0.9), new THREE.MeshBasicMaterial({
-      map: canvasTex(128, 200, (g, w, h) => {
-        g.clearRect(0, 0, w, h);
-        g.filter = 'blur(10px)';
-        g.fillStyle = 'rgba(0,0,0,0.85)';
-        g.fillRect(w * 0.16, h * 0.12, w * 0.68, h * 0.76);
-        g.filter = 'none';
-      }), transparent: true, depthWrite: false, opacity: 0.75 }));
-    ao.rotation.x = -Math.PI / 2; ao.position.y = F + 0.004; ao.renderOrder = 1; ao.userData.noRefl = true; s.add(ao);
-    // pozza di luce calda attorno al campo: l'area di gioco risalta sul buio
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(10, 14), new THREE.MeshBasicMaterial({
-      map: canvasTex(128, 180, (g, w, h) => {
-        const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.62);
-        gr.addColorStop(0, 'rgba(255,244,230,0.9)'); gr.addColorStop(0.55, 'rgba(200,220,255,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.055, fog: false }));
-    pool.rotation.x = -Math.PI / 2; pool.position.y = F + 0.002; pool.userData.noRefl = true; s.add(pool);
-
     // gambe e telaio in metallo
     const metal = new THREE.MeshStandardMaterial({ color: 0x1c1a2e, roughness: 0.3, metalness: 0.85 });
     const legH = -F - 0.06;
@@ -982,46 +1014,22 @@ export class Renderer {
 
   // oggetti del negozio: colore della pallina, scia, tavolo, esultanza
   setLook({ ball, trail, table, joy }) {
-    if (ball) this.ball.material.color.set(ball);
+    if (ball && ball !== this.ballKind) {
+      this.ballKind = ball; const B = BALLS[ball] || BALLS.base, m = this.ball.material, plain = B === BALLS.orange || B === BALLS.lime || B === BALLS.pink;
+      if (m.map) m.map.dispose();
+      m.map = ballTex(plain ? 'base' : ball); m.color.set(plain ? B.c : '#ffffff'); this.ballGlow = B.glow; this.ballCol = new THREE.Color(B.c); m.emissiveMap = plain || ball === 'base' ? null : m.map;
+      m.needsUpdate = true;
+    }
     if (trail !== undefined) this.trailKind = trail;
     if (joy) this.joyKind = joy;
     if (table !== undefined && table !== this.tableKind) { this.tableKind = table; this.drawTable(); }
   }
-
-  // ------------------------------------------------------------ racchette
   makePaddle() {
-    const group = new THREE.Group();
-    const inner = new THREE.Group();
-    group.add(inner);
-    const s = PAD_SCALE;
-    // sempre "trasparenti" (con opacità 1 sembrano piene): passare dalla
-    // racchetta semitrasparente a quella piena non ricompila gli shader
-    const wood = new THREE.MeshStandardMaterial({ color: 0xc89b62, roughness: 0.6, transparent: true });
-    const red = new THREE.MeshPhysicalMaterial({ color: 0xc8161f, roughness: 0.55, sheen: 0.4, sheenColor: 0xff8080, transparent: true });
-    const black = new THREE.MeshPhysicalMaterial({ color: 0x15161a, roughness: 0.6, sheen: 0.3, sheenColor: 0x8090a0, transparent: true });
-    const rim = new THREE.MeshBasicMaterial({ color: ME_COL.clone().multiplyScalar(2) });
-    const ell = (r, h, mat, z) => {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(r * s, r * s, h * s, 48), mat);
-      m.rotation.x = Math.PI / 2; m.scale.set(1, 1, 1.08); m.position.z = z * s; m.castShadow = true;
-      return m;
-    };
-    const blade = ell(0.076, 0.006, wood, 0);
-    const front = ell(0.074, 0.003, red, -0.0045);
-    const back = ell(0.074, 0.003, black, 0.0045);
-    // bordo luminoso del colore del giocatore
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0765 * s, 0.0022 * s, 8, 64), rim);
-    ring.scale.set(1, 1.08, 1);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014 * s, 0.017 * s, 0.1 * s, 16), wood);
-    handle.position.y = -0.125 * s; handle.castShadow = true;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0175 * s, 0.0175 * s, 0.012 * s, 16), rim);
-    cap.position.y = -0.175 * s;
-    inner.add(blade, front, back, ring, handle, cap);
-    this.scene.add(group);
-    const blob = this.makeBlob(0.3);
-    return { group, inner, mats: [wood, red, black], rim, blob, flash: 0, col: ME_COL.clone() };
+    const P = new Paddle(), aura = new Aura(this.glow);
+    P.inner.add(aura.g); P.aura = aura; P.blob = this.makeBlob(0.3); P.col.copy(ME_COL);
+    this.scene.add(P.group);
+    return P;
   }
-
-  // ------------------------------------------------------------ effetti
   buildFx() {
     // scintille
     const N = this.sparkN = 420;
@@ -1080,6 +1088,13 @@ export class Renderer {
     } else if (kind === 'acuto') {
       for (let i = 0; i < 6; i++) this.ring(0, 0.45, z0 * 0.8, PAL[i % 3], 0.5 + i * 0.55, 0.35 + i * 0.13, false);
       for (let i = 0; i < 60; i++) { const a = rnd(0, 6.28); this.spark(Math.cos(a) * 0.3, 0.45 + Math.sin(a) * 0.3, z0 * 0.8, Math.cos(a) * 3.4, Math.sin(a) * 3.4 + 1, 0, COL.gold, rnd(0.4, 0.7)); }
+    } else if (kind === 'tuono') {
+      this.flash = Math.max(this.flash, 0.7);
+      for (let b = 0; b < 4; b++) { let x = rnd(-1.6, 1.6), z = z0 + rnd(-0.9, 0.9), y = 3.1; for (let i = 0; i < 34; i++) { const c = i % 3 ? COL.bolt : PAL[3]; this.spark(x, y, z, rnd(-0.15, 0.15), 0.2, rnd(-0.15, 0.15), c, 0.4 + rnd(0, 0.35)); this.spark(x + rnd(-0.02, 0.02), y - 0.05, z, 0, 0.1, 0, c, 0.4); x += rnd(-0.11, 0.11); z += rnd(-0.08, 0.08); y -= 0.1; } this.ring(x, 0.01, z, COL.bolt, 0.9, 0.5, true); }
+    } else if (kind === 'eclissi') {
+      this.eclipse = 1;
+      for (let i = 0; i < 5; i++) this.ring(0, 0.75, z0, i % 2 ? COL.gold : new THREE.Color(0xffffff), 0.75 + i * 0.16, 0.9 + i * 0.22, false);
+      for (let i = 0; i < 170; i++) { const a = i / 170 * 6.283, q = 0.62 + (i % 3) * 0.02; this.spark(Math.cos(a) * q, 0.75 + Math.sin(a) * q, z0, Math.cos(a) * rnd(0.2, 1.5), Math.sin(a) * rnd(0.2, 1.5) + 1.2, 0, i % 2 ? COL.gold : COL.none, rnd(0.8, 1.6)); }
     } else if (kind === 'sipario') {
       for (let i = 0; i < 240; i++) this.spark(rnd(-1.8, 1.8), rnd(1.3, 2.6), z0 + rnd(-0.9, 0.9), rnd(-0.3, 0.3), rnd(0.2, 1.6), rnd(-0.3, 0.3), PAL[i % 4], rnd(0.9, 1.5));
     }
@@ -1117,7 +1132,7 @@ export class Renderer {
     } else if (type === 'net') {
       this.netFlash = 1;
     } else if (type === 'point') {
-      this.ledPulse[d.w] = 1; this.cityFlash = 1;
+      this.ledPulse[d.w] = 1; this.cityFlash = 1; this.floorU.wave.value = 0; this.floorU.wc.value.copy(this.sideCol ? this.sideCol[d.w] : ME_COL).multiplyScalar(0.9);
       if (d.w === this.me) this.joy(this.joyKind || 'onda');
     } else if (type === 'wall') {
       this.ring(d.x, d.y, d.z, COL.back, 0.5, 0.35, false); this.wallHit = { x: d.x, y: d.y, t: 1 };
@@ -1349,11 +1364,13 @@ export class Renderer {
       // un solo pixel non valido, sfocato dal bagliore, diventa un quadrato nero: qui si ferma
       const hp = this.bloom.materialHighPassFilter;
       if (!/clamp\(texel/.test(hp.fragmentShader)) { hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv ); texel = clamp(texel, vec4(0.0), vec4(24.0)); if (!(texel.r + texel.g + texel.b >= 0.0)) texel = vec4(0.0, 0.0, 0.0, 1.0);'); hp.needsUpdate = true; }
+      // il bagliore è sfocato per natura: si calcola a risoluzione ridotta (q.bloom)
+      const full = this.bloom.setSize.bind(this.bloom); this.bloom.setSize = (a, c) => full(Math.max(64, a * (this.q.bloom || 0.5)), Math.max(64, c * (this.q.bloom || 0.5)));
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
       this.composerMsaa = this.q.msaa;
     }
-    this.bloom.enabled = this.q.bloom;
+    this.bloom.enabled = !!this.q.bloom;
     if (this.lineMats) this.lineMats.forEach((m) => m.resolution.set(w * pr, h * pr));
     this.composer.setPixelRatio(pr);
     this.composer.setSize(w, h);
@@ -1364,22 +1381,14 @@ export class Renderer {
   }
 
   // colore del bordo luminoso della racchetta (o 'rainbow' che cambia colore)
-  setSkin(p, color) {
-    const P = this.pads[p];
-    P.rainbow = color === 'rainbow';
-    if (!P.rainbow) P.col.set(color);
+  // id = una racchetta di look.js o un colore; aura = '' oppure un'aura
+  setSkin(p, id, aura = '', form = 3) {
+    const P = this.pads[p]; P.set(id, form); P.aura.set(aura, P.skin.a, P.skin.c);
   }
-
   setView(me, spectator = false) {
     this.me = me; this.camX = 0;
     // la propria racchetta è semitrasparente per non coprire la pallina
-    this.pads.forEach((P, p) => {
-      P.mats.forEach((m, i) => {
-        const ghost = p === me && !spectator;
-        m.opacity = ghost ? [0.18, 0.3, 0.5][i] : 1; m.depthWrite = !ghost;
-      });
-      P.col.copy(p === me ? ME_COL : OP_COL);
-    });
+    this.pads.forEach((P, p) => P.ghost(p === me && !spectator));
     // LED delle transenne: arancio dal mio lato, blu da quello avversario
     this.sideCol = [0, 1].map((p) => (p === me ? ME_COL : OP_COL));
   }
@@ -1472,6 +1481,8 @@ export class Renderer {
   render(game, dt) {
     this.time += dt;
     // nel menu, con la mappa pronta, si disegna la mappa del quartiere
+    // la vetrina della collezione copre tutto il resto
+    if (this.vetrina && this.vetrina.on) { this.r.toneMappingExposure = 1; this.watchPerf(dt); this.dirty = false; this.vetrina.frame(dt); return; }
     const map = !game && this.hub && this.hub.visible;
     if (map && !this.hub.active) {
       this.idleAcc = (this.idleAcc || 0) + dt;
@@ -1485,7 +1496,7 @@ export class Renderer {
       this.applyQuality(q);
     }
     this.dirty = false;
-    if (map) { this.hub.frame(dt); return; }
+    if (map) { this.r.toneMappingExposure = 1; this.hub.frame(dt); return; }
     this.updateCamera(game, dt);
     const on = !!game;
     this.beams.forEach((b) => { b.visible = !on; });
@@ -1533,8 +1544,9 @@ export class Renderer {
       this.ball.material.emissive.copy(COL.smash); this.ball.material.emissiveIntensity = 0.3 + p * 0.4;
     } else {
       this.halo.material.color.copy(this.spinColor).multiplyScalar(0.8);
-      this.halo.scale.setScalar(0.11);
-      this.ball.material.emissive.setRGB(1, 1, 1); this.ball.material.emissiveIntensity = 0.18;
+      if (this.ballGlow > 0.3) this.halo.material.color.lerp(this.ballCol, 0.5);
+      this.halo.scale.setScalar(this.dark ? 0.3 : 0.11 + Math.max(0, (this.ballGlow || 0) - 0.3) * 0.08);
+      this.ball.material.emissive.setRGB(1, 1, 1); this.ball.material.emissiveIntensity = (this.ballGlow || 0.18) + (this.dark ? 3 : 0);
     }
     // anello olografico mentre si aspetta il servizio
     const serving = game && game.phase === 'serve';
@@ -1581,17 +1593,16 @@ export class Renderer {
       if (Math.abs(P.roll) < need) P.roll = Math.sign(P.roll || sgn) * need;
       P.inner.position.set(0, 0, -sw * 0.1);
       P.inner.rotation.set(pitch, 0, P.roll);
-      P.flash = Math.max(0, P.flash - dt * 4);
       // racchetta "armata" per il super colpo: bordo dorato pulsante e scintille
       const armed = game && game.armed && game.armed[p];
       if (armed) {
         const k = 0.5 + 0.5 * Math.sin(this.time * 14);
-        P.rim.color.copy(COL.gold).multiplyScalar(2.5 + k * 3);
+        P.tick(dt, this.tmpCol.copy(COL.gold).multiplyScalar(2.5 + k * 3));
         if (Math.random() < 0.5) this.spark(pd.x + (Math.random() - 0.5) * 0.25, yv + (Math.random() - 0.3) * 0.25, pd.z, 0, 0.6, 0, COL.gold, 0.3);
       } else {
-        if (P.rainbow) P.col.setHSL((this.time * 0.22 + p * 0.5) % 1, 1, 0.55);
-        P.rim.color.copy(P.col).multiplyScalar(1.6 + P.flash * 4);
+        P.tick(dt);
       }
+      P.aura.tick(dt, (p === this.me ? 0.62 : 0.8) + this.heat * 0.5 + P.flash * 0.8);
       // in allenamento l'avversario è il lanciapalle
       if (game && game.tr && p !== this.me) P.group.visible = false;
       this.placeBlob(P.blob, pd.x, pd.y, pd.z, on);
@@ -1601,21 +1612,23 @@ export class Renderer {
     this.updateFx(dt);
     this.animateArena(dt);
 
-    this.bloom.strength = 0.5 + this.flash * 0.7;
+    // esultanza Eclissi: per un attimo si spegne tutto
+    this.eclipse = Math.max(0, (this.eclipse || 0) - dt * 0.55); this.r.toneMappingExposure = (this.dark ? 0.42 : 1) * (1 - 0.72 * Math.min(1, this.eclipse * 1.6));
+    this.bloom.strength = 0.5 + this.flash * 0.7 + this.eclipse * 0.9;
     this.composer.render(dt);
     this.flash = Math.max(0, this.flash - dt * 3);
   }
 
   updateTrail(visible, b, sp) {
     const H = this.hist, N = this.trailN;
-    H.unshift([b.x, b.y + BALL_VIS - R, b.z]);
-    const kind = this.mineShot ? this.trailKind || 'base' : 'base', M = kind === 'base' || kind === 'scintille' ? 30 : N;
+    const h0 = H.length >= N ? H.pop() : [0, 0, 0]; h0[0] = b.x; h0[1] = b.y + BALL_VIS - R; h0[2] = b.z; H.unshift(h0);
+    const kind = this.mineShot ? this.trailKind || 'base' : 'base', M = kind === 'base' || kind === 'scintille' ? 30 : N, two = kind === 'doppia' || kind === 'elica';
     while (H.length > N) H.pop();
     this.trail2.visible = false;
     this.trail.visible = visible && sp > 2.5 && H.length > 3;
     if (!this.trail.visible) { if (!visible) H.length = 0; return; }
     const cam = this.camera.position, pos = this.trailPos, col = this.trailCol;
-    const c = this.spinColor;
+    const c = this.spinColor, tc = this.trailTmp || (this.trailTmp = new THREE.Color());
     const bright = clamp(sp / 12, 0.4, 1.3);
     for (let i = 0; i < N; i++) {
       const p = H[Math.min(i, H.length - 1)];
@@ -1630,10 +1643,15 @@ export class Renderer {
       if (kind === 'cometa') w *= 1.25 + 0.9 * f;
       else if (kind === 'serpente') { off = Math.sin(i * 0.62 - this.time * 26) * 0.055 * Math.min(1, i / 9); w *= 1.1; }
       else if (kind === 'doppia') { off = 0.026 * Math.min(1, i / 4); w *= 0.55; }
+      else if (kind === 'elica') { off = Math.sin(i * 0.55 - this.time * 22) * 0.05 * Math.min(1, i / 5); w *= 0.62 + 0.35 * f; }
+      else if (kind === 'fulmine') { const q = Math.sin((i + Math.floor(this.time * 30) * 7.3) * 91.7) * 43758.5; off = (q - Math.floor(q) - 0.5) * 0.085 * Math.min(1, i / 3); w *= 0.45 + (i % 4 === 0 ? 0.5 : 0); }
+      else if (kind === 'pixel') w *= i % 4 < 2 ? 1.7 : 0;
+      else if (kind === 'treno') w *= i % 11 === 10 ? 0.12 : 1.25;
+      else if (kind === 'spettro') w *= 1.35;
       const nx = sx / l, ny = sy / l, nz = sz / l;
       sx = nx * w; sy = ny * w; sz = nz * w;
       const j = i * 6;
-      if (kind === 'doppia') {
+      if (two) {
         const q2 = this.trail2.geometry.attributes.position.array, a0 = p[0] - nx * off, a1 = p[1] - ny * off, a2 = p[2] - nz * off;
         q2[j] = a0 + sx; q2[j + 1] = a1 + sy; q2[j + 2] = a2 + sz; q2[j + 3] = a0 - sx; q2[j + 4] = a1 - sy; q2[j + 5] = a2 - sz;
       }
@@ -1641,11 +1659,14 @@ export class Renderer {
       pos[j] = ox + sx; pos[j + 1] = oy + sy; pos[j + 2] = oz + sz;
       pos[j + 3] = ox - sx; pos[j + 4] = oy - sy; pos[j + 5] = oz - sz;
       const k = f * f * bright * (i >= H.length ? 0 : 1);
-      col[j] = col[j + 3] = c.r * k; col[j + 1] = col[j + 4] = c.g * k; col[j + 2] = col[j + 5] = c.b * k;
+      if (kind === 'spettro') tc.setHSL((i / M * 0.85 + this.time * 0.5) % 1, 1, 0.55); else if (kind === 'treno') { if (i % 11 > 1 && i % 11 < 9 && i % 2) tc.setRGB(1.5, 1.05, 0.5); else tc.copy(c).multiplyScalar(0.45); }
+      else if (kind === 'elica') tc.setRGB(0.12, 1, 0.42).lerp(c, 0.25); else if (kind === 'fulmine') tc.setRGB(1, 1, 1).lerp(c, 0.45); else tc.copy(c);
+      col[j] = col[j + 3] = tc.r * k; col[j + 1] = col[j + 4] = tc.g * k; col[j + 2] = col[j + 5] = tc.b * k;
     }
     this.trail.geometry.attributes.position.needsUpdate = true;
     this.trail.geometry.attributes.color.needsUpdate = true;
-    if (kind === 'doppia') { this.trail2.visible = true; this.trail2.geometry.attributes.position.needsUpdate = true; }
+    if (two) { this.trail2.visible = true; this.trail2.geometry.attributes.position.needsUpdate = true; }
+    if (kind === 'elica' && Math.random() < 0.6) this.spark(b.x, b.y, b.z, (Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4, COL.lime, 0.35);
     if (kind === 'scintille') for (let i = 0; i < 2; i++) this.spark(b.x, b.y, b.z, (Math.random() - 0.5) * 0.7, Math.random() * 0.6, (Math.random() - 0.5) * 0.7, c, 0.25 + Math.random() * 0.3);
   }
 
@@ -1688,10 +1709,14 @@ export class Renderer {
       }
     }
     // più lo scambio è lungo, più l'arena si accende
-    const H = this.heat;
+    const H = this.heat, U = this.floorU; U.time.value = this.time; U.heat.value = H; U.k.value = this.dark ? 0.6 : 1; if (U.wave.value < 1) U.wave.value = Math.min(1, U.wave.value + dt * 1.1);
+    U.fogC.value.copy(this.scene.fog.color); U.fogD.value = this.scene.fog.density; if (this.sideCol) { U.c0.value.copy(this.sideCol[0]); U.c1.value.copy(this.sideCol[1]); }
     this.tierLine[0].color.setRGB(1, 1, 1).lerp(this.tmpCol.setRGB(1, 0.8, 0.45), H * 0.6).multiplyScalar(1 + H * 1.4);
     this.tierLine[1].color.setRGB(1, 1, 1).lerp(this.tmpCol.setRGB(1, 0.7, 0.95), H * 0.6).multiplyScalar(1 + H * 1.4);
-    if (this.city) { this.cityU.time.value += dt; if (this.city.userData.traffic) this.city.userData.traffic.move(dt); this.cityU.glow.value = H * 0.9 + (this.cityFlash = Math.max(0, (this.cityFlash || 0) - dt * 1.4)) * 0.8; }
+    if (this.city) {
+      const cam = this.camera, free = this.intro || this.cine || this.tv || this.me === 1;
+      this.hub.world.aim(this.city, free ? 0 : Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect) + 0.14);
+      this.cityU.px.value = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) / (innerHeight * this.lastPr); this.cityU.time.value += dt; if (this.city.userData.traffic) this.city.userData.traffic.move(dt); this.cityU.glow.value = H * 0.9 + (this.cityFlash = Math.max(0, (this.cityFlash || 0) - dt * 1.4)) * 0.8; }
     this.holoRing.rotation.y += dt * (0.15 + H * 1.2);
     this.holoRing.position.y = 2.9 + Math.sin(this.time * 0.6) * 0.06;
     this.netFlash = Math.max(0, (this.netFlash || 0) - dt * 3);

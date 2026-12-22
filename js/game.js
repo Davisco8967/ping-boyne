@@ -407,7 +407,7 @@ export class Game {
       : Math.min(this.rtt / 2, 0.25);
     const adv = Math.max(0, ago - this.debt);
     this.debt = Math.min(this.debt, ago);
-    P.advance(this.ball, adv * P.TIME_SCALE, (t, s) => this.onBallEvent(t, s));
+    P.advance(this.ball, adv * P.TIME_SCALE * P.ENV.ts, (t, s) => this.onBallEvent(t, s));
     // il piccolo salto che resta diventa uno scivolamento morbido
     const v = this.visOff, b = this.ball;
     v.x = v.y = v.z = 0;
@@ -428,7 +428,7 @@ export class Game {
   timeRate() {
     const r = this.rally, b = this.ball;
     if (this.mode !== 'online' || this.phase !== 'rally' || !r || r.over) return 1;
-    const TS = P.TIME_SCALE, me = this.me, op = this.other;
+    const TS = P.TIME_SCALE * P.ENV.ts, me = this.me, op = this.other;
     const toOp = b.vz * P.dirOf(me) > 0;
     if (toOp) {
       const dz = this.pads[op].z - b.z;
@@ -512,7 +512,7 @@ export class Game {
 
     const rate = this.timeRate();
     this.debt = Math.max(0, this.debt + dt * (1 - rate));
-    this.simAcc += dt * rate * P.TIME_SCALE;
+    this.simAcc += dt * rate * P.TIME_SCALE * P.ENV.ts;
     const vk = Math.exp(-dt / 0.09), v = this.visOff;
     v.x *= vk; v.y *= vk; v.z *= vk;
     while (this.simAcc >= P.DT) {
@@ -547,7 +547,7 @@ export class Game {
 
   stepSim(dt, input) {
     if (this.phase === 'serve') {
-      this.serveT += dt / P.TIME_SCALE;
+      this.serveT += dt / (P.TIME_SCALE * P.ENV.ts);
       this.placeHeldBall();
     } else {
       P.step(this.ball, dt, (t, s) => this.onBallEvent(t, s));

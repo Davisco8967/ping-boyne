@@ -17,19 +17,19 @@ export const LEVELS = {
 export const TOUR = [
   { id: 'leo', name: 'Leo', title: 'Il Principiante', base: 'facile', style: {}, place: 'chiesa-sant-ugo', where: "Parrocchia Sant'Ugo", zona: 'S1',
     desc: 'Rimanda quasi tutto, senza pretese. Per scaldarsi.' },
-  { id: 'greta', name: 'Greta', title: 'Il Muro', base: 'normale', style: { block: 0.55, move: 0.5, err: -0.03 }, place: 'pacinotti-archimede', where: 'Scuola Pacinotti', zona: 'S1',
+  { id: 'greta', name: 'Greta', title: 'Il Muro', base: 'facile', style: { mix: 0.6, block: 0.55, move: 0.3, err: -0.03 }, place: 'pacinotti-archimede', where: 'Scuola Pacinotti', zona: 'S1',
     desc: 'Difende tutto e sbaglia pochissimo: devi chiudere tu il punto.' },
-  { id: 'sara', name: 'Sara', title: "L'Angolo", base: 'normale', style: { aim: 0.82, side: 0.45, err: 0.01 }, place: 'parco-betulle', where: 'Parco delle Betulle', zona: 'S1',
+  { id: 'sara', name: 'Sara', title: "L'Angolo", base: 'normale', style: { ease: 0.35, aim: 0.8, side: 0.45, err: 0.01 }, place: 'parco-betulle', where: 'Parco delle Betulle', zona: 'S1',
     desc: 'Cerca sempre gli angoli: tieniti al centro e anticipa.' },
   { id: 'kenji', name: 'Kenji', title: 'Lo Spinner', base: 'normale', style: { spin: 1.3, side: 0.8, chop: 0.3 }, place: 'mercato-serpentara', where: 'Mercato Serpentara', zona: 'S2',
     desc: 'Effetti esagerati: guarda il colore della scia prima di colpire.' },
   { id: 'bruno', name: 'Bruno', title: 'Il Cannone', base: 'normale', style: { power: 1.14, smash: 1, err: 0.03 }, place: 'heaven', where: 'Heaven Bar', zona: 'S2',
     desc: 'Tira fortissimo e schiaccia appena può, ma rischia.' },
-  { id: 'nico', name: 'Nico', title: 'Il Treno', base: 'difficile', style: { power: 1.08, move: 0.3, spin: 0.9, err: 0.01 }, place: 'scarpata-ferrovia', where: 'Ferrovia', zona: 'bordo',
+  { id: 'nico', name: 'Nico', title: 'Il Treno', base: 'difficile', style: { ease: 0.6, power: 1.08, move: 0.3, spin: 0.9, err: 0.01 }, place: 'scarpata-ferrovia', where: 'Ferrovia', zona: 'bordo',
     desc: 'Ritmo altissimo: non ti lascia mai il tempo di respirare.' },
-  { id: 'mira', name: 'Mira', title: 'La Maga', base: 'difficile', style: { drop: 0.3, side: 0.6, aim: 0.86 }, place: 'parco-largo-labia', where: 'Largo Labia', zona: 'S2',
+  { id: 'mira', name: 'Mira', title: 'La Maga', base: 'difficile', style: { ease: 0.7, drop: 0.3, side: 0.6, aim: 0.86 }, place: 'parco-largo-labia', where: 'Largo Labia', zona: 'S2',
     desc: 'Smorzate, angoli impossibili e palle che curvano.' },
-  { id: 'dario', name: 'Dario', title: 'Il Contropiede', base: 'difficile', style: { block: 0.35, power: 1.1, chop: 0.25, err: 0.005 }, place: 'ma-supermercati', where: 'MA Supermercati', zona: 'S2',
+  { id: 'dario', name: 'Dario', title: 'Il Contropiede', base: 'difficile', style: { ease: 0.35, block: 0.35, power: 1.1, chop: 0.25, err: 0.005 }, place: 'ma-supermercati', where: 'MA Supermercati', zona: 'S2',
     desc: 'Aspetta il tuo errore e riparte fortissimo: varia sempre.' },
   { id: 'viktor', name: 'Viktor', title: 'Il Campione', base: 'difficile', style: { power: 1.06, spin: 1.12, move: 0.35, err: -0.004, smash: 0.6 }, place: 'semicerchio-musco', where: 'Il Semicerchio', zona: 'S2',
     desc: 'Il re della Serpentara. La finale si gioca al Semicerchio.' },
@@ -43,6 +43,9 @@ export class Cpu {
     this.p = p;
     const L = { ...(LEVELS[level] || LEVELS.normale) };
     const S = this.S = style || {};
+    // mix ed ease: a metà strada (0-1) verso il livello sopra o sotto, per una scala graduale
+    if (S.mix) { const up = level === 'facile' ? LEVELS.normale : LEVELS.difficile; for (const k in L) if (typeof L[k] === 'number') L[k] += (up[k] - L[k]) * S.mix; }
+    if (S.ease) { const dn = level === 'difficile' ? LEVELS.normale : LEVELS.facile; for (const k in L) if (typeof L[k] === 'number') L[k] += (dn[k] - L[k]) * S.ease; }
     if (S.move) L.move += S.move;
     if (S.err) L.err = Math.max(0.003, L.err + S.err);
     if (S.power) L.power *= S.power;

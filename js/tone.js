@@ -3,7 +3,12 @@
 // schiaccia a nero le tinte scure: un viola notte scelto a occhio diventava
 // una chiazza nera. `screen(hex)` fa il conto al contrario: dà il valore da
 // mettere nello shader perché sullo schermo esca proprio quel colore.
-import { Color } from './vendor/three.module.min.js';
+import { Color, Material } from './vendor/three.module.min.js';
+
+// Three.js disegna due volte i materiali trasparenti a due facce e, per farlo,
+// li ricontrolla da capo a ogni fotogramma: tempo perso e memoria da buttare
+// (i micro-scatti). Qui le due facce sono sempre uguali: basta una passata.
+Object.defineProperty(Material.prototype, 'forceSinglePass', { get: () => true, set() {}, configurable: true });
 
 const IN = [[0.59719, 0.35458, 0.04823], [0.076, 0.90834, 0.01566], [0.0284, 0.13383, 0.83777]];
 const OUT = [[1.60475, -0.53108, -0.07367], [-0.10208, 1.10813, -0.00605], [-0.00327, -0.07276, 1.07602]];

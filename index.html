@@ -36,6 +36,10 @@
 <link rel="modulepreload" href="js/profile.js">
 <link rel="modulepreload" href="js/hub.js">
 <link rel="modulepreload" href="js/world.js">
+<link rel="modulepreload" href="js/tone.js">
+<link rel="modulepreload" href="js/palazzi.js">
+<link rel="modulepreload" href="js/look.js">
+<link rel="modulepreload" href="js/vetrina.js">
 <link rel="modulepreload" href="js/places.js">
 <link rel="modulepreload" href="js/album.js">
 <link rel="modulepreload" href="js/progress.js">
@@ -117,7 +121,14 @@
   <div id="hubLabels"></div>
   <div class="hub-top"><button id="hubBack" class="round" aria-label="Indietro">&larr;</button><div class="hub-title">MAPPA<small>SERPENTARA</small></div></div>
   <div id="hubLegend"><span class="s1">SERPENTARA 1</span><span class="s2">SERPENTARA 2</span></div>
-  <div id="hubHint"></div>
+  <div id="hubHint" hidden></div>
+  <div id="hubNav">
+    <button id="hubNorth" aria-label="Rimetti il nord in alto" title="Nord in alto"><svg viewBox="0 0 24 24"><g id="hubNeedle"><path d="M12 3l4 9H8z" fill="#ff3dcb"/><path d="M12 21l4-9H8z" fill="#4a4580"/></g></svg></button>
+    <button id="hubIn" aria-label="Avvicina" title="Avvicina">+</button>
+    <button id="hubOut" aria-label="Allontana" title="Allontana">&minus;</button>
+    <button id="hubOrbit" aria-label="Premi e trascina per girare e inclinare la mappa" title="Premi e trascina: gira e inclina"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17c0-4 5-6.500 11-6.500s11 2.500 11 6.500-5 6.500-11 6.500"/><path d="M19.500 20l-4 3.500 4 3.500"/><circle cx="16" cy="17" r="1.600" fill="currentColor"/></svg><small>GIRA</small></button>
+  </div>
+  <button id="hubPal" class="palbtn" title="Prossimo palazzo da conquistare (C)"></button>
   <button id="hubRadar" class="radarbtn" hidden><i></i>Segnali <b id="hubRadarN">0</b></button>
   <div id="hubCard" class="hcard" hidden>
     <button id="hubClose" class="hclose" aria-label="Chiudi">&times;</button>
@@ -167,11 +178,14 @@
     <div class="tiles">
       <button id="btnPlay"><b>Partita veloce</b><small id="playSub"></small></button>
       <button id="btnDaily"><b>Sfida del giorno</b><small id="dailySub"></small></button>
+      <button id="btnPal"><b>Palazzi</b><small id="palSub"></small></button>
       <button id="btnCup"><b>Torneo</b><small id="cupSub"></small></button>
       <button id="btnTrain"><b>Allenamento</b><small id="bestTrain">bersagli, 60 secondi</small></button>
       <button id="btnAlbum"><b>Album</b><small id="albumSub"></small></button>
-      <button id="btnShop"><b>Negozio</b><small id="shopSub"></small></button>
+      <button id="btnShop"><b>Collezione</b><small id="shopSub"></small></button>
+      <button id="btnFeats"><b>Imprese</b><small id="featSub"></small></button>
     </div>
+    <div id="goalBox"></div>
     <div class="missions" id="missions"></div>
 
     <section class="block" id="onlineBlock" hidden>
@@ -231,12 +245,22 @@
     <div id="albumGrid" class="cards"></div>
   </div>
 
-  <div class="menu-panel wide" id="menuShop" hidden>
+  <div class="menu-panel wide coll" id="menuShop" hidden>
+    <div class="coll-top"><button class="back link" data-back>&larr; Indietro</button><span class="tok" id="shopTokens">0</span></div>
+    <div class="coll-stage" id="collStage"></div>
+    <div class="coll-info" id="collInfo"></div>
+    <div class="coll-list">
+      <div id="shopTabs" class="tabs"></div>
+      <div id="shopGrid" class="items"></div>
+      <p class="small-t left">I gettoni si guadagnano solo giocando. Niente acquisti e niente estrazioni: ogni oggetto dice come si ottiene, e la rarità dice quanto è difficile.</p>
+    </div>
+  </div>
+
+  <div class="menu-panel wide" id="menuFeats" hidden>
     <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Negozio <span class="tok" id="shopTokens">0</span></h2>
-    <div id="shopTabs" class="tabs"></div>
-    <div id="shopGrid" class="items"></div>
-    <p class="small-t left">I gettoni si guadagnano solo giocando: partite, sfide, missioni e figurine.</p>
+    <h2>Imprese <small id="featCount"></small></h2>
+    <p class="small-t left">Ogni impresa sblocca un oggetto che non si può comprare. Gli oggetti rari si aprono dal livello 6, gli epici dal 14, i leggendari dal 24, i mitici dal 35: se compi l'impresa prima, l'oggetto ti aspetta.</p>
+    <div id="featList"></div>
   </div>
 
   <div class="menu-panel" id="menuProfile" hidden>
@@ -327,6 +351,8 @@
       <p><b>Servizio</b>: tieni premuto (mouse, spazio o levetta sul telefono), trascina per l'effetto e guarda l'anteprima, rilascia.</p>
       <p><b>Arcade</b>: giocando bene si carica la barra <b>SUPER</b>. Quando è piena premi <b>E</b>, <b>Shift</b>, il tasto destro del mouse o il pulsante SUPER: il colpo dopo è speciale e il gesto sceglie quale. Avanti = <b>Fulmine</b> (velocissimo), di lato = <b>Boomerang</b> (curva enorme), indietro = <b>Fantasma</b> (sparisce dopo la rete).</p>
       <p><b>Mappa</b>: nove luoghi della Serpentara, ognuno con un campione e un mini-gioco. Fino a 6 stelle per luogo.</p>
+      <p><b>Palazzi</b>: scegli casa tua sulla mappa, poi conquista i palazzi vicini giocando sul loro tetto (tasto <b>C</b> per il prossimo). Il grado, da I a V, dice quanto è forte chi difende; alcuni tetti hanno una regola tutta loro, dal vento al blackout. Le vie sono quelle vere; il numero del palazzo lo dà il gioco, non è il civico.</p>
+      <p><b>Collezione</b>: racchette, aure, scie, palline, tavoli, esultanze e titoli in cinque rarità, che si aprono salendo di livello. Quelli più rari si sbloccano solo con le <b>imprese</b>. Le racchette nascono spente: vincendo con loro passano alla forma II e alla III. Ogni oggetto aggiunge punti <b>Aura</b> al profilo.</p>
       <p><b>Segnali</b>: dopo ogni partita sulla mappa compaiono delle figurine. Tasto <b>R</b> o pulsante "Segnali" per trovarle, un tocco per raccoglierle. Con una serie completa si sbloccano premi speciali.</p>
       <p><b>Sfida del giorno</b>: ogni giorno un mini-gioco con le stesse palle per tutti. Con "Sfida un amico" mandi un link: giocherà le tue stesse palle.</p>
       <p><b>Torneo</b>: otto giocatori, partite a 7. Si apre dopo quattro campioni battuti.</p>
@@ -344,6 +370,16 @@
       <p><b>Crediti</b>: grafica 3D con Three.js (licenza MIT). Caratteri Orbitron e Chakra Petch (SIL Open Font License 1.1). Suoni e musica generati dal gioco stesso.</p>
       <p><b>Mappa</b>: dati cartografici © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Open Database License). Terreno: TINITALY/1.1 DEM, INGV, Tarquini e altri (2023), <a href="https://doi.org/10.13127/tinitaly/1.1" target="_blank" rel="noopener">doi:10.13127/tinitaly/1.1</a>, licenza CC BY 4.0 (quote ricampionate e modificate). Elaborazione: progetto Serpentara 3D. <b>Album</b>: notizie sugli artisti dalle voci di Wikipedia in italiano (CC BY-SA 4.0), riassunte.</p>
     </div>
+  </div>
+</div>
+
+<div id="unlock" class="overlay" hidden>
+  <div class="unlock">
+    <div class="uk" id="unlockRar"></div>
+    <h2 id="unlockName"></h2>
+    <p id="unlockText"></p>
+    <div class="ua" id="unlockAura"></div>
+    <div class="row"><button id="unlockUse" class="primary">Usa subito</button><button id="unlockOk" class="ghost">Avanti</button></div>
   </div>
 </div>
 

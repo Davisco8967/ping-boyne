@@ -17,100 +17,195 @@ const BASE = 'map/';
 export const ZONES = { S1: 0, S2: 1 };
 export const ZCOL = ['#ff3dcb', '#2ef2ff', '#8a5cff'];
 
-// Tinte del suolo, come si vedono sullo schermo. Le strade sono più chiare del
-// terreno: così si leggono come strade e non come buchi nella mappa.
+// Tinte del suolo, come si vedono sullo schermo: notte, asfalto bagnato. La
+// luce non sta nelle tinte: arriva dai palazzi e dai lampioni (vedi `area`).
 const FLAT = {
-  strade_carreggiate: 0x46427a, strade_marciapiedi: 0x2f2a58, strade_parcheggi: 0x3a3569, strade_piazze: 0x4a3a7a,
-  strade_scalinate: 0x5a4a94, strade_sentieri: 0x35506e, strade_ponti: 0x4d4885, ferrovia_massicciata: 0x373060,
-  verde_parchi: 0x14493a, verde_campi: 0x1c6b41, verde_aree_gioco: 0x5a3488, acqua: 0x1766ad,
+  strade_parcheggi: 0x100e2a, strade_piazze: 0x170f36, strade_ponti: 0x18163a, ferrovia_massicciata: 0x131028,
+  verde_parchi: 0x08211f, verde_campi: 0x0c3328, verde_aree_gioco: 0x24133c, acqua: 0x0a2f52,
 };
+// quanto riflettono la luce dei neon: l'asfalto bagnato più di tutti
+const GLOSS = { strade_parcheggi: 0.9, strade_piazze: 1.1, strade_ponti: 1.1, verde_parchi: 0.45, verde_campi: 0.4, ferrovia_massicciata: 0.4, acqua: 1.3 };
 const LINES = {
-  linee_cordoli: [0x8a5cff, 0.5], linee_scalinate: [0x8a5cff, 0.7], linee_ponti: [0x2ef2ff, 0.8],
-  linee_campi: [0xb8ff3c, 0.9], ferrovia_binari: [0x2ef2ff, 0.55], acqua: [0x2ef2ff, 0.5],
+  linee_ponti: [0x2ef2ff, 1],
+  linee_campi: [0xb8ff3c, 0.95], ferrovia_binari: [0x2ef2ff, 0.42], acqua: [0x2ef2ff, 0.8],
 };
 // muri e tetti: Serpentara 1 (magenta), Serpentara 2 (ciano), il resto di Roma
-const WALL = [0x43285f, 0x1f4166, 0x332c60], ROOF = [0x6a3f86, 0x2f6a92, 0x453c78];
-export const FOG = 0x1b1344;
-// Pulizia: quello che non serve al gioco non si carica.
-const SKIP_MAT = new Set(['linee_segnaletica', 'linee_fondale', 'ferrovia_carri']);
+const WALL = [0x1c1033, 0x0d1c36, 0x0f0c26], ROOF = [0x241443, 0x0c2140, 0x131030];
+export const FOG = 0x080516;
+// Pulizia: quello che non serve al gioco non si carica. Le superfici delle
+// strade del modello sono piene di buchi e spigoli sbagliati: al loro posto ci
+// sono nastri puliti, disegnati dalle linee centrali vere (vedi roads()).
+const SKIP_MAT = new Set(['linee_segnaletica', 'linee_fondale', 'ferrovia_carri', 'strade_carreggiate', 'strade_marciapiedi', 'strade_sentieri', 'strade_scalinate', 'linee_cordoli', 'linee_scalinate']);
+// mezza carreggiata in metri e classe: 0 principale, 1 di quartiere, 2 di servizio, 3 a piedi
+const ROADS = { primary: [6.2, 0], primary_link: [3.4, 0], tertiary: [4.4, 0], tertiary_link: [3.2, 0], residential: [3.3, 1], unclassified: [3.3, 1], service: [2.1, 2], footway: [0.8, 3], path: [0.8, 3], pedestrian: [2, 3], steps: [1.4, 3] };
 const SKIP_BUILD = /orti|capann|casett|cabina|pensilin|manufatto|casotto|baracc|container/;
 const WEST = -800;     // oltre c'è lo scalo merci: un groviglio di binari fuori zona
 // ordine degli strati a terra (dal basso): ognuno vince su quello sotto, niente sfarfallio
-const LAYER = { verde_parchi: 1, verde_campi: 2, verde_aree_gioco: 2, acqua: 2, strade_sentieri: 3, ferrovia_massicciata: 3,
-  strade_carreggiate: 4, strade_parcheggi: 4, strade_piazze: 5, strade_marciapiedi: 6, strade_scalinate: 7 };
+const LAYER = { verde_parchi: 1, verde_campi: 2, verde_aree_gioco: 2, acqua: 2, ferrovia_massicciata: 3, strade_parcheggi: 4, strade_piazze: 5 };
 // La mappa si disegna a strati, dal basso verso l'alto, prima di tutto il resto
 // della scena. Gli strati a terra non scrivono la profondità: fra loro vince
 // sempre l'ultimo, su qualunque scheda video.
 const ORDER = { terreno: -40, strade_ponti: -30, linee_ponti: -29, edifici_volumi: -28, fondale_edifici: -28, edifici_finestre: -27, edifici_linee: -26, alberi: -25 };
 const SOLID = new Set(['terreno', 'strade_ponti', 'edifici_volumi', 'fondale_edifici', 'edifici_finestre', 'edifici_linee', 'linee_ponti']);
+const AREA = 500, APX = 4;                                    // luce al suolo: 500 x 500 punti da 4 m
+const CELL = { x0: -650, z0: -600, W: 1300, H: 1200 };      // griglia di 2 m
 const SERVICE = /^(bordo|s1|s2)-altri/;
 export const hash = (i) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
 
 // ------------------------------------------------------------------ shader
-// aData: zona, complesso, valore 0..1 (altezza, tipo di linea o finestra).
+// aData: zona, palazzo (byte basso), valore 0..1 (altezza, tipo di linea o
+// finestra), palazzo (byte alto). `own` è una riga di pixel, uno per palazzo:
+// rosso = conquistato, verde = scelto.
 // `near` avvicina il punto alla camera lungo la linea di vista: sullo schermo
 // non si sposta di un pixel, ma vince di sicuro su quello a cui è appoggiato.
 // PAD: rettangolo del campo dove il quartiere non si disegna.
-const COMMON = `uniform vec3 fogC; uniform float fogD, sel, time, lod, glow; uniform vec2 pad;
+const COMMON = `uniform vec3 fogC; uniform float fogD, time, lod, glow; uniform vec2 pad; uniform sampler2D area;
   vec3 fogMix(vec3 c, vec3 w){ float d = length(w - cameraPosition); return mix(c, fogC, 1.0 - exp(-fogD * fogD * d * d)); }
-  vec3 tint(float z){ return z < 0.5 ? vec3(1.0, 0.24, 0.8) : (z < 1.5 ? vec3(0.18, 0.95, 1.0) : vec3(0.54, 0.36, 1.0)); }
+  const vec3 MINE = vec3(0.42, 1.0, 0.04), CS1 = vec3(1.0, 0.045, 0.58), CS2 = vec3(0.02, 0.78, 1.0);
+  vec3 tint(float z){ return z < 0.5 ? CS1 : (z < 1.5 ? CS2 : vec3(0.22, 0.10, 0.95)); }
+  // luce al suolo (r = neon della S1, g = neon della S2, a = lampioni) e
+  // quartiere (b = 1 dentro la Serpentara, 0 fuori), in un'unica texture
+  vec4 areaAt(vec2 p){ return texture2D(area, p / 2000.0 + 0.5); }
+  vec3 spill(vec4 a){ return CS1 * a.r * 0.30 + CS2 * a.g * 0.22 + vec3(1.0, 0.42, 0.12) * a.a * 0.22; }
+  float inside(vec4 a){
+    #ifdef PAD
+      return 1.0;
+    #else
+      return a.b;
+    #endif
+  }
+  // onda radar che parte dal centro del quartiere
+  float sweep(vec2 p){
+    #ifdef PAD
+      return 0.0;
+    #else
+      float r = mod(time * 170.0, 3000.0), d = length(p - vec2(20.0, -190.0)); return step(d, r) * exp(-max(r - d, 0.0) * 0.16) * (1.0 - smoothstep(500.0, 1050.0, d));
+    #endif
+  }
+  float ln(float v){ return 1.0 - min(abs(fract(v - 0.5) - 0.5) / max(fwidth(v), 0.0001), 1.0); }
   void cutPad(vec3 w){
     #ifdef PAD
       if (abs(w.x) < pad.x && abs(w.z) < pad.y) discard;
     #endif
   }`;
-const VERT = `attribute vec4 aData; uniform float sel; uniform vec2 near;
-  varying vec3 w; varying float vZone; varying float vSel; varying float vRnd;
+const VERT = `attribute vec4 aData; uniform vec2 near; uniform sampler2D own;
+  varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; varying float vWin;
   #ifdef NORMALS
     attribute vec3 aNor; varying vec3 vNor;
   #endif
-  void main(){ vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; vZone = aData.x; vRnd = aData.z / 255.0;
-    vSel = (sel > 0.5 && abs(aData.y - sel) < 0.5) ? 1.0 : 0.0;
+  void main(){ vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; q = position; vWin = step(3.5, aData.x); vZone = aData.x - 4.0 * vWin; vRnd = aData.z / 255.0;
+    vec4 st = texelFetch(own, ivec2(int(aData.y + aData.w * 256.0 + 0.5), 0), 0); vOwn = st.r; vSel = st.g;
     #ifdef NORMALS
-      vNor = mat3(modelMatrix) * aNor;
+      vNor = aNor;
     #endif
     vec4 mv = viewMatrix * p; float d = max(length(mv.xyz), 0.001); mv.xyz *= 1.0 - min(near.x * d, near.y) / d;
     gl_Position = projectionMatrix * mv; }`;
 const FRAG = {
-  // volumi: facce piene con luce di luna, più chiare in alto; vRnd = altezza / 50 m
-  build: `varying vec3 w; varying float vZone; varying float vSel; varying float vRnd; varying vec3 vNor;
-    uniform vec3 wall[3]; uniform vec3 roof[3];
+  // volumi: corpi scuri. In basso li accendono i neon della strada, in alto la
+  // notte. Dove il modello non ha finestre vere se ne disegnano di finte (vWin)
+  build: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; varying float vWin; varying vec3 vNor;
+    uniform vec3 mine; uniform vec3 wall[3]; uniform vec3 roof[3];
+    float rnd(vec2 p){ vec3 k = fract(vec3(p.xyx) * 0.1031); k += dot(k, k.yzx + 33.33); return fract((k.x + k.y) * k.z); }
     void main(){ int z = int(vZone + 0.5); vec3 a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]), b = z == 0 ? roof[0] : (z == 1 ? roof[1] : roof[2]);
-      float l = max(dot(vNor, vec3(0.46, 0.76, 0.46)), 0.0), s = 0.5 + 0.5 * vNor.x;
-      vec3 col = vNor.y > 0.6 ? b : a * (0.62 + 0.55 * l + 0.28 * s) * mix(0.8, 1.25, clamp(vRnd * 1.6, 0.0, 1.0));
-      col += tint(vZone) * vSel * (0.14 + 0.06 * sin(time * 4.0));
-      gl_FragColor = vec4(fogMix(col, w), 1.0); }`,
-  // linee: vRnd = 1 bordi dei tetti e spigoli, 0 dettagli delle facciate, che
-  // da lontano si spengono (altrimenti il palazzo diventa una macchia)
-  line: `varying vec3 w; varying float vZone; varying float vSel; varying float vRnd; uniform vec3 wall[3];
-    void main(){ int z = int(vZone + 0.5); vec3 t = tint(vZone), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]); float d = length(w - cameraPosition) * lod;
-      float k = vRnd > 0.5 ? mix(0.95, 0.6, smoothstep(300.0, 1500.0, d)) : mix(0.42, 0.0, smoothstep(90.0, 480.0, d));
-      vec3 col = mix(a, t * 0.95, k) * (1.0 + glow) + t * vSel * (vRnd > 0.5 ? 1.2 : 0.35);
-      gl_FragColor = vec4(fogMix(col, w), 1.0); }`,
-  // finestre: una su due accesa (calda, ciano o magenta), qualcuna cambia ogni tanto
-  win: `varying vec3 w; varying float vZone; varying float vSel; varying float vRnd; uniform vec3 off;
-    void main(){ float r = vRnd, on = step(0.52, fract(r * 7.31 + floor(time * 0.04 + r * 50.0) * 0.137)), c = fract(r * 3.7);
-      vec3 lit = c < 0.68 ? vec3(1.0, 0.62, 0.3) : (c < 0.88 ? vec3(0.2, 0.9, 1.0) : vec3(1.0, 0.3, 0.8));
-      vec3 col = mix(off, lit * (0.55 + 0.9 * fract(r * 13.1)) * (1.0 + glow * 0.8), on) + tint(vZone) * vSel * 0.2;
-      gl_FragColor = vec4(fogMix(col, w), 1.0); }`,
-  // terreno: luce radente che fa leggere la collina e una griglia di 50 m
-  ground: `varying vec3 w; varying vec3 vNor; uniform vec3 base, grid;
-    float ln(float v){ return 1.0 - min(abs(fract(v - 0.5) - 0.5) / max(fwidth(v), 0.0001), 1.0); }
-    void main(){ cutPad(w); float d = length(w - cameraPosition), l = dot(vNor / max(length(vNor), 0.001), vec3(-0.58, 0.56, -0.58));
-      vec3 col = base * clamp(0.62 + 0.75 * l, 0.55, 1.6);
+      float o = step(0.5, vOwn), h = vRnd * 50.0; a = mix(a, mine * 0.34, o); b = mix(b, mine * 0.6, o);
+      vec4 A = areaAt(q.xz); float in0 = inside(A); vec3 t = mix(tint(vZone), MINE, o), col;
+      if (vNor.y > 0.6) { vec2 g = abs(fract(q.xz / 12.0) - 0.5); float dd = length(w - cameraPosition) * lod, e = (1.0 - smoothstep(200.0, 900.0, dd));
+        col = b * (0.6 + 0.3 * rnd(floor(q.xz / 12.0))) + spill(A) * 0.035 + t * e * (0.10 * max(ln(q.x / 12.0), ln(q.z / 12.0)) + 0.16 * (1.0 - smoothstep(0.0, 0.035, max(g.x, g.y) - 0.0))); }
+      else {
+        float l = max(dot(vNor, vec3(0.62, 0.45, 0.64)), 0.0);
+        float foot = 0.26;
+        #ifdef PAD
+          // da terra: pannelli con giunti luminosi, così anche i muri ciechi hanno un disegno
+          vec2 pu = vec2(dot(q.xz, normalize(vec2(-vNor.z, vNor.x) + 0.0001)) / 4.0, h / 3.2); float pn = rnd(floor(pu) + 3.0); foot = 0.05;
+          a *= 0.65 + 0.7 * pn; a += t * (0.10 * max(ln(pu.x), ln(pu.y)) + 0.14 * step(0.965, pn) * step(0.5, fract(pu.y * 6.0))) * (1.0 - smoothstep(60.0, 220.0, length(w - cameraPosition)));
+        #endif
+        col = a * (0.62 + 0.9 * l) + t * (foot * exp(-h * 0.17) + 0.045 * smoothstep(8.0, 36.0, h)) + vec3(1.0, 0.42, 0.12) * A.a * 0.14 * exp(-h * 0.3);
+        if (vWin > 0.5) {
+          vec2 u = vec2(dot(q.xz, normalize(vec2(-vNor.z, vNor.x) + 0.0001)) / 3.1, h / 3.1), f = fract(u), c = floor(u), fw = fwidth(u);
+          float r = rnd(c + floor(vNor.xz * 5.0) * 17.0), k = step(0.24, f.x) * step(f.x, 0.72) * step(0.3, f.y) * step(f.y, 0.78) * (1.0 - smoothstep(0.35, 0.8, max(fw.x, fw.y))) * step(1.2, h);
+          vec3 lit = r > 0.93 ? tint(vZone) : vec3(1.0, 0.46, 0.13);
+          col = mix(col, step(0.74, r) * lit * (0.3 + 0.5 * fract(r * 17.0)) + a * 0.5, k * (0.35 + 0.65 * in0));
+        }
+      }
+      col += t * vSel * (0.20 + 0.08 * sin(time * 4.0)) + MINE * o * 0.09 * smoothstep(0.9, 1.0, sin(q.y * 0.35 - time * 1.6)) + t * sweep(q.xz) * 0.12;
+      gl_FragColor = vec4(fogMix(mix(fogC, col, 0.06 + 0.94 * in0), w), 1.0); }`,
+  // linee: vRnd = 1 bordi dei tetti e spigoli (tubi al neon), 0 dettagli delle
+  // facciate, che da lontano si spengono
+  line: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; uniform vec3 wall[3];
+    void main(){ int z = int(vZone + 0.5); vec3 t = mix(tint(vZone), MINE, step(0.5, vOwn)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]); float d = length(w - cameraPosition) * lod;
+      float k = vRnd > 0.5 ? mix(1.5, 0.62, smoothstep(250.0, 1500.0, d)) : mix(0.26, 0.0, smoothstep(90.0, 460.0, d));
+      vec3 col = mix(a, t, min(k, 1.0)) * max(k, 1.0) * (1.0 + glow) + t * (vSel * (vRnd > 0.5 ? 1.4 : 0.3) + sweep(q.xz) * 1.2 * vRnd);
+      gl_FragColor = vec4(fogMix(mix(fogC, col, inside(areaAt(q.xz))), w), 1.0); }`,
+  // finestre: poco più di una su tre accesa (calda, ciano o magenta); da
+  // lontano si confondono con la facciata invece di sfarfallare
+  win: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; uniform vec3 off; uniform vec3 wall[3];
+    void main(){ float r = vRnd, on = step(0.62, fract(r * 7.31 + floor(time * 0.04 + r * 50.0) * 0.137)), c = fract(r * 3.7), d = length(w - cameraPosition) * lod; int z = int(vZone + 0.5);
+      vec3 lit = c < 0.70 ? vec3(1.0, 0.46, 0.13) : (c < 0.88 ? vec3(0.04, 0.75, 1.0) : vec3(1.0, 0.06, 0.6)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]);
+      vec3 col = mix(off, lit * (0.45 + 1.05 * fract(r * 13.1)) * (1.0 + glow * 0.8), on) + tint(vZone) * vSel * 0.2;
+      col = mix(col, a, smoothstep(520.0, 860.0, d));
+      gl_FragColor = vec4(fogMix(mix(fogC, col, inside(areaAt(q.xz))), w), 1.0); }`,
+  // terreno: curve di livello al neon ogni 4 m (la collina è quella vera)
+  ground: `varying vec3 w; varying vec3 q; varying vec3 vNor; uniform vec3 base, grid;
+    void main(){ cutPad(w); vec4 A = areaAt(q.xz); float d = length(w - cameraPosition), in0 = inside(A), l = dot(vNor / max(length(vNor), 0.001), vec3(-0.58, 0.56, -0.58));
+      vec3 col = base * clamp(0.7 + 0.6 * l, 0.7, 1.4) + spill(A) * 0.8;
       #ifndef PAD
-        col = mix(col, grid, max(ln(w.x / 50.0), ln(w.z / 50.0)) * 0.5 * smoothstep(1500.0, 200.0, d));
+        col = mix(col, grid, ln(q.y / 4.0) * 0.5 * (1.0 - smoothstep(200.0, 1500.0, d)));
+        col += grid * max(ln(q.x / 50.0), ln(q.z / 50.0)) * (0.12 + 0.5 * (1.0 - in0)) * (1.0 - smoothstep(300.0, 1700.0, d));
+        col += vec3(0.10, 0.25, 1.0) * sweep(q.xz) * 0.14;
       #endif
-      gl_FragColor = vec4(fogMix(col, w), 1.0); }`,
-  flat: `varying vec3 w; uniform vec3 color; void main(){ cutPad(w); gl_FragColor = vec4(fogMix(color, w), 1.0); }`,
+      gl_FragColor = vec4(fogMix(mix(fogC, col, in0), w), 1.0); }`,
+  // superfici piatte: strade, prati, piazze, con il riflesso dei neon
+  flat: `varying vec3 w; varying vec3 q; uniform vec3 color; uniform float gloss;
+    void main(){ cutPad(w); vec4 A = areaAt(q.xz); vec3 col = color + spill(A) * gloss;
+      if (gloss > 0.0) col += vec3(0.10, 0.25, 1.0) * sweep(q.xz) * 0.14;
+      gl_FragColor = vec4(fogMix(mix(fogC, col, inside(A)), w), 1.0); }`,
 };
+// strade: nastri attorno alla linea centrale. Un solo oggetto, con i triangoli
+// in quest'ordine: marciapiedi, bordi al neon, asfalto. L'asfalto copre i bordi
+// delle strade che incrocia, così gli incroci si aprono da soli.
+// aRoad: metri lungo la strada, mezza larghezza, strato, classe
+const ROAD_VERT = `attribute vec3 aDir; attribute vec4 aRoad; uniform vec2 near; uniform float px;
+  varying vec3 w; varying vec3 q; varying vec3 r; varying float v; varying float m1;
+  void main(){ vec3 c = (modelMatrix * vec4(position, 1.0)).xyz; float d0 = length(c - cameraPosition), m = d0 * px, cl = aRoad.w; m1 = m;
+    float seen = cl < 0.5 ? 1.0 : (1.0 - smoothstep(cl < 1.5 ? 3.0 : 1.1, cl < 1.5 ? 4.5 : 1.8, m));
+    float e = cl < 0.5 ? max(0.75, m * 1.5) : max(0.5, m * (cl < 1.5 ? 1.15 : 0.9)), h = aRoad.y;
+    if (aRoad.z < 0.5) h += e + 2.4; else if (aRoad.z < 1.5) h += e;
+    if (cl > 2.5) h = max(h, m * 0.7);
+    vec4 p = modelMatrix * vec4(position + vec3(aDir.x, 0.0, aDir.y) * h * seen, 1.0); w = p.xyz; q = position + vec3(aDir.x, 0.0, aDir.y) * h; r = aRoad.xzw; v = aDir.z * h;
+    vec4 mv = viewMatrix * p; float d = max(length(mv.xyz), 0.001); mv.xyz *= 1.0 - min(near.x * d, near.y) / d; gl_Position = projectionMatrix * mv; }`;
+const ROAD_FRAG = `uniform vec3 asphalt, walk; varying vec3 w; varying vec3 q; varying vec3 r; varying float v; varying float m1;
+  void main(){ cutPad(w); vec4 A = areaAt(q.xz); vec3 col; float cl = r.z;
+    if (r.y < 0.5) col = walk + spill(A) * 0.8;
+    else if (r.y < 1.5) {
+      float s = fract(r.x / 260.0 - time * (cl < 0.5 ? 0.11 : 0.07)), run = pow(s, 26.0);
+      col = cl < 0.5 ? vec3(0.34, 0.12, 1.0) * 1.15 + vec3(0.55, 0.75, 1.0) * run * 2.4 : (cl < 1.5 ? vec3(0.20, 0.09, 0.85) * 0.85 + vec3(0.3, 0.5, 1.0) * run * 1.1 : vec3(0.12, 0.07, 0.55) * 0.6);
+    } else if (cl > 2.5) col = mix(walk * 1.5, vec3(0.05, 0.42, 0.42), 0.16 + 0.34 * step(0.5, fract(r.x / 5.0)) * (1.0 - smoothstep(0.5, 1.6, m1))) + spill(A) * 0.7;
+    else {
+      col = asphalt * (1.0 + 0.25 * cos(v * 0.5)) + spill(A) * 1.2;
+      if (cl < 0.5) col += vec3(0.5, 0.55, 0.9) * 0.5 * step(0.45, fract(r.x / 9.0)) * (1.0 - smoothstep(0.10, 0.10 + m1, abs(v))) * (1.0 - smoothstep(0.25, 1.0, m1));
+    }
+    if (r.y > 1.5 || r.y < 0.5) col += vec3(0.10, 0.25, 1.0) * sweep(q.xz) * 0.14;
+    gl_FragColor = vec4(fogMix(mix(fogC, col, inside(A)), w), 1.0); }`;
+// toglie i punti che non cambiano la forma: 25 cm in pianta, 35 cm in quota
+function thin(P) {
+  const keep = new Uint8Array(P.length), todo = [[0, P.length - 1]]; keep[0] = keep[P.length - 1] = 1;
+  while (todo.length) {
+    const [a, b] = todo.pop(), A = P[a], B = P[b], dx = B[0] - A[0], dz = B[1] - A[1], L = dx * dx + dz * dz || 1; let w = 1, at = -1;
+    for (let i = a + 1; i < b; i++) {
+      const p = P[i], t = Math.max(0, Math.min(1, ((p[0] - A[0]) * dx + (p[1] - A[1]) * dz) / L)), e = Math.max(Math.hypot(p[0] - A[0] - dx * t, p[1] - A[1] - dz * t) / 0.25, Math.abs(p[2] - A[2] - (B[2] - A[2]) * t) / 0.35);
+      if (e > w) { w = e; at = i; }
+    }
+    if (at > 0) { keep[at] = 1; todo.push([a, at], [at, b]); }
+  }
+  return P.filter((p, i) => keep[i]);
+}
 // alberi: cartelli rivolti verso la camera con una chioma disegnata
-const TREE_VERT = `attribute vec3 iPos; attribute vec3 iSize; varying vec2 u; varying vec3 w; varying float r;
-  void main(){ vec4 c = modelMatrix * vec4(iPos + vec3(0.0, iSize.x * 0.5, 0.0), 1.0); w = c.xyz; u = uv; r = iSize.z;
+const TREE_VERT = `attribute vec3 iPos; attribute vec3 iSize; varying vec2 u; varying vec3 w; varying float r; varying vec2 q;
+  void main(){ q = iPos.xz; vec4 c = modelMatrix * vec4(iPos + vec3(0.0, iSize.x * 0.5, 0.0), 1.0); w = c.xyz; u = uv; r = iSize.z;
     vec4 mv = viewMatrix * c; mv.xy += position.xy * vec2(iSize.z > 0.5 ? max(iSize.y * 2.4, iSize.x * 0.8) : max(iSize.y * 2.6, iSize.x * 0.95), iSize.x); gl_Position = projectionMatrix * mv; }`;
-const TREE_FRAG = `uniform sampler2D map; uniform vec3 leafA, leafB; varying vec2 u; varying vec3 w; varying float r;
+const TREE_FRAG = `uniform sampler2D map; uniform vec3 leafA, leafB; varying vec2 u; varying vec3 w; varying float r; varying vec2 q;
   void main(){ cutPad(w); vec4 t = texture2D(map, vec2(u.x * 0.5 + (r > 0.5 ? 0.5 : 0.0), u.y)); if (t.a < 0.5) discard;
-    vec3 col = mix(leafA, leafB, r) * (0.55 + 1.5 * t.g) + vec3(0.12, 0.85, 0.55) * t.r * 0.16; gl_FragColor = vec4(fogMix(col, w), 1.0); }`;
+    vec4 A = areaAt(q); vec3 col = mix(leafA, leafB, r) * (0.45 + 1.2 * t.g) + spill(A) * (0.3 + t.g) * 0.5 + vec3(0.02, 0.62, 0.55) * t.r * 0.13; gl_FragColor = vec4(fogMix(mix(fogC, col, inside(A)), w), 1.0); }`;
 
 export function glowTex() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -156,12 +251,25 @@ export class World {
     this.glow = glowTex();
     this.trees = treeTex();
     this.layers = [];
+    this.palazzi = [];               // [1..N]: un elemento per edificio
+    this.own = new THREE.DataTexture(new Uint8Array(512 * 4), 512, 1); this.own.needsUpdate = true;
+    this.area = new THREE.DataTexture(new Uint8Array(AREA * AREA * 4), AREA, AREA); this.area.minFilter = this.area.magFilter = THREE.LinearFilter;
   }
+
+  // Stato dei palazzi, letto dagli shader: canale 0 = conquistati, 1 = scelti.
+  // list = numeri dei palazzi (posizione in this.palazzi, da 1)
+  mark(ch, list) {
+    const d = this.own.image.data;
+    for (let i = ch; i < d.length; i += 4) d[i] = 0;
+    for (const n of list) d[n * 4 + ch] = 255;
+    this.own.needsUpdate = true;
+  }
+  byId(id) { return this.byOsm ? this.byOsm.get(id) : null; }
 
   // uniformi condivise da tutti i materiali di una scena (mappa o campo)
   uniforms(fogD, lod) {
-    return { fogC: { value: screen(FOG) }, fogD: { value: fogD }, sel: { value: 0 }, time: { value: 0 }, lod: { value: lod }, glow: { value: 0 },
-      pad: { value: new THREE.Vector2(0, 0) }, wall: { value: WALL.map(screen) }, roof: { value: ROOF.map(screen) } };
+    return { own: { value: this.own }, mine: { value: screen(0x5d8f1f) }, fogC: { value: screen(FOG) }, area: { value: this.area }, fogD: { value: fogD }, time: { value: 0 }, lod: { value: lod }, glow: { value: 0 },
+      pad: { value: new THREE.Vector2(0, 0) }, px: { value: 0.001 }, wall: { value: WALL.map(screen) }, roof: { value: ROOF.map(screen) } };
   }
 
   async load(progress = () => {}) {
@@ -174,7 +282,10 @@ export class World {
     this.poi = new Map(poi.poi.map((p) => [p.id, p]));
     this.streets = strade.strade;
     this.lights = luci;
+    this.layers.length = 0; this.palazzi.length = 0; this.cells = null;
     await this.build(gltf.scene, new Map(this.complexes.map((c) => [c.id, c])));
+    this.byOsm = new Map(this.palazzi.map((p) => [p.id, p]));
+    this.buildArea(); this.buildRoads();
     this.ready = true;
   }
 
@@ -201,9 +312,17 @@ export class World {
       }
       // fascia di bordo e gruppi di servizio: solo volumi, senza linee né finestre
       if (name === 'edifici_linee' || name === 'edifici_finestre') { const c = groupName(o); if (!c || SERVICE.test(c.id)) return skip(); }
+      let b = 0;
+      if (name === 'edifici_volumi') {
+        const e = o.userData && Object.keys(o.userData).length ? o.userData : (o.parent && o.parent.userData) || {};
+        if (e.osm_id && e.tipo !== 'accessorio' && e.tipo !== 'tettoia' && this.palazzi.length < 510) {
+          b = this.palazzi.length + 1;
+          this.palazzi.push({ n: b, id: String(e.osm_id), zona: e.zona, cx: e.complesso, piani: e.piani || 1, h: e.altezza || 4, tipo: e.tipo, poi: e.poi_id || null, nome: e.nome || '' });
+        }
+      }
       const key = name + (o.isMesh ? '|m' : '|l');
       if (!parts.has(key)) parts.set(key, []);
-      parts.get(key).push({ o, z: zoneOf(o) });
+      parts.get(key).push({ o, z: zoneOf(o), b });
     });
     // prima il terreno (serve la quota), poi i volumi (servono i tetti), poi il resto
     const rank = (k) => (k.startsWith('terreno') ? 0 : k.startsWith('edifici_volumi') ? 1 : 2);
@@ -222,16 +341,19 @@ export class World {
     let pos = new Float32Array(nv * 3), dat = new Uint8Array(nv * 4), nor = null, idx = new Uint32Array(ni);
     let ov = 0, oi = 0, win = 0;
     const lift = kind === 'l' && name !== 'edifici_linee' ? (name === 'linee_campi' ? 0.6 : 0.35) : 0;
-    for (const { o, z } of list) {
-      const g = o.geometry, P = g.attributes.position, n = P.count, zi = z.zona in ZONES ? ZONES[z.zona] : 2, gi = z.c ? z.c.group : 0;
+    const byPlace = name === 'edifici_linee' || name === 'edifici_finestre';
+    for (const { o, z, b } of list) {
+      const g = o.geometry, P = g.attributes.position, n = P.count, zi = (z.zona in ZONES ? ZONES[z.zona] : 2) + (name === 'fondale_edifici' || (name === 'edifici_volumi' && !(z.c && z.c.real)) ? 4 : 0);
       for (let i = 0; i < n; i++) {
         v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
         const k = ov + i;
         pos[k * 3] = v.x; pos[k * 3 + 1] = v.y + lift; pos[k * 3 + 2] = v.z;
-        dat[k * 4] = zi; dat[k * 4 + 1] = gi;
+        dat[k * 4] = zi;
+        const id = b || (byPlace ? this.palazzoAt(v.x, v.z, 2) : 0); dat[k * 4 + 1] = id & 255; dat[k * 4 + 3] = id >> 8;
         if (name === 'edifici_finestre') dat[k * 4 + 2] = Math.floor(hash(win + (i >> 2)) * 256);
       }
       if (name === 'edifici_finestre') win += n >> 2;
+      if (b) this.footprint(b, pos, ov, n, g.index);
       if (g.index) { const I = g.index; for (let i = 0; i < I.count; i++) idx[oi + i] = I.getX(i) + ov; oi += I.count; }
       else { for (let i = 0; i < n; i++) idx[oi + i] = ov + i; oi += n; }
       ov += n;
@@ -259,6 +381,126 @@ export class World {
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     this.layers.push({ name, kind, geo });
     this.stats[name + (kind === 'l' ? ':l' : '')] = idx.length / (kind === 'l' ? 2 : 3);
+  }
+
+  // Luce al suolo e confine del quartiere, in una texture da 500 x 500: attorno
+  // ai palazzi il neon della loro zona, sotto i lampioni una pozza calda, e nel
+  // canale b la Serpentara (1 dentro, poi sfuma a 0 in un centinaio di metri).
+  buildArea() {
+    const N = AREA, H = N * APX / 2, F = [0, 1, 2, 3].map(() => new Float32Array(N * N)), put = (f, x, z, v) => { const i = Math.floor((x + H) / APX), j = Math.floor((z + H) / APX); if (i >= 0 && j >= 0 && i < N && j < N) f[j * N + i] += v; };
+    for (let r = 0; r < CELL.H; r++) for (let c = 0; c < CELL.W; c++) {
+      const b = this.cells[r * CELL.W + c]; if (!b) continue;
+      const p = this.palazzi[b - 1]; if (p.zona in ZONES) put(F[ZONES[p.zona]], (c + CELL.x0) * 2 + 1, (r + CELL.z0) * 2 + 1, 0.25);
+    }
+    for (const q of this.lights.lampioni) put(F[3], q[0], q[2], 1);
+    for (const z of this.zones) {
+      const P = z.contorno;
+      for (let j = 0; j < N; j++) {
+        const y = (j + 0.5) * APX - H, X = [];
+        for (let i = 0, k = P.length - 1; i < P.length; k = i++) if ((P[i][1] > y) !== (P[k][1] > y)) X.push(P[i][0] + (y - P[i][1]) / (P[k][1] - P[i][1]) * (P[k][0] - P[i][0]));
+        X.sort((a, b) => a - b);
+        for (let e = 0; e + 1 < X.length; e += 2) for (let i = Math.max(0, Math.ceil((X[e] + H) / APX - 0.5)); i < N && (i + 0.5) * APX - H < X[e + 1]; i++) F[2][j * N + i] = 1;
+      }
+    }
+    for (const [x, z, r] of this.extra || []) for (let j = -r; j <= r; j += APX) for (let i = -r; i <= r; i += APX) if (i * i + j * j < r * r) { const a = Math.floor((x + i + H) / APX), b = Math.floor((z + j + H) / APX); if (a >= 0 && b >= 0 && a < N && b < N) F[2][b * N + a] = 1; }
+    const t = new Float32Array(N * N);
+    const blur = (f, r, times) => { for (let k = 0; k < times * 2; k++) {       // sfocatura a riquadro, prima in riga poi in colonna
+      const s = k % 2 ? N : 1, o = k % 2 ? 1 : N;
+      for (let j = 0; j < N; j++) { let sum = 0; for (let i = 0; i < r; i++) sum += f[j * o + i * s]; for (let i = 0; i < N; i++) { if (i + r < N) sum += f[j * o + (i + r) * s]; if (i - r - 1 >= 0) sum -= f[j * o + (i - r - 1) * s]; t[j * o + i * s] = sum / (2 * r + 1); } }
+      f.set(t); } };
+    blur(F[0], 3, 2); blur(F[1], 3, 2); blur(F[2], 9, 3); blur(F[3], 1, 2);
+    const d = this.area.image.data, sm = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, B = (v) => Math.round(Math.min(1, v) * 255);
+    for (let i = 0; i < N * N; i++) { d[i * 4] = B(F[0][i] * 1.5); d[i * 4 + 1] = B(F[1][i] * 1.5); d[i * 4 + 2] = B(sm(0.03, 0.42, F[2][i])); d[i * 4 + 3] = B(F[3][i] * 4.5); }
+    this.area.needsUpdate = true;
+  }
+  buildRoads() {
+    const pos = [], dir = [], road = [], idx = [[], [], []], put = (x, y, z, nx, nz, side, a, h, k, c) => { pos.push(x, y, z); dir.push(nx, nz, side); road.push(a, h, k, c); return pos.length / 3 - 1; };
+    for (const st of this.streets) {
+      const R = ROADS[st.classe_osm]; if (!R || st.ponte || st.punti.length < 2) continue;
+      // si toglie il tremolio dei rilievi e si infittisce dove il terreno sale
+      let P = st.punti.map((p) => [p[0], p[2]]); for (let t = 0; t < 2; t++) P = P.map((p, i) => (i === 0 || i === P.length - 1 ? p : [(P[i - 1][0] + 2 * p[0] + P[i + 1][0]) / 4, (P[i - 1][1] + 2 * p[1] + P[i + 1][1]) / 4]));
+      P = P.filter((p, i) => !i || Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) > 0.05); if (P.length < 2) continue;
+      P = thin(P.map((p) => [p[0], p[1], this.heightAt(p[0], p[1])]));
+      const [h, c] = R, n = P.length, S = [0]; for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+      const seed = hash(st.osm_id.length + P[0][0]) * 260, unit = (a, b) => { const x = b[0] - a[0], z = b[1] - a[1], l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+      for (let k = c === 3 ? 2 : c === 2 ? 1 : 0; k < 3; k++) {
+        let prev = -1;
+        for (let i = 0; i < n; i++) {
+          const a = i ? unit(P[i - 1], P[i]) : unit(P[0], P[1]), b = i < n - 1 ? unit(P[i], P[i + 1]) : a;
+          let tx = a[0] + b[0], tz = a[1] + b[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; const m = 1 / Math.max(0.55, tx * a[0] + tz * a[1]), y = this.heightAt(P[i][0], P[i][1]) + 0.3;
+          const u = put(P[i][0], y, P[i][1], -tz * m, tx * m, 1, S[i] + seed, h, k, c); put(P[i][0], y, P[i][1], tz * m, -tx * m, -1, S[i] + seed, h, k, c);
+          if (prev >= 0) idx[k].push(prev, u, prev + 1, prev + 1, u, u + 1); prev = u;
+        }
+        if (c === 3) continue;
+        for (const e of [0, n - 1]) {                       // estremità tonde: mezzo disco verso l'esterno
+          const [x, z] = P[e], y = this.heightAt(x, z) + 0.3, u = e ? unit(P[n - 2], P[n - 1]) : unit(P[1], P[0]), a0 = Math.atan2(u[1], u[0]) - Math.PI / 2; let o = 0;
+          for (let i = 0; i < 6; i++) { const t = a0 + i / 5 * Math.PI, j = put(x, y, z, Math.cos(t), Math.sin(t), 9, S[e] + seed, h, k, c); if (!i) o = j; else if (i > 1) idx[k].push(o, j, j - 1); }
+        }
+      }
+    }
+    const g = this.roadGeo = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aDir', new THREE.Float32BufferAttribute(dir, 3)); g.setAttribute('aRoad', new THREE.Float32BufferAttribute(road, 4));
+    this.roadIdx = idx.map((a) => new Uint32Array(a));
+  }
+  // nastri delle strade; ok(x, z) dice quali tenere
+  roads(U, ok) {
+    const P = this.roadGeo.attributes.position.array, out = [], geo = new THREE.BufferGeometry(), map = !(U.pad.value.x > 0);
+    for (const I of this.roadIdx) for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3; if (ok(P[a], P[a + 2])) out.push(I[i], I[i + 1], I[i + 2]); }
+    for (const k in this.roadGeo.attributes) geo.setAttribute(k, this.roadGeo.attributes[k]);
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(out), 1));
+    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { ...U, near: { value: map ? new THREE.Vector2(0.06, 8) : new THREE.Vector2(0.25, 40) }, asphalt: { value: screen(0x17153a) }, walk: { value: screen(0x110f2b) } },
+      defines: map ? {} : { PAD: 1 }, side: THREE.DoubleSide, depthWrite: false, vertexShader: ROAD_VERT, fragmentShader: COMMON + ROAD_FRAG }));
+    m.frustumCulled = false; m.name = 'strade'; m.renderOrder = -32; return m;
+  }
+  // quanto un punto è dentro la Serpentara (0..1), con sfumatura al confine
+  inside(x, z) {
+    const N = AREA, H = N * APX / 2, u = (x + H) / APX - 0.5, v = (z + H) / APX - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, d = this.area.image.data;
+    if (i < 0 || j < 0 || i >= N - 1 || j >= N - 1) return 0;
+    const g = (p, q) => d[((j + q) * N + i + p) * 4 + 2];
+    return ((g(0, 0) * (1 - a) + g(1, 0) * a) * (1 - b) + (g(0, 1) * (1 - a) + g(1, 1) * a) * b) / 255;
+  }
+
+  // Pianta dei palazzi su una griglia di 2 m: dice quale edificio c'è in un
+  // punto (per il tocco, per le linee e per trovare posto a un campo).
+  footprint(b, pos, ov, n, index) {
+    if (!this.cells) this.cells = new Uint16Array(CELL.W * CELL.H);
+    const P = this.palazzi[b - 1], at = (i) => ov + (index ? index.getX(i) : i), N = index ? index.count : n;
+    let y1 = -1e9, y0 = 1e9, sx = 0, sz = 0, cnt = 0;
+    for (let i = 0; i < n; i++) { const y = pos[(ov + i) * 3 + 1]; if (y > y1) y1 = y; if (y < y0) y0 = y; }
+    const put = (x, z) => { const c = Math.floor(x / 2) - CELL.x0, r = Math.floor(z / 2) - CELL.z0; if (c < 0 || r < 0 || c >= CELL.W || r >= CELL.H) return; const k = r * CELL.W + c; if (this.cells[k] !== b) { this.cells[k] = b; sx += x; sz += z; cnt++; } };
+    for (let i = 0; i < N; i += 3) {
+      const [a, q, c] = [at(i) * 3, at(i + 1) * 3, at(i + 2) * 3], ax = pos[a], az = pos[a + 2], bx = pos[q], bz = pos[q + 2], cx = pos[c], cz = pos[c + 2];
+      const A = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+      if (Math.abs(A) < 0.5) continue;                       // pareti: in pianta non hanno area
+      const x0 = Math.floor(Math.min(ax, bx, cx) / 2) * 2 + 1, x1 = Math.max(ax, bx, cx), z0 = Math.floor(Math.min(az, bz, cz) / 2) * 2 + 1, z1 = Math.max(az, bz, cz);
+      for (let x = x0; x <= x1; x += 2) for (let z = z0; z <= z1; z += 2) {
+        const u = ((bx - x) * (cz - z) - (cx - x) * (bz - z)) / A, v = ((cx - x) * (az - z) - (ax - x) * (cz - z)) / A;
+        if (u >= -0.01 && v >= -0.01 && u + v <= 1.01) put(x, z);
+      }
+    }
+    P.top = y1; P.y = y0; P.area = cnt * 4; P.x = cnt ? sx / cnt : pos[ov * 3]; P.z = cnt ? sz / cnt : pos[ov * 3 + 2];
+  }
+  // palazzo in un punto (0 = nessuno); r = quante celle guardare attorno
+  palazzoAt(x, z, r = 0) {
+    if (!this.cells) return 0;
+    const c = Math.floor(x / 2) - CELL.x0, q = Math.floor(z / 2) - CELL.z0;
+    for (let k = 0; k <= r; k++) for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) {
+      if (Math.max(Math.abs(i), Math.abs(j)) !== k) continue;
+      const a = c + i, b = q + j;
+      if (a >= 0 && b >= 0 && a < CELL.W && b < CELL.H) { const v = this.cells[b * CELL.W + a]; if (v) return v; }
+    }
+    return 0;
+  }
+  // palazzo colpito da un raggio (il tocco sulla mappa): si cammina lungo il
+  // raggio finché non si entra in un volume o sotto il terreno
+  palazzoRay(o, d) {
+    for (let t = 4; t < 3200; t += t < 900 ? 1.4 : 3) {
+      const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+      if (y > 130) continue;
+      const b = this.palazzoAt(x, z); if (b && y <= this.palazzi[b - 1].top + 0.5) return b;
+      if (Math.abs(x) < 1250 && Math.abs(z) < 1150 && y < this.heightAt(x, z) - 1) return 0;
+    }
+    return 0;
   }
 
   // Facce piatte: ogni triangolo ha i suoi vertici e la sua direzione. Prima la
@@ -313,7 +555,7 @@ export class World {
       const at = major ? head - 2 : tail;
       for (const [k, s] of [[at, a], [at + 1, b]]) {
         p[k * 3] = pos[s * 3]; p[k * 3 + 1] = pos[s * 3 + 1]; p[k * 3 + 2] = pos[s * 3 + 2];
-        q[k * 4] = dat[s * 4]; q[k * 4 + 1] = dat[s * 4 + 1]; q[k * 4 + 2] = major ? 255 : 0; id[k] = k;
+        q[k * 4] = dat[s * 4]; q[k * 4 + 1] = dat[a * 4 + 1]; q[k * 4 + 2] = major ? 255 : 0; q[k * 4 + 3] = dat[a * 4 + 3]; id[k] = k;
       }
     }
     this.majorLines = head;
@@ -348,11 +590,11 @@ export class World {
     const sh = (frag, more = {}, def = {}, extra = {}) => new THREE.ShaderMaterial({ uniforms: { ...U, near: { value: new THREE.Vector2(...near) }, ...more }, defines: { ...defines, ...def },
       vertexShader: VERT, fragmentShader: COMMON + frag, ...extra });
     if (name === 'edifici_linee') return sh(FRAG.line);
-    if (kind === 'l') { const [c, k] = LINES[name] || [0x8a5cff, 0.5]; return sh(FRAG.flat, { color: { value: new THREE.Color(c).multiplyScalar(k) } }, {}, { depthWrite: SOLID.has(name) }); }
+    if (kind === 'l') { const [c, k] = LINES[name] || [0x8a5cff, 0.5]; return sh(FRAG.flat, { color: { value: new THREE.Color(c).multiplyScalar(k) }, gloss: { value: 0 } }, {}, { depthWrite: SOLID.has(name) }); }
     if (name === 'edifici_volumi' || name === 'fondale_edifici') return sh(FRAG.build, {}, { NORMALS: 1 });
-    if (name === 'edifici_finestre') return sh(FRAG.win, { off: { value: screen(0x1a2146) } });
-    if (name === 'terreno') return sh(FRAG.ground, { base: { value: screen(0x29234f) }, grid: { value: screen(0x5a4c9c) } }, { NORMALS: 1 });
-    return sh(FRAG.flat, { color: { value: screen(FLAT[name] !== undefined ? FLAT[name] : 0x332c60) } }, {}, { side: THREE.DoubleSide, depthWrite: SOLID.has(name) });
+    if (name === 'edifici_finestre') return sh(FRAG.win, { off: { value: screen(0x0b1026) } });
+    if (name === 'terreno') return sh(FRAG.ground, { base: { value: screen(0x0d0b22) }, grid: { value: screen(0x39298a) } }, { NORMALS: 1 });
+    return sh(FRAG.flat, { color: { value: screen(FLAT[name] !== undefined ? FLAT[name] : 0x15122e) }, gloss: { value: GLOSS[name] || 0.8 } }, {}, { side: THREE.DoubleSide, depthWrite: SOLID.has(name) });
   }
 
   mesh(layer, geo, mat) {
@@ -362,39 +604,78 @@ export class World {
     return o;
   }
 
-  // tutto il quartiere, per la mappa
+  // Tutto il quartiere, per la mappa. Quello che la nebbia del confine nasconde
+  // non si tiene; palazzi, linee e finestre si dividono in blocchi di 260 m:
+  // la scheda video disegna solo quelli inquadrati, con il dettaglio che serve.
   full(U) {
-    const g = new THREE.Group();
-    for (const l of this.layers) {
-      // le facciate hanno una geometria propria: da lontano se ne disegna solo l'inizio
-      let geo = l.geo;
-      if (l.name === 'edifici_linee') { geo = new THREE.BufferGeometry(); for (const k in l.geo.attributes) geo.setAttribute(k, l.geo.attributes[k]); geo.setIndex(l.geo.index); }
-      g.add(this.mesh(l, geo, this.material(l.name, l.kind, U)));
+    const g = new THREE.Group(); g.userData.chunks = [];
+    const HEAVY = { edifici_volumi: 260, edifici_linee: 260, edifici_finestre: 260, verde_parchi: 430, terreno: 430 };
+    for (let l of this.layers) {
+      if (l.name === 'terreno') l = this.coarse(l, 20);
+      const S = l.kind === 'm' && HEAVY[l.name] || 260;
+      const s = l.kind === 'l' ? 2 : 3, I = l.geo.index.array, P = l.geo.attributes.position.array, mat = this.material(l.name, l.kind, U);
+      const heavy = l.name in HEAVY && (l.kind === 'm' || l.name === 'edifici_linee'), buckets = new Map(), limit = l.name === 'fondale_edifici' ? 0.02 : 0.004;
+      for (let i = 0; i < I.length; i += s) {
+        const a = I[i] * 3, x = P[a], z = P[a + 2];
+        if (this.inside(x, z) < limit && this.inside(P[I[i + 1] * 3], P[I[i + 1] * 3 + 2]) < limit) continue;
+        const minor = l.name === 'edifici_linee' && i >= this.majorLines, k = heavy ? (Math.floor(x / S) + 50) * 1000 + Math.floor(z / S) + 50 + (minor ? 1e6 : 0) : 0;
+        let b = buckets.get(k); if (!b) buckets.set(k, b = []);
+        for (let j = 0; j < s; j++) b.push(I[i + j]);
+      }
+      for (const [k, list] of buckets) {
+        const geo = new THREE.BufferGeometry(); for (const n in l.geo.attributes) geo.setAttribute(n, l.geo.attributes[n]);
+        geo.setIndex(new THREE.BufferAttribute(new Uint32Array(list), 1));
+        const m = this.mesh(l, geo, mat); g.add(m);
+        if (!heavy) continue;
+        const bb = new THREE.Box3(), v = new THREE.Vector3(); for (const i of list) bb.expandByPoint(v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]));
+        geo.boundingBox = bb; geo.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); m.frustumCulled = true;
+        g.userData.chunks.push({ m, s: geo.boundingSphere, kind: k >= 1e6 ? 'dett' : l.name === 'edifici_finestre' ? 'fin' : '' });
+      }
     }
-    g.add(this.treeMesh(this.lights.alberi, U));
+    g.add(this.roads(U, (x, z) => this.inside(x, z) > 0.004));
+    const T = 200, trees = new Map();
+    for (const t of this.lights.alberi) { if (this.inside(t[0], t[2]) < 0.02) continue; const k = Math.floor(t[0] / T) * 1000 + Math.floor(t[2] / T); if (!trees.has(k)) trees.set(k, []); trees.get(k).push(t); }
+    let mat = null;
+    for (const list of trees.values()) {
+      list.sort((p, q) => hash(p[0] + p[2] * 0.37) - hash(q[0] + q[2] * 0.37));      // togliendone una parte restano sparsi
+      const m = this.treeMesh(list, U, mat); mat = m.material; g.add(m);
+      const bb = new THREE.Box3(), v = new THREE.Vector3(); for (const t of list) bb.expandByPoint(v.set(t[0], t[1] + 5, t[2]));
+      m.geometry.boundingSphere = bb.expandByScalar(12).getBoundingSphere(new THREE.Sphere()); m.frustumCulled = true;
+      g.userData.chunks.push({ m, s: m.geometry.boundingSphere, kind: 'alb', n: list.length });
+    }
     return g;
   }
 
-  // Meno dettagli quando sarebbero più piccoli di un pixel (d = distanza della
-  // camera): via finestre, cordoli e linee fitte delle facciate.
-  detail(g, d, low) {
-    const far = d > (low ? 620 : 980);
-    if (g.userData.far === far) return;
-    g.userData.far = far;
-    for (const o of g.children) {
-      if (o.name === 'edifici_finestre' || o.name === 'linee_cordoli' || o.name === 'linee_scalinate' || o.name === 'strade_scalinate') o.visible = !far;
-      if (o.name === 'edifici_linee') o.geometry.setDrawRange(0, far ? this.majorLines : Infinity);
+  // Terreno a maglia larga: dall'alto basta un punto ogni 20 m (dodici volte
+  // meno triangoli), le strade gli stanno comunque sopra.
+  coarse(l, S) {
+    const x0 = -840, x1 = 900, z0 = -860, z1 = 480, W = (x1 - x0) / S + 1, H = (z1 - z0) / S + 1, p = new Float32Array(W * H * 3), idx = [];
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = x0 + i * S, z = z0 + j * S, k = (j * W + i) * 3; p[k] = x; p[k + 1] = this.heightAt(x, z); p[k + 2] = z; if (i < W - 1 && j < H - 1) { const a = j * W + i; idx.push(a, a + W, a + 1, a + 1, a + W, a + W + 1); } }
+    const geo = new THREE.BufferGeometry(), I = new Uint32Array(idx);
+    geo.setAttribute('position', new THREE.BufferAttribute(p, 3)); geo.setAttribute('aData', new THREE.BufferAttribute(new Uint8Array(W * H * 4).fill(2), 4)); geo.setAttribute('aNor', new THREE.BufferAttribute(this.smoothNormals(p, I), 4, true)); geo.setIndex(new THREE.BufferAttribute(I, 1));
+    return { name: l.name, kind: l.kind, geo };
+  }
+
+  // Dettaglio per blocco, secondo la distanza dalla camera: finestre e linee
+  // fitte solo dove occupano più di un pixel, alberi più radi in lontananza.
+  detail(g, cam, low) {
+    const D = low ? { fin: 480, dett: 260, alb: 300 } : { fin: 860, dett: 460, alb: 620 };
+    for (const c of g.userData.chunks) {
+      if (!c.kind) continue;
+      const d = cam.distanceTo(c.s.center) - c.s.radius;
+      if (c.kind === 'alb') c.m.geometry.instanceCount = d < D.alb ? c.n : Math.ceil(c.n * (d < D.alb * 2 ? 0.6 : 0.35));
+      else c.m.visible = d < D[c.kind];
     }
   }
 
-  treeMesh(list, U) {
+  treeMesh(list, U, mat = null) {
     const n = list.length, q = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry();
     g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
     const p = new Float32Array(n * 3), s = new Float32Array(n * 3);
     list.forEach((t, i) => { p.set([t[0], t[1] - 0.2, t[2]], i * 3); s.set([Math.min(t[3] || 7, 18), Math.min(t[4] || 2.2, 6), hash(i) < 0.62 ? 0 : 1], i * 3); });
     g.setAttribute('iPos', new THREE.InstancedBufferAttribute(p, 3)); g.setAttribute('iSize', new THREE.InstancedBufferAttribute(s, 3));
     g.instanceCount = n;
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, map: { value: this.trees }, leafA: { value: screen(0x175c4a) }, leafB: { value: screen(0x1d6640) } },
+    const m = new THREE.Mesh(g, mat || new THREE.ShaderMaterial({ uniforms: { ...U, map: { value: this.trees }, leafA: { value: screen(0x082a2c) }, leafB: { value: screen(0x0b2c30) } },
       defines: U.pad.value.x > 0 ? { PAD: 1 } : {}, vertexShader: TREE_VERT, fragmentShader: COMMON + TREE_FRAG }));
     m.frustumCulled = false; m.name = 'alberi'; m.renderOrder = ORDER.alberi; m.userData.own = true;
     return m;
@@ -415,21 +696,36 @@ export class World {
   // condividono i vertici con la mappa: si crea solo l'elenco dei triangoli.
   cut(site, U, floorY) {
     const { x, z } = site, g = new THREE.Group();
-    const R = { edifici_volumi: 420, fondale_edifici: 700, edifici_linee: 300, edifici_finestre: 300, terreno: 620 };
+    const R = { edifici_volumi: 420, fondale_edifici: 700, edifici_linee: 300, edifici_finestre: 300, terreno: 620 }, cs = Math.cos(site.yaw), sn = Math.sin(site.yaw);
+    // Durante il gioco la telecamera guarda sempre dalla stessa parte: ogni
+    // elenco è ordinato per angolo dalla direzione di gioco, e aim() ne disegna
+    // solo l'inizio. Facciate e finestre che danno le spalle al campo si buttano.
+    const ang = (px, pz) => { const dx = px - x, dz = pz - z; return Math.atan2(cs * dx + sn * dz, sn * dx - cs * dz + 8); }, B = 36;
+    g.userData.fan = [];
     for (const l of this.layers) {
       const r2 = (R[l.name] || 260) ** 2, s = l.kind === 'l' ? 2 : 3, I = l.geo.index.array, P = l.geo.attributes.position.array;
-      const out = new Uint32Array(I.length); let n = 0;
+      const faced = l.name === 'edifici_volumi' || l.name === 'edifici_finestre' || l.name === 'fondale_edifici', fan = Array.from({ length: B }, () => []); let n = 0;
       for (let i = 0; i < I.length; i += s) {
-        const a = I[i] * 3, dx = P[a] - x, dz = P[a + 2] - z;
-        if (dx * dx + dz * dz > r2) continue;
-        for (let j = 0; j < s; j++) out[n++] = I[i + j];
+        const a = I[i] * 3, dx = P[a] - x, dz = P[a + 2] - z, d2 = dx * dx + dz * dz;
+        if (d2 > r2 || (l.name === 'edifici_linee' && i >= this.majorLines && d2 > 36000)) continue;
+        const b = I[i + 1] * 3, c = s === 3 ? I[i + 2] * 3 : b;
+        if (faced && d2 > 6400) {
+          const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+          const nx = uy * vz - uz * vy, nz = ux * vy - uy * vx, ny = uz * vx - ux * vz, nl = Math.hypot(nx, ny, nz) || 1;
+          if ((nx * dx + nz * dz) / nl > 0.3 * Math.sqrt(d2)) continue;
+        }
+        const A = ang(P[a], P[a + 2]), Q = ang(P[b], P[b + 2]), C = s === 3 ? ang(P[c], P[c + 2]) : Q;
+        const lo = Math.min(A, Q, C), hi = Math.max(A, Q, C), m = lo < 0 && hi > 0 && hi - lo < Math.PI ? 0 : Math.min(Math.abs(A), Math.abs(Q), Math.abs(C));
+        const f = fan[Math.min(B - 1, Math.floor(m / Math.PI * B))]; for (let j = 0; j < s; j++) f.push(I[i + j]); n += s;
       }
       if (!n) continue;
+      const out = new Uint32Array(n), cum = []; let o = 0; for (const f of fan) { out.set(f, o); o += f.length; cum.push(o); }
       const geo = new THREE.BufferGeometry();
       for (const k in l.geo.attributes) geo.setAttribute(k, l.geo.attributes[k]);
-      geo.setIndex(new THREE.BufferAttribute(out.slice(0, n), 1));
+      geo.setIndex(new THREE.BufferAttribute(out, 1)); g.userData.fan.push({ geo, cum });
       g.add(this.mesh(l, geo, this.material(l.name, l.kind, U)));
     }
+    g.add(this.roads(U, (a, b) => (a - x) ** 2 + (b - z) ** 2 < 67600));
     const near = (q, a, b) => { const d = Math.hypot(q[0] - x, q[2] - z); return d > a && d < b; };
     // alberi: niente nel campo e dietro (di lì passa la telecamera); davanti alla
     // vista se ne tiene uno su quattro, così si vedono i palazzi
@@ -447,13 +743,20 @@ export class World {
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
       const pl = new THREE.LineSegments(pg, new THREE.LineBasicMaterial({ color: 0x5a5290 })); pl.frustumCulled = false; pl.userData.own = true; pl.renderOrder = -24; g.add(pl);
     }
-    const tr = new Traffic(this, { site, size: 2.2, lift: 0.9 });
+    const tr = new Traffic(this, { site, size: 1.5, lift: 0.9 });
     if (tr.cars.length) { g.add(tr.points); g.userData.traffic = tr; }
     // origine sul campo, rotazione attorno alla verticale
     const c = Math.cos(site.yaw), s = Math.sin(site.yaw);
     g.rotation.y = site.yaw;
     g.position.set(-(x * c + z * s), floorY - site.y, -(-x * s + z * c));
     return g;
+  }
+
+  // half = metà dell'angolo inquadrato (radianti), oppure 0 per disegnare tutto
+  aim(g, half) {
+    const F = g.userData.fan, k = half ? Math.min(35, Math.ceil(half / Math.PI * 36)) : 35;
+    if (g.userData.k === k) return; g.userData.k = k;
+    for (const f of F) f.geo.setDrawRange(0, f.cum[k]);
   }
 
   // libera un ritaglio senza toccare i vertici condivisi con la mappa
@@ -470,8 +773,8 @@ export class World {
 // Luci che scorrono sulle strade vere, e il treno sulla Firenze-Roma. Con
 // `site` solo le strade attorno a un campo (mai quelle che ci passano sotto).
 export class Traffic {
-  constructor(world, { site = null, size = 5, lift = 1.8 } = {}) {
-    const near = (P) => { if (!site) return true; let m = 1e9; for (const q of P) m = Math.min(m, Math.hypot(q[0] - site.x, q[2] - site.z)); return m > 17 && m < 240; };
+  constructor(world, { site = null, size = 5, lift = 1.8, inside = false } = {}) {
+    const near = (P) => { if (inside) { const q = P[P.length >> 1]; return world.inside(q[0], q[2]) > 0.3; } if (!site) return true; let m = 1e9; for (const q of P) m = Math.min(m, Math.hypot(q[0] - site.x, q[2] - site.z)); return m > 17 && m < 240; };
     const path = (P) => { const L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2])); return { P, L, len: L[L.length - 1] }; };
     const roads = world.streets.filter((s) => (s.tipo === 'principale' || s.tipo === 'secondaria') && s.punti.length > 1 && near(s.punti))
       .map((s) => ({ ...path(s.punti), one: s.senso_unico, main: s.tipo === 'principale' })).filter((r) => r.len > 30);
@@ -483,9 +786,9 @@ export class Traffic {
       this.cars.push({ r, s: hash(i * 5.3) * r.len, v: (r.main ? 13 : 8) + hash(i) * 5, dir: r.one ? 1 : (hash(i * 7.7) < 0.5 ? 1 : -1) });
     }
     const rail = world.streets.filter((s) => s.nome === 'Ferrovia Firenze-Roma' && s.punti.length > 1).sort((a, b) => b.punti.length - a.punti.length)[0];
-    if (rail && near(rail.punti)) { const r = path(rail.punti), step = site ? 3 : 6.5; for (let k = 0; k < (site ? 2 : 1); k++) for (let i = 0; i < (site ? 56 : 26); i++) this.cars.push({ r, s: (i * step + k * r.len / 2) % r.len, v: 24, dir: 1, train: true }); }
+    if (rail && near(rail.punti)) { const r = path(rail.punti), step = site ? 1.3 : 6.5; for (let k = 0; k < (site ? 2 : 1); k++) for (let i = 0; i < (site ? 96 : 26); i++) if (!site || i % 12 !== 11) this.cars.push({ r, s: (i * step + k * r.len / 2) % r.len, v: 24, dir: 1, train: true }); }
     const M = this.cars.length, col = new Float32Array(M * 3);
-    this.cars.forEach((c, i) => { col.set(c.train ? [0.75, 1, 1] : c.dir > 0 ? [1, 0.95, 0.85] : [1, 0.18, 0.3], i * 3); });
+    this.cars.forEach((c, i) => { col.set(c.train ? (site ? [0.9, 0.5, 0.16] : [0.75, 1, 1]) : c.dir > 0 ? [1, 0.95, 0.85] : [1, 0.18, 0.3], i * 3); });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(M * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     this.points = new THREE.Points(g, new THREE.PointsMaterial({ size, map: world.glow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
