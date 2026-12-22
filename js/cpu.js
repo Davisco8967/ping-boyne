@@ -31,7 +31,7 @@ export const TOUR = [
     desc: 'Smorzate, angoli stretti e palle che curvano: mai due colpi uguali di fila.' },
   { id: 'dario', name: 'Dario', title: 'Gioca di rimessa', base: 'difficile', style: { ease: 0.35, block: 0.35, power: 1.1, chop: 0.25, err: 0.005 }, place: 'ma-supermercati', where: 'MA Supermercati', zona: 'S2',
     desc: 'Ti lascia attaccare e riparte forte quando sbagli. Cambia spesso colpo.' },
-  { id: 'viktor', name: 'Valerio', title: 'Campione in carica', base: 'difficile', style: { power: 1.06, spin: 1.12, move: 0.35, err: -0.004, smash: 0.6 }, place: 'semicerchio-musco', where: 'Il Semicerchio', zona: 'S2',
+  { id: 'viktor', name: 'Valerio', title: 'Campione in carica', base: 'difficile', style: { ease: 0.38, power: 1.06, spin: 1.12, move: 0.35, err: -0.004, smash: 0.6 }, place: 'semicerchio-musco', where: 'Il Semicerchio', zona: 'S2',
     desc: 'Sa fare tutto e sbaglia poco. La finale si gioca al Semicerchio.' },
 ];
 

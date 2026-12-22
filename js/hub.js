@@ -364,7 +364,7 @@ export class Hub {
     this.sel = s;
     this.world.mark(1, s && s.b ? [s.b.b.n] : []);
     if (!s) { this.ui.card.hidden = true; return; }
-    this.showCard(s);
+    this.showCard(s); $('hubHint').hidden = true;   // l'aiuto non copre la scheda
     // la camera va verso il luogo scelto
     const p = s.pl || s.b.b;
     this.fly = { x: p.x, z: p.z, dist: Math.min(this.cam.dist, s.b ? 330 : 420) };

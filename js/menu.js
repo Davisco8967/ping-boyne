@@ -33,6 +33,7 @@ export function initMenu(c) {
   $('featList').addEventListener('click', (e) => { const b = e.target.closest('[data-show]'); if (b) { pickId = b.dataset.show; kind = Pr.kindOf(pickId); c.showPage('menuShop'); } });
   // appena apparso ignora i tocchi: erano per la schermata che c'era sotto
   $('unlock').addEventListener('click', (e) => { if (performance.now() - unlockAt < 400) e.stopPropagation(); }, true);
+  setTimeout(() => { if (!$('menuMain').hidden) renderMain(); }, 0);   // dopo il controllo delle imprese già compiute
   $('unlockOk').addEventListener('click', () => nextUnlock()); $('unlockUse').addEventListener('click', () => { const it = unlocks[0] && unlocks[0].it; if (it) { Pr.equip(it.id); ctx.look(); if (Pr.kindOf(it.id) === 'skin') ctx.syncSkin(it.v); } nextUnlock(); });
   // la vetrina si gira col dito o col mouse
   let grab = null; const st = $('collStage');

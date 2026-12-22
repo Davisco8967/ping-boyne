@@ -14,14 +14,14 @@ classificate) è ancora nel progetto ma non compare nel menu e i link d'invito n
 ## Mappa del quartiere
 
 È lo sfondo del menu; **Mappa del quartiere** la apre sul prossimo campione da battere. Si
-trascina per muoversi, rotella (verso il puntatore) o due dita per lo zoom, tasto destro o
-due dita per ruotare; da tastiera frecce/WASD, Q/E, +/-, **R** per i segnali. Confini di
+trascina per muoversi (un dito), rotella o pizzico per lo zoom, tasto destro oppure la manopola
+**GIRA** per ruotare; doppio tocco per avvicinarsi. Da tastiera frecce/WASD, Q/E, +/-, **R** per i segnali. Confini di
 Serpentara 1 (magenta) e 2 (ciano), traffico sulle strade vere, il treno sulla Firenze-Roma;
 da vicino compaiono i nomi di vie, piazze, parchi e scuole.
 
 - **Nove luoghi** in ordine (`js/places.js`): Parrocchia Sant'Ugo (Leo), Scuola Pacinotti
-  (Greta), Parco delle Betulle (Sara), Mercato Serpentara (Kenji), Heaven Bar (Bruno),
-  Ferrovia (Nico), Largo Labia (Mira), MA Supermercati (Dario), Il Semicerchio (Viktor, la
+  (Greta), Parco delle Betulle (Sara), Mercato Serpentara (Elia), Heaven Bar (Bruno),
+  Ferrovia (Nico), Largo Labia (Mira), MA Supermercati (Dario), Il Semicerchio (Valerio, la
   finale). Ognuno ha un campione e un mini-gioco: fino a 3 + 3 stelle.
 - **Campi**: `World.cut()` ritaglia il modello attorno al punto vero del campo (coordinate e
   direzione in `places.js`) e lo mette attorno al tavolo in scala reale; il campo sta su una
@@ -29,7 +29,13 @@ da vicino compaiono i nomi di vie, piazze, parchi e scuole.
   mappa non è pronta c'è un fondale provvisorio.
 - **Segnali**: dopo ogni partita compaiono sulla mappa delle figurine da raccogliere, nel
   posto o nella via di cui parlano. La foto di ogni figurina è scattata dal modello 3D.
-- **Palazzi**: toccando un complesso si accende e compare la sua scheda.
+- **Palazzi** (`js/palazzi.js`): 107 palazzi singoli, chiamati con la via vera e un numero dato
+  dal gioco (non è il civico). Si sceglie la propria casa e da lì si attaccano i vicini: ognuno
+  ha un grado, un difensore e a volte una regola speciale (tavolo bagnato, gravità lunare…).
+  Finire una via dà un premio.
+- **Stile** (`js/world.js`): le strade sono nastri ridisegnati dalle linee del modello
+  (marciapiede, bordo al neon, asfalto) al posto dei pezzi originali; fuori dal confine del
+  quartiere si dissolve tutto nel buio e non ci si può andare.
 - I file sono in `map/` e si caricano dopo il gioco, in sottofondo; se la rete cade si riprova
   una volta, poi restano l'elenco dei campioni e il fondale provvisorio. In caricamento si
   tolgono le cose che non servono (capanni, orti, tettoie, carri, segnaletica, lo scalo merci)
@@ -45,8 +51,11 @@ Tutto in `js/progress.js`, salvato sul dispositivo (`serpentara-progress`; i cam
 stanno nel profilo). I dati rovinati si ripuliscono all'avvio.
 
 - **Livello** da esperienza e **gettoni**: si guadagnano solo giocando. Nessun acquisto e
-  nessuna estrazione: ogni oggetto del **Negozio** (racchette, scie, tavoli, palline,
-  esultanze) ha un prezzo fisso o una condizione dichiarata.
+  nessuna estrazione: i 71 oggetti della **Collezione** (racchette, aure, scie, palline, tavoli,
+  esultanze, titoli) hanno un prezzo fisso o una condizione dichiarata.
+- **Rarità progressive**: comune, rara (dal livello 6), epica (14), leggendaria (24), mitica (35).
+  Una racchetta nuova è spenta e si accende vincendo con lei (forme I, II, III).
+- **Imprese**: 33 obiettivi, ognuno sblocca un oggetto che non si compra.
 - **Album** (`js/album.js`): 14 luoghi, 10 palazzi, 16 voci, 16 attori. Luoghi e palazzi dal
   registro della mappa; date e notizie sugli artisti verificate sulle voci di Wikipedia in
   italiano. Ogni serie completa sblocca un oggetto.
@@ -56,6 +65,11 @@ stanno nel profilo). I dati rovinati si ripuliscono all'avvio.
   lo apre. Non serve un server (e il punteggio nel link si può falsare: è un gioco tra amici).
 - **Torneo del quartiere**: otto giocatori, tre turni a 7 punti, finale al Semicerchio. Si apre
   con quattro campioni battuti; il tabellone resta salvato.
+
+## Interruzioni
+
+Se il telefono toglie la grafica 3D al gioco (succede in secondo piano), la partita va in pausa,
+compare un avviso e tutto riparte da solo; dopo 6 secondi c'è il pulsante per ricaricare.
 
 ## Modalità
 
@@ -68,8 +82,8 @@ stanno nel profilo). I dati rovinati si ripuliscono all'avvio.
   - di lato: **Boomerang**, parte verso l'esterno e rientra con una curva enorme;
   - indietro: **Fantasma**, taglio lento che diventa quasi invisibile dopo la rete.
 - **Carriera**: nove campioni controllati dal computer, uno per luogo della mappa, ognuno con
-  un suo stile (Leo il principiante, Greta "il muro", Sara degli angoli, Kenji lo spinner,
-  Bruno il cannone, Nico "il treno", Mira la maga delle smorzate, Dario il contropiede, Viktor
+  un suo stile (Leo il principiante, Greta "il muro", Sara degli angoli, Elia degli effetti,
+  Bruno il cannone, Nico "il treno", Mira la maga delle smorzate, Dario il contropiede, Valerio
   il campione). Si battono in ordine; ogni vittoria dà da 1 a 3 stelle (3 = al massimo 5 punti concessi) e sblocca una
   racchetta nuova.
 - **Mini-giochi** (`js/training.js`), uno per luogo: Bersagli, Il muro, Precisione, I banchi,

@@ -268,6 +268,10 @@ export class Renderer {
     return Promise.race([p, t]).catch(() => {}).then(restore);
   }
 
+  // La grafica è tornata dopo che il telefono l'aveva tolta: Three.js ricarica forme e immagini,
+  // i riflessi invece erano stati calcolati dalla scheda e vanno rifatti.
+  restored() { this.buildEnvironment(); if (this.vetrina && this.vetrina.scene) this.vetrina.scene.environment = this.envTex; this.dirty = true; }
+
   // ------------------------------------------------------------ ambiente
   // Mappa d'ambiente per i riflessi: una stanza buia con pannelli luminosi.
   buildEnvironment() {

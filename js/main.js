@@ -20,7 +20,7 @@ import * as Pr from './progress.js';
 import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks, unlocking } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '1.2';
+const VERSION = '1.3';
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
 const SPECIAL = new Set(['SMASH!', 'PERFETTO!', ...Object.values(SUPER_LABELS)]);
 const $ = (id) => document.getElementById(id);
@@ -877,6 +877,15 @@ document.addEventListener('fullscreenchange', () => {
 });
 if (!document.documentElement.requestFullscreen) $('btnFull').hidden = true;
 canvas.addEventListener('click', () => { if (game && game.mode !== 'watch' && input.mode === 'mouse' && !input.locked && $('pause').hidden && $('end').hidden) input.lock(); });
+// Un telefono con poca memoria può togliere la grafica al gioco, di solito mentre è in secondo piano.
+let gpuT = 0;
+$('scene').addEventListener('webglcontextlost', (e) => {
+  e.preventDefault(); if (game && game.mode !== 'online' && game.phase !== 'over' && $('end').hidden) { input.unlock(); showPause('Pausa'); }
+  $('gpuText').textContent = 'Un attimo, riaccendo le luci…'; $('gpuReload').hidden = true; $('gpuLost').hidden = false; clearTimeout(gpuT);
+  gpuT = setTimeout(() => { $('gpuText').textContent = 'La grafica non riparte da sola. Ricarica la pagina: i tuoi progressi sono salvati.'; $('gpuReload').hidden = false; }, 6000);
+});
+$('scene').addEventListener('webglcontextrestored', () => { clearTimeout(gpuT); $('gpuLost').hidden = true; renderer.restored(); });
+$('gpuReload').addEventListener('click', () => location.reload());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game && game.mode !== 'online' && game.phase !== 'over' && $('end').hidden) { input.unlock(); showPause('Pausa'); }
 });
