@@ -771,7 +771,12 @@ export class Renderer {
   setCourt(world, place) {
     if (this.courtId === (place && place.id) && !!this.city === !!(world && world.ready)) return;
     this.courtId = place && place.id;
-    if (this.city) { this.scene.remove(this.city); this.cityWorld.dispose(this.city); this.city = null; }
+    if (this.city) {
+      // se i suoi shader si stanno ancora compilando si libera dopo
+      const old = this.city, w = this.cityWorld, free = () => w.dispose(old);
+      this.scene.remove(old); this.city = null;
+      if (this.compiling) this.compiling.then(free); else free();
+    }
     const on = !!(world && world.ready && place), T = this.theme = place ? { sign: place.sign, col: place.col, table: place.table } : null;
     if (on) {
       const U = this.cityU || (this.cityU = world.uniforms(0.0019, 1.6)), c = place.court;
@@ -793,6 +798,15 @@ export class Renderer {
     this.scene.fog.density = on ? 0.0019 : 0.014;
     if (T) { this.rails[0].color.set(T.col[1]).multiplyScalar(1.8); this.rails[1].color.set(T.col[0]).multiplyScalar(1.8); this.rails[2].color.set(T.col[0]).multiplyScalar(1.5); this.rails[3].color.set(T.col[0]).multiplyScalar(1.5); this.platEdge.color.set(T.col[0]).multiplyScalar(1.6); }
     this.drawLed(); this.drawSign(); this.drawTable();
+  }
+
+  // Prepara in anticipo il campo del prossimo luogo e i suoi shader, mentre si
+  // è nel menu: la prima partita parte senza scatti.
+  prepareCourt(world, place) {
+    this.setCourt(world, place);
+    const r = this.r, prev = r.getRenderTarget();
+    try { r.setRenderTarget(this.composer.readBuffer); if (r.compileAsync) { const c = this.compiling = r.compileAsync(this.scene, this.camera).catch(() => {}).then(() => { if (this.compiling === c) this.compiling = null; }); } else r.compile(this.scene, this.camera); } catch (e) { /* si compila al primo uso */ }
+    r.setRenderTarget(prev);
   }
 
   buildTable() {
@@ -1667,7 +1681,7 @@ export class Renderer {
     const H = this.heat;
     this.tierLine[0].color.setRGB(1, 1, 1).lerp(this.tmpCol.setRGB(1, 0.8, 0.45), H * 0.6).multiplyScalar(1 + H * 1.4);
     this.tierLine[1].color.setRGB(1, 1, 1).lerp(this.tmpCol.setRGB(1, 0.7, 0.95), H * 0.6).multiplyScalar(1 + H * 1.4);
-    if (this.city) { this.cityU.time.value += dt; this.cityU.glow.value = H * 0.9 + (this.cityFlash = Math.max(0, (this.cityFlash || 0) - dt * 1.4)) * 0.8; }
+    if (this.city) { this.cityU.time.value += dt; if (this.city.userData.traffic) this.city.userData.traffic.move(dt); this.cityU.glow.value = H * 0.9 + (this.cityFlash = Math.max(0, (this.cityFlash || 0) - dt * 1.4)) * 0.8; }
     this.holoRing.rotation.y += dt * (0.15 + H * 1.2);
     this.holoRing.position.y = 2.9 + Math.sin(this.time * 0.6) * 0.06;
     this.netFlash = Math.max(0, (this.netFlash || 0) - dt * 3);

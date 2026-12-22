@@ -1,10 +1,11 @@
 # Serpentara Smash
 
-Ping pong 3D neon ambientato nel quartiere Serpentara di Roma (Municipio III): contro il
-computer (3 livelli), carriera, allenamento sui bersagli e arcade. Stile cyberpunk notturno:
-campo all'aperto con i palazzi del quartiere, insegne e luci al neon. Scritto da zero in
-HTML, CSS e JavaScript con [Three.js](https://threejs.org/), senza passaggi di compilazione.
-Si può installare come app (PWA) e funziona anche senza rete.
+Ping pong 3D neon ambientato nel quartiere Serpentara di Roma (Municipio III). Nove campi
+con i palazzi veri del quartiere attorno, in scala 1:1; nove campioni, nove mini-giochi, un
+torneo, una sfida al giorno e un album di 56 figurine sui luoghi e sugli artisti a cui sono
+intitolate le vie. Scritto da zero in HTML, CSS e JavaScript con
+[Three.js](https://threejs.org/), senza passaggi di compilazione. Si può installare come app
+(PWA) e funziona anche senza rete.
 
 **Online spento per ora.** Il codice dell'online (partita rapida, stanze, spettatori,
 classificate) è ancora nel progetto ma non compare nel menu e i link d'invito non partono
@@ -12,28 +13,49 @@ classificate) è ancora nel progetto ma non compare nel menu e i link d'invito n
 
 ## Mappa del quartiere
 
-Il menu ha sullo sfondo la mappa 3D neon della Serpentara, che gira piano; **Mappa ·
-Carriera** la apre: si trascina per muoversi, rotella o due dita per lo zoom, tasto destro o
-due dita per ruotare (da tastiera: frecce/WASD, Q/E, +/-). Confini tratteggiati di
-Serpentara 1 (magenta) e 2 (ciano), palazzi scuri con contorni e finestre accese del colore
-della zona, alberi e lampioni come punti di luce, traffico che scorre sulle strade vere.
+È lo sfondo del menu; **Mappa del quartiere** la apre sul prossimo campione da battere. Si
+trascina per muoversi, rotella (verso il puntatore) o due dita per lo zoom, tasto destro o
+due dita per ruotare; da tastiera frecce/WASD, Q/E, +/-, **R** per i segnali. Confini di
+Serpentara 1 (magenta) e 2 (ciano), traffico sulle strade vere, il treno sulla Firenze-Roma;
+da vicino compaiono i nomi di vie, piazze, parchi e scuole.
 
-- **9 luoghi, 9 campioni** (in ordine): Parrocchia Sant'Ugo (Leo), Scuola Pacinotti (Greta),
-  Parco delle Betulle (Sara), Mercato Serpentara (Kenji), Heaven Bar (Bruno), Ferrovia (Nico),
-  Largo Labia (Mira), MA Supermercati (Dario), Il Semicerchio (Viktor, la finale). Ogni luogo
-  è una colonna di luce: magenta bloccato, ciano da giocare, verde vinto. Toccandolo si apre
-  la scheda con il campione e **SFIDA**; dopo la partita si torna sulla mappa.
-- **Complessi**: toccando un gruppo di palazzi si accende e compare la sua scheda (edifici,
-  piani). La conquista dei palazzi arriverà con l'online.
-- I file sono in `map/` (`mappa_hub.glb` compresso con meshopt, `zone.json`, `poi.json`,
-  `strade.json`, `punti_luce.json`) e si caricano dopo il gioco, in sottofondo (finché non
-  sono pronti "Mappa · Carriera" apre l'elenco dei campioni). In caricamento si tolgono le
-  cose che non servono (capanni, orti, tettoie, carri, segnaletica, linee del fondale e lo
-  scalo fuori zona) e i ~470 pezzi del modello diventano una ventina di gruppi, uno per
-  materiale: ogni vertice ricorda zona e complesso per i colori e l'evidenziazione.
+- **Nove luoghi** in ordine (`js/places.js`): Parrocchia Sant'Ugo (Leo), Scuola Pacinotti
+  (Greta), Parco delle Betulle (Sara), Mercato Serpentara (Kenji), Heaven Bar (Bruno),
+  Ferrovia (Nico), Largo Labia (Mira), MA Supermercati (Dario), Il Semicerchio (Viktor, la
+  finale). Ognuno ha un campione e un mini-gioco: fino a 3 + 3 stelle.
+- **Campi**: `World.cut()` ritaglia il modello attorno al punto vero del campo (coordinate e
+  direzione in `places.js`) e lo mette attorno al tavolo in scala reale; il campo sta su una
+  piattaforma, ha i colori e l'insegna del luogo e si presenta con un breve volo. Finché la
+  mappa non è pronta c'è un fondale provvisorio.
+- **Segnali**: dopo ogni partita compaiono sulla mappa delle figurine da raccogliere, nel
+  posto o nella via di cui parlano. La foto di ogni figurina è scattata dal modello 3D.
+- **Palazzi**: toccando un complesso si accende e compare la sua scheda.
+- I file sono in `map/` e si caricano dopo il gioco, in sottofondo; se la rete cade si riprova
+  una volta, poi restano l'elenco dei campioni e il fondale provvisorio. In caricamento si
+  tolgono le cose che non servono (capanni, orti, tettoie, carri, segnaletica, lo scalo merci)
+  e i ~470 pezzi diventano una ventina di gruppi per materiale. Le linee delle facciate sono
+  divise in importanti (tetti, spigoli) e di dettaglio, che da lontano non si disegnano.
 - Crediti obbligatori (in Info e in basso sulla mappa): dati cartografici © OpenStreetMap
   contributors (ODbL); terreno TINITALY/1.1, INGV (CC BY 4.0). Dettagli in `map/CREDITI.txt`.
   I file JSON di `map/` derivano da OpenStreetMap e restano sotto ODbL.
+
+## Progressi
+
+Tutto in `js/progress.js`, salvato sul dispositivo (`serpentara-progress`; i campioni battuti
+stanno nel profilo). I dati rovinati si ripuliscono all'avvio.
+
+- **Livello** da esperienza e **gettoni**: si guadagnano solo giocando. Nessun acquisto e
+  nessuna estrazione: ogni oggetto del **Negozio** (racchette, scie, tavoli, palline,
+  esultanze) ha un prezzo fisso o una condizione dichiarata.
+- **Album** (`js/album.js`): 14 luoghi, 10 palazzi, 16 voci, 16 attori. Luoghi e palazzi dal
+  registro della mappa; date e notizie sugli artisti verificate sulle voci di Wikipedia in
+  italiano. Ogni serie completa sblocca un oggetto.
+- **Missioni**: tre al giorno, uguali per tutti.
+- **Sfida del giorno**: un mini-gioco con lo stesso seme per tutti, quindi le stesse palle.
+- **Sfida un amico**: il link `?sfida=luogo.seme.punti.nome` fa rigiocare le stesse palle a chi
+  lo apre. Non serve un server (e il punteggio nel link si può falsare: è un gioco tra amici).
+- **Torneo del quartiere**: otto giocatori, tre turni a 7 punti, finale al Semicerchio. Si apre
+  con quattro campioni battuti; il tabellone resta salvato.
 
 ## Modalità
 
@@ -49,11 +71,12 @@ della zona, alberi e lampioni come punti di luce, traffico che scorre sulle stra
   un suo stile (Leo il principiante, Greta "il muro", Sara degli angoli, Kenji lo spinner,
   Bruno il cannone, Nico "il treno", Mira la maga delle smorzate, Dario il contropiede, Viktor
   il campione). Si battono in ordine; ogni vittoria dà da 1 a 3 stelle (3 = al massimo 5 punti concessi) e sblocca una
-  racchetta nuova da scegliere nelle Impostazioni (anche l'avversario online la vede).
-- **Allenamento: bersagli**: un lanciapalle manda palle sempre diverse e sempre più
-  difficili; in 60 secondi si colpiscono i bersagli sul tavolo. Il centro vale di più,
-  quelli dorati di più ancora, i bersagli di fila moltiplicano i punti (fino a ×5). Il
-  record resta salvato.
+  racchetta nuova.
+- **Mini-giochi** (`js/training.js`), uno per luogo: Bersagli, Il muro, Precisione, I banchi,
+  Gara di smash, Treno in corsa, Gli angoli, Le corsie, L'arco. Le soglie delle stelle sono
+  tarate con giocatori simulati di tre livelli.
+- **Primi passi**: cinque colpi in un minuto, proposti a chi apre il gioco la prima volta.
+- **Allenamento**: 60 secondi di bersagli, con il record.
 
 **Colpo perfetto**: palla presa al centro della racchetta, nel punto più alto del
 rimbalzo, con un gesto deciso. Esce più veloce e con più effetto (sempre calcolata per
@@ -192,15 +215,12 @@ Nessun file audio: tutto è sintetizzato dal gioco.
 
 ## Grafica
 
-Campo neon notturno: pavimento d'asfalto con griglia leggera che riflette, transenne con la
-scritta che scorre, recinzione metallica col corrimano al neon e l'insegna SERPENTARA,
-lampioni, panchine, tavolo scuro col bordo luminoso (ciano dalla tua parte, magenta da quella
-dell'avversario). Attorno i palazzi del quartiere, solidi, con finestre accese calcolate nello
-shader e il neon sui bordi dei tetti; più lo scambio è lungo, più si accendono. Per ora sono
-palazzi provvisori: arriveranno quelli veri della mappa. Luci al neon, ombre vere in tempo reale,
-bagliore (bloom) sulle luci, scia luminosa della pallina che mostra la curva, scintille sui
-colpi, onde sul tavolo ai rimbalzi, scossone della telecamera sulle schiacciate, maxischermi
-col punteggio. La qualità (**Automatica**, Alta, Media, Bassa) si sceglie nel menu.
+Notte neon sulla Serpentara vera: palazzi solidi con marcapiani e finestre accese, alberi,
+lampioni e traffico attorno al campo; recinzione, insegna del luogo, transenne con la scritta
+che scorre, tavolo scuro col bordo luminoso. Più lo scambio è lungo, più il quartiere si
+accende. Ombre vere, bagliore (bloom), scia della pallina che mostra la curva, scintille,
+onde sul tavolo, scossone sulle schiacciate, tabellone. La qualità (**Automatica**, Alta,
+Media, Bassa) si sceglie nelle impostazioni.
 
 Prestazioni:
 
@@ -319,13 +339,17 @@ link d'invito.
 - `index.html`, `css/style.css`: pagina, menu e HUD
 - `js/main.js`: menu, pausa, HUD, collegamento online
 - `js/game.js`: regole, turni, statistiche, modalità Arcade, sincronizzazione online
-- `js/training.js`: allenamento sui bersagli
+- `js/training.js`: mini-giochi, primi passi e allenamento
 - `js/physics.js`: fisica della pallina e calcolo delle traiettorie
 - `js/shots.js`: dal gesto al colpo
 - `js/cpu.js`: avversario controllato dal computer
 - `js/input.js`: mouse (Pointer Lock), touchpad, touch, tastiera
 - `js/render.js`: grafica 3D del campo
-- `js/hub.js`: mappa 3D del quartiere (menu e carriera)
+- `js/world.js`: carica e prepara il quartiere; ritaglio per i campi, alberi, traffico
+- `js/hub.js`: mappa navigabile, luoghi, segnali, etichette, foto delle figurine
+- `js/places.js`: i nove luoghi, con campo, colori, mini-gioco e soglie
+- `js/album.js`: figurine; `js/progress.js`: progressi, negozio, missioni, torneo
+- `js/menu.js`: pagine del menu (album, negozio, torneo, profilo, premi)
 - `map/`: modello e dati della mappa (vedi sopra)
 - `js/audio.js`: suoni sintetizzati, riverbero, musica generativa
 - `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC), partita rapida, lista

@@ -61,7 +61,7 @@ const FRAG = {
   // lontano i dettagli si spengono (altrimenti il palazzo diventa una macchia)
   line: FACE + `varying vec3 w; varying float vZone; varying float vSel; varying float vRnd;
     void main(){ vec3 t = tint(vZone); float d = length(w - cameraPosition) * lod;
-      float k = vRnd > 0.5 ? mix(1.0, 0.62, smoothstep(300.0, 1500.0, d)) : mix(0.62, 0.05, smoothstep(110.0, 620.0, d));
+      float k = vRnd > 0.5 ? mix(0.88, 0.62, smoothstep(300.0, 1500.0, d)) : mix(0.62, 0.05, smoothstep(110.0, 620.0, d));
       vec3 col = mix(face(0.0, 0.5, t), t * 0.95, k) * (1.0 + glow) + t * vSel * (vRnd > 0.5 ? 1.2 : 0.35);
       gl_FragColor = vec4(fogMix(col, w), 1.0); }`,
   // finestre: una su due accesa (calda, ciano o magenta), qualcuna cambia ogni tanto
@@ -244,6 +244,7 @@ export class World {
   // ogni segmento ha il suo valore.
   gradeLines(pos, zon, grp, idx) {
     const n = idx.length, p = new Float32Array(n * 3), z = new Uint8Array(n), g = new Uint8Array(n), r = new Uint8Array(n), id = new Uint32Array(n);
+    let head = 0, tail = n;
     for (let i = 0; i < n; i += 2) {
       const a = idx[i], b = idx[i + 1];
       const ay = pos[a * 3 + 1], by = pos[b * 3 + 1], dy = Math.abs(ay - by);
@@ -254,11 +255,14 @@ export class World {
         for (let u = -6; u <= 6; u += 6) for (let w = -6; w <= 6; w += 6) { const t = this.tops && this.tops.get(this.topKey(mx + u, mz + w)); if (t > top) top = t; }
         major = Math.max(ay, by) > top - 4.6;
       }
-      for (const [k, s] of [[i, a], [i + 1, b]]) {
+      if (major) head += 2; else tail -= 2;
+      const at = major ? head - 2 : tail;
+      for (const [k, s] of [[at, a], [at + 1, b]]) {
         p[k * 3] = pos[s * 3]; p[k * 3 + 1] = pos[s * 3 + 1]; p[k * 3 + 2] = pos[s * 3 + 2];
         z[k] = zon[s]; g[k] = grp[s]; r[k] = major ? 255 : 0; id[k] = k;
       }
     }
+    this.majorLines = head;
     return { pos: p, zon: z, grp: g, rnd: r, idx: id };
   }
 
@@ -305,9 +309,26 @@ export class World {
   // tutto il quartiere, per la mappa
   full(U) {
     const g = new THREE.Group();
-    for (const l of this.layers) g.add(this.mesh(l, l.geo, this.material(l.name, l.kind, U)));
+    for (const l of this.layers) {
+      // le facciate hanno una geometria propria: da lontano se ne disegna solo l'inizio
+      let geo = l.geo;
+      if (l.name === 'edifici_linee') { geo = new THREE.BufferGeometry(); for (const k in l.geo.attributes) geo.setAttribute(k, l.geo.attributes[k]); geo.setIndex(l.geo.index); }
+      g.add(this.mesh(l, geo, this.material(l.name, l.kind, U)));
+    }
     g.add(this.treeMesh(this.lights.alberi, U));
     return g;
+  }
+
+  // Meno dettagli quando sarebbero più piccoli di un pixel (d = distanza della
+  // camera): via finestre, cordoli e linee fitte delle facciate.
+  detail(g, d, low) {
+    const far = d > (low ? 620 : 980);
+    if (g.userData.far === far) return;
+    g.userData.far = far;
+    for (const o of g.children) {
+      if (o.name === 'edifici_finestre' || o.name === 'linee_cordoli' || o.name === 'linee_scalinate' || o.name === 'strade_scalinate') o.visible = !far;
+      if (o.name === 'edifici_linee') o.geometry.setDrawRange(0, far ? this.majorLines : Infinity);
+    }
   }
 
   treeMesh(list, U) {
@@ -369,6 +390,8 @@ export class World {
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
       const pl = new THREE.LineSegments(pg, new THREE.LineBasicMaterial({ color: 0x3a3560 })); pl.frustumCulled = false; pl.userData.own = true; g.add(pl);
     }
+    const tr = new Traffic(this, { site, size: 2.2, lift: 0.9 });
+    if (tr.cars.length) { g.add(tr.points); g.userData.traffic = tr; }
     // origine sul campo, rotazione attorno alla verticale
     const c = Math.cos(site.yaw), s = Math.sin(site.yaw);
     g.rotation.y = site.yaw;
@@ -384,5 +407,47 @@ export class World {
       if (!o.userData.own) for (const k of Object.keys(o.geometry.attributes)) o.geometry.deleteAttribute(k);
       o.geometry.dispose(); o.material.dispose();
     });
+  }
+}
+
+// ------------------------------------------------------------------ traffico
+// Luci che scorrono sulle strade vere, e il treno sulla Firenze-Roma. Con
+// `site` solo le strade attorno a un campo (mai quelle che ci passano sotto).
+export class Traffic {
+  constructor(world, { site = null, size = 5, lift = 1.8 } = {}) {
+    const near = (P) => { if (!site) return true; let m = 1e9; for (const q of P) m = Math.min(m, Math.hypot(q[0] - site.x, q[2] - site.z)); return m > 17 && m < 240; };
+    const path = (P) => { const L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2])); return { P, L, len: L[L.length - 1] }; };
+    const roads = world.streets.filter((s) => (s.tipo === 'principale' || s.tipo === 'secondaria') && s.punti.length > 1 && near(s.punti))
+      .map((s) => ({ ...path(s.punti), one: s.senso_unico, main: s.tipo === 'principale' })).filter((r) => r.len > 30);
+    const total = roads.reduce((a, r) => a + r.len * (r.main ? 2 : 1), 0), N = Math.min(320, Math.round(total / 45));
+    this.cars = []; this.lift = lift;
+    for (let i = 0; i < N; i++) {
+      let t = hash(i * 3.1) * total, r = roads[0];
+      for (const q of roads) { const w = q.len * (q.main ? 2 : 1); if (t < w) { r = q; break; } t -= w; }
+      this.cars.push({ r, s: hash(i * 5.3) * r.len, v: (r.main ? 13 : 8) + hash(i) * 5, dir: r.one ? 1 : (hash(i * 7.7) < 0.5 ? 1 : -1) });
+    }
+    const rail = world.streets.filter((s) => s.nome === 'Ferrovia Firenze-Roma' && s.punti.length > 1).sort((a, b) => b.punti.length - a.punti.length)[0];
+    if (rail && near(rail.punti)) { const r = path(rail.punti), step = site ? 3 : 6.5; for (let k = 0; k < (site ? 2 : 1); k++) for (let i = 0; i < (site ? 56 : 26); i++) this.cars.push({ r, s: (i * step + k * r.len / 2) % r.len, v: 24, dir: 1, train: true }); }
+    const M = this.cars.length, col = new Float32Array(M * 3);
+    this.cars.forEach((c, i) => { col.set(c.train ? [0.75, 1, 1] : c.dir > 0 ? [1, 0.95, 0.85] : [1, 0.18, 0.3], i * 3); });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(M * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    this.points = new THREE.Points(g, new THREE.PointsMaterial({ size, map: world.glow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.points.frustumCulled = false; this.points.userData.own = true;
+    this.move(0);
+  }
+
+  move(dt) {
+    const a = this.points.geometry.attributes.position.array;
+    for (let i = 0; i < this.cars.length; i++) {
+      const c = this.cars[i], r = c.r;
+      c.s += c.v * dt * c.dir;
+      if (c.s > r.len) c.s -= r.len; else if (c.s < 0) c.s += r.len;
+      let lo = 0, hi = r.L.length - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (r.L[m] <= c.s) lo = m; else hi = m; }
+      const k = (c.s - r.L[lo]) / ((r.L[hi] - r.L[lo]) || 1), A = r.P[lo], B = r.P[hi];
+      a[i * 3] = A[0] + (B[0] - A[0]) * k; a[i * 3 + 1] = A[1] + (B[1] - A[1]) * k + this.lift + (c.train ? 1.4 : 0); a[i * 3 + 2] = A[2] + (B[2] - A[2]) * k;
+    }
+    this.points.geometry.attributes.position.needsUpdate = true;
   }
 }

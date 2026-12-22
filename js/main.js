@@ -11,7 +11,7 @@ import { profile, save as saveProfile, tierOf, startRanked, finishRanked, settle
 import { TOUR } from './cpu.js';
 import { Hub } from './hub.js';
 import { PLACES } from './places.js';
-import { COUNTER } from './training.js';
+import { COUNTER, STEPS } from './training.js';
 import * as Pr from './progress.js';
 import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc } from './menu.js';
 import * as A from './audio.js';
@@ -68,7 +68,7 @@ renderer.hub = hub;
 function loadMap(again) {
   const prog = $('tourProg');
   hub.load((k) => { if (!hub.ready) prog.textContent = `${Math.round(k * 100)}%`; })
-    .then(() => { hub.visible = true; showTourProg(); hub.refresh(); if (game) dressCourt(); })
+    .then(() => { hub.visible = true; showTourProg(); hub.refresh(); if (game) dressCourt(); else renderer.prepareCourt(hub.world, PLACES[courtIndex()]); })
     .catch((e) => {
       console.error('Mappa non caricata', e); showTourProg();
       // rete instabile: un secondo tentativo, poi resta l'elenco dei campioni
@@ -208,7 +208,7 @@ function renderRooms({ open, live }) {
 $('openList').addEventListener('click', (e) => { const b = e.target.closest('[data-join]'); if (b) { showMenuPage('menuMain'); join(b.dataset.join); } });
 $('liveList').addEventListener('click', (e) => { const b = e.target.closest('[data-watch]'); if (b) startWatch(b.dataset.watch); });
 $('btnOnline').addEventListener('click', () => showMenuPage('menuOnline'));
-$('btnTour').addEventListener('click', () => openMap());
+$('btnTour').addEventListener('click', () => openMap(Pr.nextPlace()));
 
 // ------------------------------------------------------------ carriera
 const TOUR_COL = ['#9fb8ff', '#3dffa0', '#b8ff3c', '#b46bff', '#ff6a3d', '#2ef2ff', '#ff4fd8', '#8a5cff', '#ffc94d'];
@@ -298,7 +298,9 @@ function cpuReact(k, delay = 600) {
 
 const TRAIN_HINT = { allenamento: 'Rispondi e colpisci i bersagli!', bersagli: 'Colpisci i bersagli: quelli di fila valgono di più', angoli: 'Bersagli piccoli, vicino ai bordi', corsie: 'Manda la palla nella corsia accesa',
   banchi: 'Accendi tutti i banchi: taglio per i vicini, topspin per i lontani', arco: 'Accendi tutto il semicerchio', precisione: 'Conta il centro del bersaglio', smash: 'Palla alta: spingi forte in avanti!', muro: 'La palla torna sempre: non farla cadere', treno: 'Sempre più veloce: resisti!' };
+const schoolHint = () => { const S = STEPS[game.tr.step]; return S ? `${S.title}: ${S.text}` : ''; };
 const hooks = {
+  step: (k) => { A.play('milestone'); if (STEPS[k]) { banner(STEPS[k].title, STEPS[k].text, 3.2); hint(schoolHint()); } },
   state: () => { if (game && game.mode === 'watch') { $('name0').textContent = game.names[0]; $('name1').textContent = game.names[1]; updateScore(); } },
   sound: (t, v, d) => { A.play(t, v, d); rec.event(t, v, d); },
   fx: (t, d) => renderer.fx(t, d),
@@ -330,6 +332,7 @@ const hooks = {
   armed: (p) => { if (p === game.me) { A.play('charged'); hint('SUPER armato: il prossimo colpo è speciale. Avanti, di lato o indietro?'); } },
   target: (d) => {
     renderer.fx('target', d);
+    if (d.school) { A.play('target', 0.7); floatText(d.n > 0 ? `Bene! Ancora ${d.n}` : 'Perfetto', d.x, 0.15, d.z, 'pts'); return; }
     if (d.quiet) { if (d.combo % 5 === 0) { A.play('milestone'); floatText(String(d.combo), d.x, 0.2, d.z, 'pts gold'); } return; }
     if (d.life) { A.play('lost'); banner(game.tr.left > 1 ? `${game.tr.left - 1} ${game.tr.left === 2 ? 'vita' : 'vite'}` : 'Ultimo errore', '', 0.8); return; }
     if (d.full) { A.play('milestone'); banner('Tutti accesi!', '+500', 1.1, 'gold'); return; }
@@ -363,7 +366,7 @@ const hooks = {
     $('rally').classList.remove('show');
     renderer.heat = 0;
     A.setMusicIntensity(0.25);
-    if (game.mode === 'training') { hint(TRAIN_HINT[game.type] || ''); return; }
+    if (game.mode === 'training') { hint(game.type === 'scuola' ? schoolHint() : TRAIN_HINT[game.type] || ''); return; }
     if (game.mode === 'watch') hint(`Serve ${game.names[server]}`);
     else if (server === game.me) hint(input.mode === 'touch' ? 'Tocca: servizio base · Levetta: con effetto'
       : 'Tieni premuto, trascina per l\'effetto, rilascia per servire');
@@ -377,14 +380,14 @@ const hooks = {
     if (game.mode === 'watch') {
       $('endTitle').textContent = `Vince ${game.names[w]}`;
       $('endText').textContent = `${game.score[0]} - ${game.score[1]}`;
-      $('endStats').innerHTML = ''; $('endNote').textContent = 'Se giocano la rivincita la vedrai qui.';
+      setStats(''); $('endNote').textContent = 'Se giocano la rivincita la vedrai qui.';
       $('btnAgain').hidden = true; $('end').hidden = false;
       return;
     }
     const mine = w === game.me;
     $('endTitle').textContent = mine ? 'Hai vinto!' : 'Hai perso';
     $('endText').textContent = `${game.score[game.me]} - ${game.score[1 - game.me]}`;
-    $('endStats').innerHTML = statsHtml(game);
+    setStats(statsHtml(game));
     $('endNote').innerHTML = game.mode === 'online' && game.ranked ? rankNote(rankResult(mine)) : '';
     $('btnShare').hidden = true; showRewards(null);
     $('btnAgain').textContent = 'Rivincita'; $('btnAgain').hidden = false; $('btnAgain').disabled = false;
@@ -411,6 +414,7 @@ const hooks = {
   },
 };
 
+function setStats(html) { $('endStats').innerHTML = html; $('endMore').hidden = !html; $('endMore').open = innerHeight > 760 && !!html; }
 function statsHtml(g) {
   const me = g.me, op = 1 - me, a = g.stats[me], b = g.stats[op];
   const rows = [['Vincenti', 'winners'], ['Errori', 'errors'], ['Ace', 'aces'], ['Schiacciate', 'smashes'], ['Colpi perfetti', 'perfects']];
@@ -439,23 +443,31 @@ function cupOver(mine, base) {
 // allenamento, sfida di un luogo, sfida del giorno o sfida via link
 function trainingOver() {
   const tr = game.tr, c = game.challenge, duel = game.duel;
-  $('btnShare').hidden = c < 0; $('endStats').innerHTML = ''; $('endNote').innerHTML = ''; showRewards(null);
+  $('btnShare').hidden = c < 0; setStats(''); $('endNote').innerHTML = ''; showRewards(null);
   $('btnAgain').textContent = 'Riprova'; $('btnAgain').hidden = false; $('btnAgain').disabled = false;
   $('endText').textContent = String(tr.score);
+  if (game.type === 'scuola') {
+    const first = !Pr.state.seen.school, r = {};
+    if (first) { Pr.state.seen.school = 1; Pr.reward(r, 40, 30, 1); }
+    $('endTitle').textContent = 'Sei pronto!'; $('endText').textContent = '5 colpi';
+    $('endNote').textContent = 'Adesso Leo ti aspetta al campo di Sant\'Ugo.';
+    $('btnAgain').textContent = 'Vai alla mappa'; game.toMap = true;
+    showRewards(first ? r : null); $('end').hidden = false; A.play('win'); return;
+  }
   let good;
   if (c < 0) {
     good = tr.score > settings.bestTrain;
     if (good) { settings.bestTrain = tr.score; save(); showBest(); }
     $('endTitle').textContent = good ? 'Nuovo record!' : 'Tempo scaduto';
-    $('endStats').innerHTML = `<p class="note">Bersagli colpiti: <b>${tr.hits}</b> su ${tr.shots} palle · Record: <b>${settings.bestTrain}</b></p>`;
+    $('endNote').innerHTML = `Bersagli colpiti: <b>${tr.hits}</b> su ${tr.shots} palle<br>Record: <b>${settings.bestTrain}</b>`;
     const r = Pr.bump('target', tr.hits, {}); Pr.save(); if (r.missions) showRewards(r);
   } else {
     const P = PLACES[c], r = game.daily ? Pr.dailyDone(tr.score, tr.hits) : Pr.challengeDone(c, tr.score, tr.hits), th = P.game.stars.find((s) => tr.score < s);
     good = r.record;
     $('endTitle').textContent = duel ? (tr.score > duel.score ? `Hai battuto ${duel.name}!` : tr.score === duel.score ? 'Pareggio!' : `Vince ${duel.name}`) : r.record && r.stars ? 'Nuovo record!' : r.stars ? 'Ben fatto' : P.game.name;
     if (duel) good = tr.score > duel.score;
-    $('endStats').innerHTML = `<p class="note">${esc(P.game.name)} · ${esc(game.daily ? 'sfida del giorno' : P.name)}${duel ? `<br>${esc(duel.name)}: <b>${duel.score}</b>` : ''}</p>`;
-    $('endNote').innerHTML = `<div class="end-rank">${stars(r.stars)}<span>${th ? `Prossima stella a ${th}` : 'Tre stelle!'}</span></div>`;
+    $('endNote').innerHTML = `${esc(P.game.name)} · ${esc(game.daily ? 'sfida del giorno' : P.name)}${duel ? `<br>${esc(duel.name)}: <b>${duel.score}</b>` : ''}`
+      + `<div class="end-rank">${stars(r.stars)}<span>${th ? `Prossima stella a ${th}` : 'Tre stelle!'}</span></div>`;
     showRewards(r);
     showTourProg();
   }
@@ -535,7 +547,7 @@ function updateHud(dt) {
   if (game.mode === 'training') {
     setHtml('pts0', String(game.tr.score));
     setHtml('pts1', String(game.counter));
-    $('pts1').classList.toggle('low', game.tr.unit === 'time' ? game.tr.time < 10 : game.tr.left <= 1);
+    $('pts1').classList.toggle('low', game.tr.unit === 'time' ? game.tr.time < 10 : game.tr.unit !== 'steps' && game.tr.left <= 1);
   }
   if (link) game.p2p = link.kind === 'p2p';
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').className = ''; }
@@ -627,14 +639,14 @@ function startGame(mode, opts = {}) {
   const cup = !!opts.cup && Pr.state.cup.run, tour = cup ? Pr.cupOpponent() : opts.tour;
   const opp = tour !== undefined ? TOUR[tour] : null;
   const day = opts.daily ? Pr.daily() : null, duel = opts.duel || null, ch = day ? day.i : duel ? duel.i : opts.challenge ?? -1;
-  game = mode === 'training' ? new Training({ me, hooks, game: ch >= 0 ? PLACES[ch].game.type : 'allenamento', seed: day ? day.seed : duel ? duel.seed : undefined })
+  game = mode === 'training' ? new Training({ me, hooks, game: opts.school ? 'scuola' : ch >= 0 ? PLACES[ch].game.type : 'allenamento', seed: day ? day.seed : duel ? duel.seed : undefined })
     : new Game({ mode, me, level: opp ? opp.base : settings.level, style: opp ? opp.style : null, send, hooks, arcade: arcade && !cup, win: cup ? 7 : 11 });
   // nella rivincita serve per primo l'altro
   if (opts.again && mode === 'cpu') { opts.turn = opts.turn ? 0 : 1; if (opts.turn) game.reset(1); }
   game.lvl = opp ? opp.base : settings.level;
   game.tour = opp && !cup ? tour : -1; game.cup = !!cup;
   game.challenge = ch; game.daily = !!day; game.duel = duel; game.opts = opts;
-  game.court = cup ? Pr.cupCourt() : opp ? tour : ch >= 0 ? ch : courtIndex();
+  game.court = opts.school ? 0 : cup ? Pr.cupCourt() : opp ? tour : ch >= 0 ? ch : courtIndex();
   dressCourt();
   if (!reduceMotion && !opts.again) { renderer.startIntro(); if (game.tr && renderer.intro) game.tr.feedT = 3; }
   game.ranked = !!opts.ranked;
@@ -657,7 +669,7 @@ function startGame(mode, opts = {}) {
   $('name0').textContent = myName();
   $('name1').textContent = mode === 'cpu' ? (opp ? opp.name : 'CPU ' + settings.level) : mode === 'training' ? COUNTER[game.tr.unit] : opName;
   const pl = PLACES[game.court];
-  setHtml('placeTag', `<b>${esc(pl.name)}</b><small>${cup ? 'Torneo · ' + Pr.ROUNDS[Pr.state.cup.run.round] : ch >= 0 ? esc(pl.game.name) + (day ? ' · sfida del giorno' : '') : pl.zona === 'S1' ? 'Serpentara 1' : pl.zona === 'S2' ? 'Serpentara 2' : 'Confine ovest'}</small>`);
+  setHtml('placeTag', `<b>${esc(pl.name)}</b><small>${cup ? 'Torneo · ' + Pr.ROUNDS[Pr.state.cup.run.round] : opts.school ? 'Primi passi' : ch >= 0 ? esc(pl.game.name) + (day ? ' · sfida del giorno' : '') : pl.zona === 'S1' ? 'Serpentara 1' : pl.zona === 'S2' ? 'Serpentara 2' : 'Confine ovest'}</small>`);
   $('placeTag').classList.remove('show'); void $('placeTag').offsetWidth; if (mode !== 'online') $('placeTag').classList.add('show');
   if (opp) banner(`${opp.name} · ${opp.title}`, opp.desc, 2.6);
   prevAim = null; lastLabel = null; replay = null; replayAt = 0; readyMe = readyOp = -1;
@@ -727,7 +739,7 @@ function opponentLeft() {
   document.body.classList.remove('playing');
   $('endTitle').textContent = `${opName} si è disconnesso`;
   $('endText').textContent = `${game.score[game.me]} - ${game.score[1 - game.me]}`;
-  $('endStats').innerHTML = '';
+  setStats('');
   $('endNote').innerHTML = ranked ? rankNote(rankResult(true)) : '';
   $('btnAgain').hidden = true;
   $('end').hidden = false;
@@ -747,7 +759,7 @@ function connectionLost() {
   document.body.classList.remove('playing');
   $('endTitle').textContent = 'Connessione persa';
   $('endText').textContent = `${game.score[game.me]} - ${game.score[1 - game.me]}`;
-  $('endStats').innerHTML = '';
+  setStats('');
   $('endNote').textContent = 'Controlla la connessione a internet e riprova.';
   $('btnAgain').hidden = true;
   $('end').hidden = false;
@@ -840,6 +852,12 @@ if (duelIn) {
   $('btnDuel').addEventListener('click', () => { done(); startGame('training', { gesture: true, duel: duelIn }); });
   $('btnDuelNo').addEventListener('click', done);
 }
+const school = () => startGame('training', { gesture: true, school: true });
+const schoolSeen = () => { Pr.state.seen.school = 1; Pr.save(); $('schoolBox').hidden = true; };
+$('btnSchool').addEventListener('click', () => { $('schoolBox').hidden = true; school(); });
+$('btnSchool2').addEventListener('click', school);
+$('btnSchoolNo').addEventListener('click', schoolSeen);
+$('schoolBox').hidden = !!Pr.state.seen.school || Pr.state.tot.games > 0 || Pr.totalStars() > 0 || !!duelIn;
 renderMain(); showTourProg();
 let readyMe = -1, readyOp = -1;
 $('btnAgain').addEventListener('click', () => {
@@ -852,6 +870,7 @@ $('btnAgain').addEventListener('click', () => {
     if (readyOp === g) rematch(g);
     else { $('endNote').textContent = `In attesa di ${opName}…`; $('btnAgain').disabled = true; return; }
   } else if (game.toCup) { leave(); showMenuPage('menuCup'); return; }
+  else if (game.toMap) { leave(); openMap(Pr.nextPlace()); return; }
   else { startGame(game.mode, { ...game.opts, again: true, gesture: true }); return; }
   lockOrAsk();
 });

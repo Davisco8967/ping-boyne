@@ -119,6 +119,9 @@ function grant(r, xp, tokens) {
   return r;
 }
 
+// premio fuori dalle partite (primi passi)
+export function reward(r, xp, tokens, signals = 0) { grant(r, xp, tokens); if (signals) r.signals = addSignals(signals); save(); return r; }
+
 // ------------------------------------------------------------------ album
 export const cardCount = () => Object.keys(state.cards).length;
 export const seriesCount = (s) => CARDS.filter((c) => c.s === s && state.cards[c.id]).length;

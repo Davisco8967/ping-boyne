@@ -16,9 +16,18 @@ export function mulberry(a) {
 // time = secondi a disposizione, balls = palle, lives = errori concessi
 export const GAMES = {
   allenamento: { time: 60 }, bersagli: { time: 45 }, angoli: { time: 45 }, corsie: { time: 45 }, banchi: { time: 75 }, arco: { time: 75 },
+  scuola: { steps: 5 },
   precisione: { balls: 15 }, smash: { balls: 12 }, muro: { lives: 3 }, treno: { lives: 3 },
 };
-export const COUNTER = { time: 'Tempo', balls: 'Palle', lives: 'Vite' };
+export const COUNTER = { time: 'Tempo', balls: 'Palle', lives: 'Vite', steps: 'Passo' };
+// Primi passi: un gesto alla volta, senza limiti di tempo né di errori.
+export const STEPS = [
+  { title: 'Rispondi', text: 'Porta la racchetta davanti alla palla: la colpisci da solo. Rimandane 3.', n: 3, ok: () => true },
+  { title: 'Topspin', text: 'Mentre colpisci, spingi in avanti. Fanne 2.', n: 2, ok: (l) => /Topspin|SMASH|giro|topspin|PERFETTO/.test(l) },
+  { title: 'Taglio', text: 'Mentre colpisci, tira indietro verso di te. Fanne 2.', n: 2, ok: (l) => /Taglio|Smorzata/.test(l) },
+  { title: 'Effetto', text: 'Mentre colpisci, muovi deciso di lato: la palla curva. Fanne 2.', n: 2, ok: (l) => /laterale|giro/.test(l) },
+  { title: 'Schiacciata', text: 'Quando la palla diventa rossa, spingi forte in avanti. Fanne 1.', n: 1, ok: (l) => /SMASH/.test(l) },
+];
 
 export class Training extends Game {
   constructor({ game = 'allenamento', seed = (Math.random() * 4294967296) >>> 0, ...opts }) {
@@ -29,8 +38,9 @@ export class Training extends Game {
   reset(first) {
     const ini = this.hooks.trainInit, R = GAMES[ini.type];
     this.type = ini.type; this.seed = ini.seed;
+    this.noPerfect = ini.type === 'scuola';      // qui conta il tipo di colpo
     this.rand = mulberry(this.seed);
-    this.tr = { type: this.type, time: R.time || 0, left: R.balls || R.lives || 0, unit: R.time ? 'time' : R.balls ? 'balls' : 'lives',
+    this.tr = { type: this.type, time: R.time || 0, left: R.balls || R.lives || 0, unit: R.time ? 'time' : R.balls ? 'balls' : R.steps ? 'steps' : 'lives', step: 0, done: 0,
       score: 0, combo: 0, hits: 0, shots: 0, good: 0, targets: [], tiles: [], feedT: 1.2, started: false, best: 0, level: 0 };
     super.reset(first);
     this.setup();
@@ -38,7 +48,7 @@ export class Training extends Game {
 
   rnd(a, b) { return a + this.rand() * (b - a); }
   get server() { return 1 - this.me; }   // il lanciapalle "serve" sempre
-  get counter() { return this.tr.unit === 'time' ? Math.ceil(this.tr.time) : this.tr.left; }
+  get counter() { return this.tr.unit === 'time' ? Math.ceil(this.tr.time) : this.tr.unit === 'steps' ? Math.min(this.tr.step + 1, STEPS.length) : this.tr.left; }
 
   setup() {
     const tr = this.tr, d = P.dirOf(this.me);
@@ -106,8 +116,9 @@ export class Training extends Game {
     const b0 = { ...P.newBall(), x: rnd(-0.3, 0.3), y: 0.3, z: -d * (HL + 0.25) };
     const o = { tx: rnd(-0.5, 0.5), depth: rnd(0.75, 1.2), margin: 0.05, side: 0, cork: 0 };
     const k = this.rand();
-    if (this.type === 'smash') Object.assign(o, { speed: rnd(5, 5.8), top: rnd(60, 160), margin: rnd(0.42, 0.55), depth: rnd(0.8, 1.05), tx: rnd(-0.35, 0.35) });
+    if (this.type === 'smash' || (this.type === 'scuola' && tr.step === 4)) Object.assign(o, { speed: rnd(5, 5.8), top: rnd(60, 160), margin: rnd(0.42, 0.55), depth: rnd(0.8, 1.05), tx: rnd(-0.35, 0.35) });
     else if (this.type === 'treno') { const l = Math.min(1.6, tr.good / 45); Object.assign(o, { speed: rnd(7, 8.5) + l * 8, top: rnd(200, 420) + l * 420, tx: rnd(-0.35, 0.35) - 0.2 * l * Math.sign(o.tx || 1) }); }
+    else if (this.type === 'scuola') { b0.y = 0.2; Object.assign(o, { speed: rnd(5.8, 6.3), top: -rnd(150, 210), tx: rnd(-0.18, 0.18), depth: rnd(0.9, 1), margin: 0.02 }); }
     else if (this.type === 'muro' || this.type === 'precisione') Object.assign(o, { speed: rnd(6.5, 8), top: rnd(120, 280), tx: rnd(-0.3, 0.3) });
     else {
       const lvl = Math.min(1, tr.hits / 25);
@@ -160,6 +171,11 @@ export class Training extends Game {
     switch (this.type) {
       case 'muro': tr.hits++; tr.combo = tr.good; this.score_(1, { ...at, small: true, quiet: true }); return;   // torna da sola (vedi update)
       case 'treno': tr.hits++; tr.combo = tr.good; this.score_(1, { ...at, small: true, quiet: true }); break;
+      case 'scuola': {
+        const S = STEPS[tr.step], l = this.lastLabel || '';
+        if (S && S.ok(l)) { tr.done++; tr.hits++; this.score_(0, { ...at, school: true, n: S.n - tr.done }); if (tr.done >= S.n) { tr.step++; tr.done = 0; this.hooks.step && this.hooks.step(tr.step); } }
+        break;
+      }
       case 'smash': {
         const v = Math.hypot(b.vx, b.vy, b.vz) * 3.6 / 0.86, k = Math.round(Math.max(v, (this.lastTop || 0)));
         const pts = k >= 45 ? k : 0; if (pts) tr.hits++;
@@ -207,8 +223,9 @@ export class Training extends Game {
   }
 
   // il mio colpo: la velocità della schiacciata si misura alla partenza
-  applyHit(p, nb, ...rest) {
-    super.applyHit(p, nb, ...rest);
+  applyHit(p, nb, label, ...rest) {
+    super.applyHit(p, nb, label, ...rest);
+    if (p === this.me) this.lastLabel = label || '';
     if (p === this.me) this.lastTop = Math.hypot(nb.vx, nb.vy, nb.vz) * 3.6;
   }
 
@@ -238,7 +255,8 @@ export class Training extends Game {
     if (this.paused || this.phase === 'over') return;
     const tr = this.tr, r = this.rally, b = this.ball;
     if (tr.started && tr.unit === 'time') { tr.time -= dt; if (tr.time <= 0) { tr.time = 0; this.finish(); return; } }
-    if (tr.unit !== 'time' && tr.left <= 0 && this.phase !== 'rally') { tr.left = 0; this.finish(); return; }
+    if (tr.unit === 'steps') { if (tr.step >= STEPS.length && this.phase !== 'rally') { this.finish(); return; } }
+    else if (tr.unit !== 'time' && tr.left <= 0 && this.phase !== 'rally') { tr.left = 0; this.finish(); return; }
     // muro: rimanda appena la palla rimbalzata arriva in fondo al tavolo (o ricade)
     if (this.type === 'muro' && this.phase === 'rally' && r && r.hitter === this.me && r.landed && !r.over) {
       const far = b.z * P.dirOf(this.me);

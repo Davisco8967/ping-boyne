@@ -6,7 +6,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { LineSegments2 } from './vendor/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from './vendor/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from './vendor/addons/lines/LineMaterial.js';
-import { World, ZONES, ZCOL, hash } from './world.js';
+import { World, Traffic, ZONES, ZCOL, hash } from './world.js';
 import { PLACES } from './places.js';
 import { cardById, cardPos } from './album.js';
 import * as Pr from './progress.js';
@@ -52,7 +52,7 @@ export class Hub {
     this.scene.add(this.world.points(this.world.lights.lampioni, 0xffc98a, 2.8, 6, 0.85));
     this.scene.add(this.world.points(this.world.lights.fermate, 0x2ef2ff, 6, 4, 1));
     this.buildSky();
-    this.buildTraffic(this.world.streets);
+    this.traffic = new Traffic(this.world); this.scene.add(this.traffic.points);
     this.buildZones();
     this.buildPlaces();
     this.buildSignals();
@@ -83,53 +83,6 @@ export class Hub {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     this.scene.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 1.4, sizeAttenuation: false, color: 0x8f86c8, fog: false })));
-  }
-
-  // luci del traffico che scorrono sulle strade vere
-  buildTraffic(strade) {
-    const roads = strade.filter((s) => (s.tipo === 'principale' || s.tipo === 'secondaria') && s.punti.length > 1).map((s) => {
-      const P = s.punti, L = [0];
-      for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2]));
-      return { P, L, len: L[L.length - 1], one: s.senso_unico, main: s.tipo === 'principale' };
-    }).filter((r) => r.len > 30);
-    const total = roads.reduce((a, r) => a + r.len * (r.main ? 2 : 1), 0);
-    const N = Math.min(320, Math.round(total / 45));
-    this.cars = [];
-    for (let i = 0; i < N; i++) {
-      let t = hash(i * 3.1) * total, r = roads[0];
-      for (const q of roads) { const w = q.len * (q.main ? 2 : 1); if (t < w) { r = q; break; } t -= w; }
-      const dir = r.one ? 1 : (hash(i * 7.7) < 0.5 ? 1 : -1);
-      this.cars.push({ r, s: hash(i * 5.3) * r.len, v: (r.main ? 13 : 8) + hash(i) * 5, dir });
-    }
-    // il treno: una fila di luci sulla ferrovia Firenze-Roma
-    const rail = strade.filter((s) => s.nome === 'Ferrovia Firenze-Roma' && s.punti.length > 1).sort((a, b) => b.punti.length - a.punti.length)[0];
-    if (rail) {
-      const P = rail.punti, L = [0];
-      for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2]));
-      const r = { P, L, len: L[L.length - 1] };
-      for (let i = 0; i < 26; i++) this.cars.push({ r, s: i * 6.5, v: 24, dir: 1, train: true });
-    }
-    const M = this.cars.length, pos = new Float32Array(M * 3), col = new Float32Array(M * 3);
-    this.cars.forEach((c, i) => { col.set(c.train ? [0.75, 1, 1] : c.dir > 0 ? [1, 0.95, 0.85] : [1, 0.18, 0.3], i * 3); });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    this.traffic = new THREE.Points(g, new THREE.PointsMaterial({ size: 5, map: this.world.glow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.traffic.frustumCulled = false;
-    this.scene.add(this.traffic);
-  }
-
-  moveTraffic(dt) {
-    const a = this.traffic.geometry.attributes.position.array;
-    for (let i = 0; i < this.cars.length; i++) {
-      const c = this.cars[i], r = c.r;
-      c.s += c.v * dt * c.dir;
-      if (c.s > r.len) c.s -= r.len; else if (c.s < 0) c.s += r.len;
-      let lo = 0, hi = r.L.length - 1;
-      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (r.L[m] <= c.s) lo = m; else hi = m; }
-      const k = (c.s - r.L[lo]) / ((r.L[hi] - r.L[lo]) || 1), A = r.P[lo], B = r.P[hi];
-      a[i * 3] = A[0] + (B[0] - A[0]) * k; a[i * 3 + 1] = A[1] + (B[1] - A[1]) * k + 1.8; a[i * 3 + 2] = A[2] + (B[2] - A[2]) * k;
-    }
-    this.traffic.geometry.attributes.position.needsUpdate = true;
   }
 
   // confini di Serpentara 1 (magenta) e 2 (ciano), tratteggiati
@@ -268,12 +221,27 @@ export class Hub {
       L.appendChild(el);
       this.labels.push({ el, kind: 'cx', c, x: c.baricentro[0], y: c.baricentro[1] + Math.min(46, c.altezza_max + 6), z: c.baricentro[2], pr: 1, w: 0 });
     }
+    // nomi veri di vie, piazze e parchi: si leggono da vicino
+    const seen = new Set();
+    for (const s of this.world.streets.slice().sort((a, b) => b.punti.length - a.punti.length)) {
+      if (!s.nome || seen.has(s.nome) || /Ferrovia/.test(s.nome) || s.tipo === 'ferrovia') continue;
+      seen.add(s.nome); const q = s.punti[s.punti.length >> 1];
+      if (q[0] < BOUNDS.x0 || q[0] > BOUNDS.x1 || Math.abs(q[2]) > BOUNDS.z1) continue;
+      this.addName(s.nome, q[0], q[1] + 4, q[2], 'st');
+    }
+    for (const p of this.world.poi.values()) if (['parco', 'scuola', 'chiesa', 'mercato', 'biblioteca', 'capolinea_bus'].includes(p.tipo) && p.posizione && !/senza nome|^Scuola$/.test(p.nome)) this.addName(p.nome.replace(/ \(.*\)$/, ''), p.posizione[0], p.posizione[1] + 12, p.posizione[2], 'poi');
     this.bindInput();
     $('hubBack').addEventListener('click', () => this.on.back && this.on.back());
     $('hubPlay').addEventListener('click', () => { const pl = this.sel && this.sel.pl; if (pl && pl.state !== 'locked' && this.on.play) this.on.play(pl.i); });
     $('hubMini').addEventListener('click', () => { const pl = this.sel && this.sel.pl; if (pl && pl.state !== 'locked' && this.on.challenge) this.on.challenge(pl.i); });
     $('hubClose').addEventListener('click', () => this.select(null));
     $('hubRadar').addEventListener('click', () => this.radar());
+  }
+
+  addName(text, x, y, z, cls) {
+    const el = document.createElement('div'); el.className = 'hlabel ' + cls; el.textContent = text; el.style.display = 'none';
+    this.ui.labels.appendChild(el);
+    this.labels.push({ el, kind: 'name', cls, x, y, z, pr: cls === 'poi' ? 2 : 3, w: 0, shown: false });
   }
 
   labelHtml(pl) {
@@ -289,7 +257,7 @@ export class Hub {
     const used = [{ x: 165, y: W < 700 ? 88 : 125, w: 330, h: 130 }, { x: W - 90, y: 62, w: 180, h: 70 }];
     const cxOn = d < (W < 700 ? 420 : 640);
     for (const L of this.labels) {
-      L.show = this.active && !(L.kind === 'cx' && !cxOn);
+      L.show = this.active && !(L.kind === 'cx' && (!cxOn || (d < 330 && !L.c.nome_quartiere))) && !(L.kind === 'name' && !(d < (L.cls === 'poi' ? 430 : 330)));
       if (L.kind === 'place') {
         const key = L.pl.state + Pr.placeStars(L.pl.i);
         if (L.key !== key) { L.key = key; L.el.className = 'hlabel place ' + L.pl.state; L.el.innerHTML = this.labelHtml(L.pl); L.w = 0; }
@@ -309,7 +277,7 @@ export class Hub {
       else if (hit(y)) { L.show = false; continue; }
       used.push({ x: L.sx, y, w: L.w, h: L.h });
       L.el.style.transform = `translate(${L.sx.toFixed(1)}px, ${y.toFixed(1)}px)`;
-      L.el.classList.toggle('sel', !!this.sel && (L.kind === 'place' ? this.sel.pl === L.pl : this.sel.c === L.c));
+      if (L.kind !== 'name') L.el.classList.toggle('sel', !!this.sel && (L.kind === 'place' ? this.sel.pl === L.pl : this.sel.c === L.c));
     }
     for (const L of this.labels) if (L.shown !== L.show) { L.shown = L.show; L.el.style.display = L.show ? '' : 'none'; }
   }
@@ -468,7 +436,13 @@ export class Hub {
     cam.position.set(x, y, z); cam.lookAt(C.tx, C.ty, C.tz);
     cam.near = clamp(C.dist * 0.04, 3, 60); cam.far = C.dist * 4 + 7500;
     this.R.r.getDrawingBufferSize(this.size);
-    cam.aspect = this.size.x / this.size.y; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    cam.aspect = this.size.x / this.size.y;
+    // con la scheda aperta il luogo scelto resta nella parte libera dello schermo
+    const open = this.active && this.sel, side = innerHeight <= 480 && innerWidth >= 560, k = dt ? 1 - Math.exp(-dt * 6) : 1, o = this.off || (this.off = { x: 0, y: 0 });
+    o.x += ((open && side ? 0.2 : 0) - o.x) * k; o.y += ((open && !side ? 0.15 : 0) - o.y) * k;
+    if (Math.abs(o.x) + Math.abs(o.y) > 0.002) cam.setViewOffset(innerWidth, innerHeight, o.x * innerWidth, o.y * innerHeight, innerWidth, innerHeight);
+    else { if (cam.view && cam.view.enabled) cam.clearViewOffset(); cam.updateProjectionMatrix(); }
+    cam.updateMatrixWorld();
   }
 
   // Foto 3D di un punto del quartiere, per le figurine dell'album.
@@ -481,6 +455,7 @@ export class Hub {
     cam.position.set(cx, Math.max(y + up, this.heightAt(clamp(cx, -1000, 1000), clamp(cz, -900, 900)) + 45), cz); cam.lookAt(x, y + Math.min(12, lift * 0.3), z);
     const hide = [...this.places.map((p) => p.g), ...[...this.signals.values()].map((q) => q.g)], vis = hide.map((o) => o.visible);
     hide.forEach((o) => { o.visible = false; });
+    this.world.detail(this.model, 100, false);
     const sel = this.U.sel.value; this.U.sel.value = card.cx ? this.complexes.find((c) => c.id === card.cx).group : 0;
     this.zoneMat.resolution.set(W, H);
     const prev = r.getRenderTarget(); r.setRenderTarget(rt); r.clear(); r.render(this.scene, cam);
@@ -520,7 +495,8 @@ export class Hub {
     }
     this.place(dt);
     this.zoneMat.resolution.set(this.size.x, this.size.y);
-    this.moveTraffic(dt);
+    this.world.detail(this.model, C.dist, this.R.qName === 'bassa');
+    this.traffic.move(dt);
     const t = this.U.time.value;
     for (const pl of this.places) {
       pl.gem.rotation.y = t * 1.2 + pl.i; pl.gem.scale.setScalar(clamp(C.dist / 700, 0.35, 1.2));
