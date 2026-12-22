@@ -31,8 +31,8 @@ const COL = {
 // grande non si disegnano 5 milioni di pixel, che renderebbero il gioco lento.
 export const QUALITY = {
   alta:  { dpr: 2,    px: 3.2e6, bloom: true,  reflect: true,  shadow: 2048, dust: 200, msaa: 4 },
-  media: { dpr: 1.5,  px: 1.9e6, bloom: true,  reflect: false, shadow: 1024, dust: 80,  msaa: 4 },
-  bassa: { dpr: 1.25, px: 1.1e6, bloom: false, reflect: false, shadow: 0,    dust: 0,   msaa: 2 },
+  media: { dpr: 2,    px: 1.9e6, bloom: true,  reflect: false, shadow: 1024, dust: 80,  msaa: 4 },
+  bassa: { dpr: 1.6,  px: 1.1e6, bloom: false, reflect: false, shadow: 0,    dust: 0,   msaa: 2 },
 };
 const ORDER = ['alta', 'media', 'bassa'];
 const REFL = 1;   // layer degli oggetti che si riflettono nel pavimento
@@ -115,7 +115,12 @@ export class Renderer {
   autoStart() {
     const touch = matchMedia('(pointer: coarse)').matches;
     const cores = navigator.hardwareConcurrency || 4;
-    return touch ? (cores <= 4 ? 'bassa' : 'media') : (cores <= 2 ? 'media' : 'alta');
+    // Safari su iPhone e iPad dichiara sempre pochi processori, qualunque sia il
+    // modello: non dice niente sulla potenza. Si parte da media e, se serve,
+    // scende da sola.
+    const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (touch) return !apple && (cores <= 4 || (navigator.deviceMemory || 4) <= 2) ? 'bassa' : 'media';
+    return cores <= 2 ? 'media' : 'alta';
   }
 
   setQuality(q) {
@@ -1328,7 +1333,7 @@ export class Renderer {
     const w = window.innerWidth, h = window.innerHeight;
     const pr = this.pixelRatio();
     if (!force && w === this.lastW && h === this.lastH && pr === this.lastPr) return;
-    this.lastW = w; this.lastH = h; this.lastPr = pr;
+    this.lastW = w; this.lastH = h; this.lastPr = pr; this.dirty = true;
     this.r.setPixelRatio(pr);
     this.r.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -1341,6 +1346,9 @@ export class Renderer {
       this.composer = new EffectComposer(this.r, rt);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.5, 0.5, 1.0);
+      // un solo pixel non valido, sfocato dal bagliore, diventa un quadrato nero: qui si ferma
+      const hp = this.bloom.materialHighPassFilter;
+      if (!/clamp\(texel/.test(hp.fragmentShader)) { hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv ); texel = clamp(texel, vec4(0.0), vec4(24.0)); if (!(texel.r + texel.g + texel.b >= 0.0)) texel = vec4(0.0, 0.0, 0.0, 1.0);'); hp.needsUpdate = true; }
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
       this.composerMsaa = this.q.msaa;
@@ -1467,7 +1475,8 @@ export class Renderer {
     const map = !game && this.hub && this.hub.visible;
     if (map && !this.hub.active) {
       this.idleAcc = (this.idleAcc || 0) + dt;
-      if (this.idleAcc < 0.03) return;
+      // se la tela è appena stata ridimensionata è vuota: va ridisegnata subito
+      if (this.idleAcc < 0.03 && !this.dirty) return;
       dt = Math.min(0.1, this.idleAcc); this.idleAcc = 0;
     } else if (game || map) this.watchPerf(dt);
     if (this.pendingQ && (!game || game.phase !== 'rally')) {
@@ -1475,6 +1484,7 @@ export class Renderer {
       this.scale = 0.85; this.perf.ceil = 1; this.perf.skip = 1;
       this.applyQuality(q);
     }
+    this.dirty = false;
     if (map) { this.hub.frame(dt); return; }
     this.updateCamera(game, dt);
     const on = !!game;

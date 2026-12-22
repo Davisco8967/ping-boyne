@@ -6,7 +6,8 @@ import * as THREE from './vendor/three.module.min.js';
 import { LineSegments2 } from './vendor/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from './vendor/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from './vendor/addons/lines/LineMaterial.js';
-import { World, Traffic, ZONES, ZCOL, hash } from './world.js';
+import { World, Traffic, ZONES, ZCOL, FOG, hash } from './world.js';
+import { screen, toScreen } from './tone.js';
 import { PLACES } from './places.js';
 import { cardById, cardPos } from './album.js';
 import * as Pr from './progress.js';
@@ -34,8 +35,8 @@ export class Hub {
     this.ready = false; this.visible = false; this.active = false;
     this.world = new World();
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x05040f);
-    this.scene.fog = new THREE.FogExp2(0x0c0726, FOG_D);
+    this.scene.background = screen(0x120b33);
+    this.scene.fog = new THREE.FogExp2(0x0c0726, FOG_D); this.scene.fog.color.copy(screen(FOG));
     this.camera = new THREE.PerspectiveCamera(40, 1, 10, 8000);
     this.U = this.world.uniforms(FOG_D, 1);
     this.cam = { tx: -40, tz: -120, ty: 55, dist: 1300, yaw: 0.6, pitch: 0.62, vx: 0, vz: 0 };
@@ -70,7 +71,7 @@ export class Hub {
   buildSky() {
     const dome = new THREE.Mesh(new THREE.SphereGeometry(7000, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new THREE.Color(0x020110) }, hor: { value: new THREE.Color(0x1d0b40) }, glow: { value: new THREE.Color(0x6a1f7a) } },
+      uniforms: { top: { value: screen(0x0c0828) }, hor: { value: screen(0x2c1a62) }, glow: { value: screen(0x6b2f8c) } },
       vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform vec3 top, hor, glow; varying vec3 d;
         void main(){ float h = d.y; vec3 c = mix(hor, top, smoothstep(-0.05, 0.45, h)); c += glow * exp(-abs(h) * 14.0) * 0.45; gl_FragColor = vec4(c, 1.0); }`,
@@ -109,7 +110,7 @@ export class Hub {
     return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       uniforms: { c: { value: new THREE.Color() } },
       vertexShader: 'varying float v; void main(){ v = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 c; varying float v; void main(){ gl_FragColor = vec4(c * pow(1.0 - v, 2.2) * 0.75, 1.0); }' });
+      fragmentShader: 'uniform vec3 c; varying float v; void main(){ gl_FragColor = vec4(c * pow(clamp(1.0 - v, 0.0, 1.0), 2.2) * 0.75, 1.0); }' });
   }
 
   // ------------------------------------------------------------ luoghi
@@ -465,7 +466,7 @@ export class Hub {
     const g = c.getContext('2d'), im = g.createImageData(W, H), f = THREE.DataUtils.fromHalfFloat;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const s = ((H - 1 - j) * W + i) * 4, q = (j * W + i) * 4;
-      for (let k = 0; k < 3; k++) im.data[q + k] = 255 * Math.pow(1 - Math.exp(-f(px[s + k]) * 1.9), 1 / 2.2);
+      const c3 = toScreen(f(px[s]), f(px[s + 1]), f(px[s + 2])); for (let k = 0; k < 3; k++) im.data[q + k] = c3[k];
       im.data[q + 3] = 255;
     }
     g.putImageData(im, 0, 0);
