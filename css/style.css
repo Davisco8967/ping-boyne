@@ -392,6 +392,8 @@ button.accent2:hover { border-color: var(--venom); background: rgba(184, 255, 60
 /* ---------- mappa del quartiere ---------- */
 #hubUI { position: fixed; inset: 0; z-index: 8; pointer-events: none; }
 #hubUI button, #hubUI a { pointer-events: auto; }
+/* sfumatura sotto titolo e legenda: restano leggibili sopra i palazzi */
+#hubUI::before { content: ''; position: absolute; left: 0; top: 0; width: min(620px, 100%); height: 260px; background: radial-gradient(ellipse at 0 0, rgba(4, 3, 14, .94) 0%, rgba(4, 3, 14, .8) 42%, transparent 72%); }
 .hub-top { position: absolute; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); display: flex; gap: 12px; align-items: center; }
 .hub-title { font: 900 18px var(--fd); letter-spacing: .3em; color: #fff; text-shadow: 0 0 12px rgba(46, 242, 255, .6); }
 .hub-title small { display: block; font: 600 10px var(--fb); letter-spacing: .4em; color: var(--dim); text-shadow: none; margin: 3px 0 0; }
