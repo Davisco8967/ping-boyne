@@ -31,6 +31,8 @@ export function initMenu(c) {
   $('shopGrid').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { pickId = b.dataset.i; showForm = 0; A.play('count', 0.5); renderShop(); } });
   $('collInfo').addEventListener('click', (e) => { const f = e.target.closest('[data-f]'); if (f) { showForm = +f.dataset.f; A.play('count', 0.6); renderShop(); return; } if (e.target.closest('[data-go]')) shopClick(pickId); });
   $('featList').addEventListener('click', (e) => { const b = e.target.closest('[data-show]'); if (b) { pickId = b.dataset.show; kind = Pr.kindOf(pickId); c.showPage('menuShop'); } });
+  // appena apparso ignora i tocchi: erano per la schermata che c'era sotto
+  $('unlock').addEventListener('click', (e) => { if (performance.now() - unlockAt < 400) e.stopPropagation(); }, true);
   $('unlockOk').addEventListener('click', () => nextUnlock()); $('unlockUse').addEventListener('click', () => { const it = unlocks[0] && unlocks[0].it; if (it) { Pr.equip(it.id); ctx.look(); if (Pr.kindOf(it.id) === 'skin') ctx.syncSkin(it.v); } nextUnlock(); });
   // la vetrina si gira col dito o col mouse
   let grab = null; const st = $('collStage');
@@ -107,7 +109,7 @@ function renderAlbum() {
   $('albumCount').textContent = `${Pr.cardCount()} / ${CARDS.length}`;
   $('albumTabs').innerHTML = SERIES.map((s) => `<button data-s="${s.id}" class="${s.id === tab ? 'on' : ''}" style="--c:${s.col}">${s.name}<small>${Pr.seriesCount(s.id)}/${Pr.seriesTotal(s.id)}</small></button>`).join('');
   const s = SERIES.find((q) => q.id === tab), full = Pr.seriesCount(tab) === Pr.seriesTotal(tab);
-  $('albumInfo').innerHTML = `${esc(s.sub)}. Serie completa: <b>${esc(s.prize.text)}</b>${full ? ' (tuo!)' : ''}.` + (Pr.state.signals.length ? ` <b class="v">${Pr.state.signals.length === 1 ? 'Un segnale ti aspetta' : Pr.state.signals.length + ' segnali ti aspettano'} sulla mappa.</b>` : ' Gioca per far comparire nuovi segnali sulla mappa.');
+  $('albumInfo').innerHTML = `${esc(s.sub)}. Serie completa: <b>${esc(s.prize.text)}</b>${full ? ' (tuo!)' : ''}.` + (Pr.state.signals.length ? ` <b class="v">${Pr.state.signals.length === 1 ? 'Un segnale ti aspetta' : Pr.state.signals.length + ' segnali ti aspettano'} sulla mappa.</b>` : ' Dopo ogni partita ne compaiono altri sulla mappa.');
   queue = [];
   $('albumGrid').innerHTML = CARDS.filter((c) => c.s === tab).map((c, i) => (Pr.state.cards[c.id] ? `<button class="mini${c.rare ? ' rare' : ''}" data-c="${c.id}" style="--c:${s.col}"><img data-ph="${c.id}" alt=""><span>${esc(c.name)}</span></button>`
     : `<div class="mini no"><em>${i + 1}</em><span>?</span></div>`)).join('');
@@ -233,7 +235,7 @@ function renderFeats() {
 
 // ------------------------------------------------------------ presentazione degli sblocchi
 // Uno alla volta, a tutto schermo, con l'oggetto vero in 3D.
-let unlocks = [], unlockDone = null;
+let unlocks = [], unlockDone = null, unlockAt = 0;
 export function showUnlocks(list, done) {
   unlocks = list.map((q) => (q.it ? q : { it: q })).sort((a, b) => Pr.RARITY[a.it.r].aura - Pr.RARITY[b.it.r].aura); unlockDone = done;
   if (!unlocks.length) { if (done) done(); return; }
@@ -241,10 +243,10 @@ export function showUnlocks(list, done) {
 }
 export const unlocking = () => !$('unlock').hidden;
 function drawUnlock() {
-  const { it, form } = unlocks[0], R = Pr.RARITY[it.r], skin = Pr.kindOf(it.id) === 'skin', K = Pr.KINDS.find((k) => k.id === Pr.kindOf(it.id));
+  unlockAt = performance.now(); const { it, form } = unlocks[0], R = Pr.RARITY[it.r], skin = Pr.kindOf(it.id) === 'skin', K = Pr.KINDS.find((k) => k.id === Pr.kindOf(it.id));
   const el = $('unlock'); el.style.setProperty('--r', R.col); el.className = 'overlay r-' + it.r; el.hidden = false; void el.offsetWidth; el.classList.add('go');
   $('unlockRar').textContent = form ? `Forma ${form === 3 ? 'III' : 'II'}` : `${K.one} ${R.name}`; $('unlockName').textContent = it.name;
-  $('unlockText').textContent = form === 3 ? 'Forma completa: adesso è al massimo.' : form === 2 ? `Si è accesa! Forma III a ${R.forms[1]} vittorie con lei.` : skin ? `Per ora è spenta: vinci ${R.forms[0]} volte con lei e si accende.` : it.text || '';
+  $('unlockText').textContent = form === 3 ? 'Adesso è al massimo.' : form === 2 ? `Si è accesa. Con ${R.forms[1]} vittorie arriva al massimo.` : skin ? `${it.text} Per ora è spenta: si accende dopo ${R.forms[0]} vittorie.` : it.text || '';
   $('unlockAura').textContent = `+${form ? Math.round(R.aura / 2) : R.aura} Aura`; $('unlockUse').hidden = !!form || Pr.equipped(Pr.kindOf(it.id)).id === it.id;
   $('unlockOk').textContent = unlocks.length > 1 ? `Avanti (${unlocks.length - 1})` : 'Chiudi';
   stage(it, { x: 0.5, y: innerHeight > innerWidth ? 0.36 : 0.38, w: 0.86, h: 0.52 }, form || (skin ? Pr.formOf(it.id) : 0));
@@ -259,7 +261,7 @@ function nextUnlock() {
 function renderCup() {
   const B = $('cupBody'), run = Pr.state.cup.run, nm = (k) => (k === -1 ? esc(ctx.myName()) : esc(PLACES[k].champ.name));
   const cups = Pr.state.cup.won ? `<p class="lead">Coppe vinte: <b class="v">${Pr.state.cup.won}</b></p>` : '';
-  if (!Pr.cupOpen()) { B.innerHTML = `<p class="lead">Otto giocatori della Serpentara, partite a eliminazione a 7 punti, finale al Semicerchio. Si apre dopo aver battuto <b>${Pr.CUP_NEED}</b> campioni sulla mappa: ${n4() === 1 ? 'ne manca 1' : `ne mancano ${n4()}`}.</p>`; return; }
+  if (!Pr.cupOpen()) { B.innerHTML = `<p class="lead">Otto giocatori, eliminazione diretta a 7 punti e finale al Semicerchio. Per iscriverti devi aver battuto <b>${Pr.CUP_NEED}</b> campioni sulla mappa: ${n4() === 1 ? 'ne manca 1' : `ne mancano ${n4()}`}.</p>`; return; }
   if (!run) { B.innerHTML = `${cups}<p class="lead">Otto giocatori, tre turni, partite a 7 punti. La finale è al Semicerchio. In palio 150 gettoni e, la prima volta, l'esultanza Coppa.</p><button class="primary wide" data-cup="start">Sorteggia il tabellone</button>`; return; }
   const cols = [];
   for (let r = 0; r <= 2; r++) {

@@ -312,8 +312,8 @@ function cpuReact(k, delay = 600) {
   setTimeout(() => game && showEmote(game.other, k), delay);
 }
 
-const TRAIN_HINT = { allenamento: 'Rispondi e colpisci i bersagli!', bersagli: 'Colpisci i bersagli: quelli di fila valgono di più', angoli: 'Bersagli piccoli, vicino ai bordi', corsie: 'Manda la palla nella corsia accesa',
-  banchi: 'Accendi tutti i banchi: taglio per i vicini, topspin per i lontani', arco: 'Accendi tutto il semicerchio', precisione: 'Conta il centro del bersaglio', smash: 'Palla alta: spingi forte in avanti!', muro: 'La palla torna sempre: non farla cadere', treno: 'Sempre più veloce: resisti!' };
+const TRAIN_HINT = { allenamento: 'Rispondi e colpisci i bersagli', bersagli: 'Colpisci i bersagli: quelli di fila valgono di più', angoli: 'Bersagli piccoli, vicino ai bordi', corsie: 'Manda la palla nella corsia accesa',
+  banchi: 'Accendi tutti i banchi: taglio per i vicini, topspin per i lontani', arco: 'Accendi tutto il semicerchio', precisione: 'Più vicino al centro, più punti', smash: 'Palla alta: spingi forte in avanti', muro: 'La palla torna sempre: tienila in gioco', treno: 'Ogni palla arriva un po\' prima' };
 const schoolHint = () => { const S = STEPS[game.tr.step]; return S ? `${S.title}: ${S.text}` : ''; };
 const hooks = {
   step: (k) => { A.play('milestone'); if (STEPS[k]) { banner(STEPS[k].title, STEPS[k].text, 3.2); hint(schoolHint()); } },
@@ -423,11 +423,11 @@ const hooks = {
         if (mine) {
           const r = tourWin(t.id, game.score[1 - game.me]);
           const it = Pr.ITEMS.find((k) => k.champ === t.id), nx = PLACES[game.tour + 1];
-          $('endNote').innerHTML = `<div class="end-rank">${stars(r.stars)}<span>${r.first && it ? 'Racchetta vinta: ' + it.name : r.stars < 3 ? 'Lasciagli al massimo 5 punti per 3 stelle' : 'Vittoria perfetta'}</span></div>`
-            + (r.first && nx ? `<div class="end-rank">Sbloccato: <b>${esc(nx.name)}</b></div>` : r.first ? '<div class="end-rank"><b>Sei il campione della Serpentara!</b></div>' : '');
+          $('endNote').innerHTML = `<div class="end-rank">${stars(r.stars)}<span>${r.first && it ? 'Racchetta vinta: ' + it.name : r.stars < 3 ? 'Per 3 stelle: al massimo 5 punti subiti' : 'Vittoria perfetta'}</span></div>`
+            + (r.first && nx ? `<div class="end-rank">Sbloccato: <b>${esc(nx.name)}</b></div>` : r.first ? '<div class="end-rank"><b>Hai battuto tutti i campioni della Serpentara.</b></div>' : '');
           showRewards(Pr.matchDone({ ...base, champ: t.id, starGain: Math.max(0, r.stars - was), firstWin: r.first }));
           fromMap = r.first && nx ? game.tour + 1 : game.tour;
-        } else { $('endNote').textContent = `${t.name} vince questa volta. Riprova!`; showRewards(Pr.matchDone(base)); }
+        } else { $('endNote').textContent = `${t.name} ha vinto questa. Puoi riprovare subito.`; showRewards(Pr.matchDone(base)); }
         showTourProg();
       } else showRewards(Pr.matchDone(base));
     }
@@ -460,10 +460,10 @@ function palOver(mine, base) {
   for (const k of ['xp', 'tokens']) r[k] = (r[k] || 0) + (m[k] || 0);
   r.level = m.level || r.level; r.opens = m.opens || r.opens; r.form = m.form; r.signals = m.signals; r.feats = [...(r.feats || []), ...(m.feats || [])]; r.missions = [...(r.missions || []), ...(m.missions || [])];
   if (!r.feats.length) delete r.feats; if (!r.missions.length) delete r.missions;
-  $('endTitle').textContent = !mine ? 'Il palazzo resiste' : d.first ? 'Palazzo conquistato!' : 'Hai vinto!';
+  $('endTitle').textContent = !mine ? 'Per stavolta niente' : d.first ? 'Palazzo conquistato!' : 'Hai vinto!';
   const next = Pr.palOpen().length;
   $('endNote').innerHTML = mine ? `<div class="end-rank">${stars(d.stars)}<span>${esc(p.name)}</span></div>${d.street ? `<div class="end-rank"><b class="v">${esc(d.street)} è tutta tua: +${d.streetTok} gettoni</b></div>` : ''}<div class="small-t">${Pr.palCount()} palazzi su ${PLAY.length}${next ? ` · ${next} attaccabili` : ''}</div>`
-    : `${esc(p.name)}. ${p.law ? 'Studia la regola: ' + esc(p.law.name.toLowerCase()) + '.' : 'Riprova quando vuoi.'}`;
+    : `${esc(p.name)}. ${p.law ? 'Occhio alla regola: ' + esc(p.law.name.toLowerCase()) + '.' : 'Riprova quando vuoi.'}`;
   if (mine && d.first) renderer.joy('coppa');
   $('btnAgain').textContent = mine ? 'Torna alla mappa' : 'Riprova'; game.toPal = mine;
   showRewards(r);

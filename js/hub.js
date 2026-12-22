@@ -183,10 +183,10 @@ export class Hub {
   }
   // il palazzo attaccabile più vicino al centro della vista (o casa tua)
   nextPalazzo() {
-    let best = null, bd = 1e9; if (!Pr.palCount()) { this.on.toast && this.on.toast('Tocca un palazzo e scegli da dove cominciare: magari proprio casa tua'); this.fly = { x: -60, z: -150, dist: Math.min(this.cam.dist, 620) }; return; }
+    let best = null, bd = 1e9; if (!Pr.palCount()) { this.on.toast && this.on.toast('Tocca il palazzo da cui vuoi cominciare, magari quello dove abiti'); this.fly = { x: -60, z: -150, dist: Math.min(this.cam.dist, 620) }; return; }
     for (const q of this.open || []) { const d = Math.hypot(q.b.x - this.cam.tx, q.b.z - this.cam.tz) + (q.p.id === this.lastPal ? 1e4 : 0) + q.p.grado * 60; if (d < bd) { bd = d; best = q; } }
     if (best) { this.lastPal = best.p.id; this.select({ b: best }); }
-    else this.on.toast && this.on.toast('La Serpentara è tutta tua');
+    else this.on.toast && this.on.toast('Hai conquistato tutta la Serpentara');
   }
   focusPalazzo(id) { const q = this.pal && this.pal.get(id); if (q) { this.cam.dist = Math.min(this.cam.dist, 420); this.select({ b: q }); } }
 
@@ -396,11 +396,11 @@ export class Hub {
     let h = `<span class="addr">${esc(sub)}${st === 'mine' ? `<em class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></em>` : ''}</span>`;
     if (p.play) {
       h += `<span class="duo"><span><b>${esc(p.cpu.name)} ${GRADES[p.grado]}</b><small>${esc(p.cpu.desc)} Si vince a ${p.cpu.win}.</small></span>`
-        + (p.law ? `<span style="--lc:${p.law.col}"><b class="law">${esc(p.law.name)}</b><small>${esc(p.law.text)}</small></span>` : '<span><b>Nessuna regola</b><small>Ping pong normale, a qualche decina di metri da terra.</small></span>') + '</span>';
+        + (p.law ? `<span style="--lc:${p.law.col}"><b class="law">${esc(p.law.name)}</b><small>${esc(p.law.text)}</small></span>` : '<span><b>Nessuna regola</b><small>Si gioca come sempre, solo più in alto.</small></span>') + '</span>';
       if (n > 1) h += `<span class="via"><i style="width:${Math.round(Pr.streetCount(p.via) / n * 100)}%"></i><small>${esc(p.via)}: ${Pr.streetCount(p.via)} su ${n}${Pr.streetCount(p.via) === n ? ', via completata' : ` · completa la via: +${20 + n * 10} gettoni`}</small></span>`;
       if (st === 'far') h += '<em class="lock">Ancora lontano: conquista prima un palazzo qui vicino.</em>';
       if (st === 'home') h += '<em class="lock ok">Il primo palazzo è gratis: scegli da dove comincia la tua Serpentara.</em>';
-    } else h += `<span class="fact">${st === 'off' && p.zona === 'bordo' ? 'È oltre il confine della Serpentara: per ora si guarda soltanto.' : 'Luogo pubblico: non si conquista.'}</span>`;
+    } else h += `<span class="fact">${st === 'off' && p.zona === 'bordo' ? 'È fuori dalla Serpentara: qui non si gioca.' : 'È un luogo pubblico: non si conquista.'}</span>`;
     $('hubText').innerHTML = h;
     const go = $('hubPlay'), mini = $('hubMini');
     go.hidden = !(st === 'open' || st === 'mine' || st === 'home'); mini.hidden = !(st === 'mine' && Pr.state.base !== p.id);

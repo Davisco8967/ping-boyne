@@ -281,13 +281,13 @@ export const hashId = (s) => { let h = 2166136261; for (let i = 0; i < s.length;
 // g = gravità, wind = vento laterale (m/s²), e = rimbalzo del tavolo,
 // mu = attrito del tavolo, ts = velocità del gioco, dark = luci spente.
 export const LAWS = {
-  vento:    { id: 'vento', name: 'Tramontana', text: 'Sul tetto tira vento di traverso: ogni palla curva da un lato.', env: { wind: 1.5 }, col: '#8fd8ff' },
-  luna:     { id: 'luna', name: 'Gravità lunare', text: 'La palla pesa meno: traiettorie alte e lente, rimbalzi lunghi.', env: { g: 0.68 }, col: '#d9d4ff' },
-  piombo:   { id: 'piombo', name: 'Palla di piombo', text: 'La gravità è più forte: la palla cade presto, tienila alta.', env: { g: 1.3 }, col: '#ff9f43' },
+  vento:    { id: 'vento', name: 'Tramontana', text: 'Vento di traverso: tutte le palle curvano dallo stesso lato.', env: { wind: 1.5 }, col: '#8fd8ff' },
+  luna:     { id: 'luna', name: 'Gravità lunare', text: 'La palla pesa meno: vola alta e lenta, e rimbalza lunga.', env: { g: 0.68 }, col: '#d9d4ff' },
+  piombo:   { id: 'piombo', name: 'Palla di piombo', text: 'La palla cade prima del solito: tirala un po\' più alta.', env: { g: 1.3 }, col: '#ff9f43' },
   turbo:    { id: 'turbo', name: 'Turbo', text: 'Tutto va il 14% più veloce.', env: { ts: 1.14 }, col: '#ff4d6d' },
-  bagnato:  { id: 'bagnato', name: 'Tavolo bagnato', text: 'Ha piovuto: la palla scivola e gli effetti mordono poco sul rimbalzo.', env: { mu: 0.3, e: 0.96 }, col: '#4cc9f0' },
-  molla:    { id: 'molla', name: 'Tavolo a molla', text: 'Rimbalzi altissimi: è il tetto delle schiacciate.', env: { e: 1.07 }, col: '#b8ff3c' },
-  blackout: { id: 'blackout', name: 'Blackout', text: 'Salta la corrente: si gioca quasi al buio, con la palla che brilla.', env: { dark: 1 }, col: '#c77dff' },
+  bagnato:  { id: 'bagnato', name: 'Tavolo bagnato', text: 'Ha appena piovuto: la palla scivola e gli effetti contano meno.', env: { mu: 0.3, e: 0.96 }, col: '#4cc9f0' },
+  molla:    { id: 'molla', name: 'Tavolo a molla', text: 'La palla rimbalza molto in alto: buono per schiacciare.', env: { e: 1.07 }, col: '#b8ff3c' },
+  blackout: { id: 'blackout', name: 'Blackout', text: 'È saltata la corrente: si vede poco, ma la palla brilla.', env: { dark: 1 }, col: '#c77dff' },
 };
 const LAW_IDS = Object.keys(LAWS), LAW_P = [0, 0, 0.45, 0.7, 0.9, 1];
 
@@ -301,12 +301,12 @@ const GRADE_CPU = [null,
 ];
 // modi di giocare di chi difende: ogni palazzo ha il suo
 const TEMPERS = [
-  { name: 'Difensore', desc: 'Rimanda tutto: devi chiudere tu.', style: { block: 0.5, move: 0.4 } },
-  { name: 'Angolista', desc: 'Cerca sempre i bordi del tavolo.', style: { aim: 0.84, side: 0.4 } },
-  { name: 'Effettista', desc: 'Effetti pesanti: guarda il colore della scia.', style: { spin: 1.25, side: 0.7, chop: 0.25 } },
+  { name: 'Difensore', desc: 'Rimanda tutto: il punto lo devi chiudere tu.', style: { block: 0.5, move: 0.4 } },
+  { name: 'Angolista', desc: 'Gioca sempre vicino ai bordi.', style: { aim: 0.84, side: 0.4 } },
+  { name: 'Effettista', desc: 'Tanto effetto su ogni palla: guarda il colore della scia.', style: { spin: 1.25, side: 0.7, chop: 0.25 } },
   { name: 'Picchiatore', desc: 'Tira forte e schiaccia appena può.', style: { power: 1.1, smash: 1, err: 0.012 } },
-  { name: 'Regolarista', desc: 'Nessun punto debole, nessun colpo di testa.', style: {} },
-  { name: 'Tattico', desc: 'Smorzate e cambi di ritmo.', style: { drop: 0.28, aim: 0.7 } },
+  { name: 'Regolarista', desc: 'Sbaglia poco e non ha fretta.', style: {} },
+  { name: 'Tattico', desc: 'Alterna smorzate e accelerazioni.', style: { drop: 0.28, aim: 0.7 } },
 ];
 const TABLES = ['#1a0f3c', '#0f1745', '#0b2a24', '#2a1238', '#331022', '#101c3a'];
 const PAIR = { S1: [['#ff3dcb', '#8a5cff'], ['#ff6a8a', '#ffb35c'], ['#ff3dcb', '#2ef2ff']], S2: [['#2ef2ff', '#8a5cff'], ['#2ef2ff', '#b8ff3c'], ['#2ef2ff', '#ff3dcb']] };
