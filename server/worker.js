@@ -11,10 +11,13 @@ import { Hub } from './hub.js';
 import { Tavolo } from './tavolo.js';
 import { Stanza } from './stanza.js';
 import ADMIN from './admin.html';
-import { fail, hash, letters, token, sameSecret, wsSecret, refuse, CODE } from './util.js';
+import { fail, hash, letters, token, sameSecret, wsSecret, refuse, CODE, Limits } from './util.js';
 export { Hub, Tavolo, Stanza };
 
 const WEUR = { locationHint: 'weur' }, LOCAL = /^(localhost|127\.0\.0\.1)$/, BODY = 48000;
+// primo filtro, prima ancora di svegliare tavoli e stanze: una rete intera (una
+// scuola, un bar) ci sta comoda, chi prova a intasare il server no
+const door = new Limits(), DOOR = 600;
 const CORS = { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400' };
 
 export default {
@@ -61,13 +64,14 @@ async function route(req, env, url, p) {
     if (!(await hub.adminTry(ip, good))) return fail('Troppi tentativi: riprova tra mezz\'ora', 429);
     return good ? hub.fetch(pass({ 'x-ip': ip, 'x-admin': '1' })) : fail('Chiave sbagliata', 403);
   }
+  if (!door.ok(ip, DOOR, 6e4)) return ws ? refuse(4008, 'calma') : fail('Troppe richieste, aspetta un minuto', 429);
   if (p.startsWith('/api/')) return hub.fetch(pass({ 'x-ip': ip }));
   if (p === '/ws' || p.startsWith('/t/') || p.startsWith('/r/')) {
     if (!ws) return fail('Serve un collegamento WebSocket', 426); if (wsSecret(req) === null) return fail('Richiesta non valida');
     if (p === '/ws') return hub.fetch(pass({ 'x-ip': ip }));
     const code = p.slice(3).toUpperCase();
     if (p.startsWith('/t/')) return CODE.test(code) ? env.TAVOLO.get(env.TAVOLO.idFromName(code), WEUR).fetch(pass({})) : refuse(4004, 'codice');
-    const u = await hub.pass(wsSecret(req)); if (!u) return refuse(4003, 'scollegato'); if (u.ban) return refuse(4005, 'sospeso');
+    const u = await hub.pass(wsSecret(req)); if (!u) return refuse(4003, 'scollegato'); if (u.slow) return refuse(4008, 'calma'); if (u.ban) return refuse(4005, 'sospeso');
     const h = { 'x-uid': u.uid, 'x-name': encodeURIComponent(u.name), 'x-own': u.own ? '1' : '0' };
     if (code !== 'NUOVA') return CODE.test(code) ? env.STANZA.get(env.STANZA.idFromName(code), WEUR).fetch(pass({ ...h, 'x-code': code })) : refuse(4004, 'codice');
     for (let i = 0; i < 6; i++) { const c = letters(5), r = await env.STANZA.get(env.STANZA.idFromName(c), WEUR).fetch(pass({ ...h, 'x-code': c, 'x-new': '1' })); if (r.status !== 409) return r; }

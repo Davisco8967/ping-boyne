@@ -42,11 +42,17 @@ export async function api(op, body = {}, opt = {}) {
 }
 
 // ------------------------------------------------------------ entrare e uscire
-function enter(r, key) { acc = { uid: r.uid, name: r.name, token: r.token, key: key || '', keyOk: !key, v: 0, base: null, ts: 0 }; keep(); tell('entrato'); }
+function enter(r, key) { acc = { uid: r.uid, name: r.name, token: r.token, key: key || '', keyOk: !key, v: 0, base: null, ts: 0, tries: [] }; checked = false; keep(); tell('entrato'); }
 export async function create(name) { const r = await api('nuovo', { name, device: deviceName() }, { open: true }); enter(r, r.key); sync(); return r; }
 // i progressi già presenti qui: true = da unire a quelli dell'account
 export async function login(name, key) { return arrive(await api('entra', { name, key, device: deviceName() }, { open: true })); }
-export async function link(code) { return arrive(await api('collega', { code, device: deviceName() }, { open: true })); }
+// Se qui c'era già un account si lascia solo quando il codice è buono: un codice
+// scaduto non deve costare l'accesso a quello di prima.
+export async function link(code) {
+  const old = acc, r = await api('collega', { code, device: deviceName() }, { open: true }), out = await arrive(r);
+  if (old) { fetch(`${SERVER}/api/esci`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + old.token }, body: '{}' }).catch(() => {}); out.same = old.uid === r.uid; out.ask = false; }
+  return out;
+}
 async function arrive(r) {
   const guest = hasProgress(); enter(r, ''); let d = { v: 0, data: null }; try { d = await api('leggi'); } catch (e) { /* si riprova con sync */ }
   // la scelta tocca a chi gioca solo se ci sono progressi da tutte e due le parti
@@ -82,13 +88,20 @@ export function sync() {
   busy = run().finally(() => { busy = null; if (again) { again = false; later(500); } }); return busy;
 }
 let checked = false;
+// Salvataggi partiti di cui non si è vista la risposta (rete caduta sul più bello).
+// Si ricordano finché il server non dice se erano arrivati: quello che contenevano
+// sarebbe altrimenti contato due volte.
+const tries = () => (Array.isArray(acc.tries) ? acc.tries : (acc.tries = []));
+const prev = () => tries().map((q) => q.id);
+function attempt(doc) { const q = { id: Math.random().toString(36).slice(2, 12), v: acc.v, doc }; acc.tries = [...tries(), q].slice(-3); keep(); return { v: acc.v, data: doc, id: q.id, prev: prev().filter((k) => k !== q.id) }; }
+function settle(r) { const q = r.had && tries().find((x) => x.id === r.had); if (q) acc.base = q.doc; acc.tries = tries().filter((x) => x.v >= r.v); }
 async function run() {
   if (paused()) { later(15000); return false; }
   try {
-    if (!checked) { const r = await api('leggi'); checked = true; if (r.data && r.v !== acc.v) join(r); else if (!r.data) { acc.v = 0; acc.base = null; } }
+    if (!checked) { const r = await api('leggi', { prev: prev() }); checked = true; if (r.data) settle(r); if (r.data && r.v !== acc.v) join(r); else if (!r.data) { acc.v = 0; acc.base = null; } }
     for (let i = 0; i < 4 && acc && pending(); i++) {
       const mine = doc();
-      try { const r = await api('salva', { v: acc.v, data: mine }); acc.v = r.v; if (!r.data) acc.base = mine; else if (same(clean(mine), clean(doc()))) { acc.base = r.data; apply(r.data); tell('progressi'); } else { acc.base = mine; join(r); } } catch (e) { if (e.status !== 409) throw e; join(e.data); }
+      try { const r = await api('salva', attempt(mine)); acc.v = r.v; acc.tries = []; if (!r.data) acc.base = mine; else if (same(clean(mine), clean(doc()))) { acc.base = r.data; apply(r.data); tell('progressi'); } else { acc.base = mine; join(r); } } catch (e) { if (e.status !== 409) throw e; settle(e.data); join(e.data); }
     }
     if (acc) { acc.ts = Date.now(); keep(); tell('salvato'); } return !!acc;
   } catch (e) { if (acc && !e.net && e.status !== 429) console.warn('Salvataggio non riuscito', e.message); later(e.status === 429 ? 120000 : 45000); return false; }
@@ -108,7 +121,7 @@ export async function redeem(code) {
 export async function pull() { checked = false; let ok = await sync(); while (busy) ok = await busy; return ok; }
 function join(r) { const d = merge(acc.base, doc(), r.data); acc.v = r.v; acc.base = r.data; apply(d); keep(); tell('progressi'); }
 // chiudendo la pagina: un ultimo salvataggio, senza aspettare la risposta
-function last() { if (!acc || stopped || busy || !checked || !pending()) return; const mine = doc(), v = acc.v; api('salva', { v, data: mine }, { last: true }).then((r) => { if (acc && acc.v === v) { acc.v = r.v; acc.base = r.data || mine; keep(); } }).catch(() => {}); }
+function last() { if (!acc || stopped || busy || !checked || !pending()) return; const mine = doc(), v = acc.v; api('salva', attempt(mine), { last: true }).then((r) => { if (acc && acc.v === v) { acc.v = r.v; acc.tries = []; acc.base = r.data || mine; keep(); } }).catch(() => {}); }
 if (on) {
   Pr.hooks.saved = () => later();
   document.addEventListener('visibilitychange', () => { if (document.hidden) last(); else { checked = false; later(800); } });

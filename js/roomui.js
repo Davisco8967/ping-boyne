@@ -27,7 +27,7 @@ export function initRoom(c) {
   $('roomOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-o]'); if (!b || !room || !room.boss) return; const [k, v] = b.dataset.o.split(':'); room.setup(room.S.mode, { [k]: k === 'court' ? (/^\d+$/.test(v) ? +v : v) : k === 'arcade' ? v === '1' : +v }); A.play('count', 0.5); });
   $('roomOpts').addEventListener('change', (e) => { if (e.target.id === 'roomCourt' && room && room.boss) { const v = e.target.value; room.setup(room.S.mode, { court: /^\d+$/.test(v) ? +v : v }); } });
   $('roomStart').addEventListener('click', () => { if (!room || !room.boss) return; if (room.S.phase === 'end') { room.start(); return; } if (!room.start()) ctx.toast(`Servono almeno ${MODES[room.S.mode].min} persone collegate`); });
-  $('roomStage').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || !room) return; if (b.dataset.a === 'skip') room.skip(); if (b.dataset.a === 'stop') room.toLobby(); if (b.dataset.a === 'watch') { cur = 0; sync(); } });
+  $('roomStage').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || !room) return; if (b.dataset.a === 'skip') room.skip(); if (b.dataset.a === 'stop') room.toLobby(); if (b.dataset.a === 'watch' || b.dataset.a === 'back') { cur = 0; sync(); } });
   $('roomPeople').addEventListener('click', (e) => { const b = e.target.closest('[data-who]'), i = e.target.closest('[data-inv]'); if (b && room) ctx.person(b.dataset.who, room.who(b.dataset.who).name); if (i && room) ctx.invite(i.dataset.inv, room.code); });
   $('roomEmo').innerHTML = EMO.map((x, i) => `<button data-e="${i}" aria-label="Reazione">${x}</button>`).join('');
   $('roomEmo').addEventListener('click', (e) => { const b = e.target.closest('[data-e]'); if (b && room) cheer(+b.dataset.e); });
@@ -126,7 +126,7 @@ function stage(S, g) {
       const law = lawOf(m.court), mine = m.a === room.id || m.b === room.id;
       h += `<div class="next${mine ? ' mine' : ''}">${head}<div class="vs"><span>${dot(m.a)}<b>${esc(room.who(m.a).name)}</b></span><i>contro</i><span>${dot(m.b)}<b>${esc(room.who(m.b).name)}</b></span></div>`
         + `<small>${m.round ? esc(m.round) + ' · ' : ''}${courtName(m.court)} · a ${m.win}${m.s0 && m.s0[1] ? ` · ${nm(m.b)} parte da ${m.s0[1]}` : ''}</small>${law ? `<small class="law" style="--c:${law.col}"><b>${esc(law.name)}</b> ${esc(law.text)}</small>` : ''}${mine ? `<em>${wait ? 'Tocca a te' : 'Collegamento…'}</em>` : ''}</div>`;
-      if (!wait && !mine) h += '<button class="line wide" data-a="watch">Guarda la partita</button>';
+      if (!wait) h += mine ? '<button class="line wide" data-a="back">Rientra in partita</button>' : '<button class="line wide" data-a="watch">Guarda la partita</button>';
     }
   }
   h += progress(g);

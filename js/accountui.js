@@ -33,7 +33,7 @@ export function init(c) {
   H.on('ciao', (m) => { askN = m.asks | 0; badge(); if (!$('menuOnline').hidden) load(); }); H.on('nuovoDisp', () => { ctx.toast('Dispositivo collegato'); code = null; clearInterval(codeT); if (view === 'codice') view = ''; Acc.refresh().then(draw).catch(() => {}); });
   $('giftOk').addEventListener('click', closeGift); $('shopGift').hidden = false; $('shopGift').addEventListener('click', () => openGift());
   H.on('regalo', () => Acc.refresh().catch(() => {})); H.on('dev', (m) => { ctx.toast(m.on ? 'Il tuo account è diventato sviluppatore: trovi gli strumenti nel Profilo' : 'Il tuo account non è più sviluppatore'); Acc.refresh().catch(() => {}).then(() => draw()); });
-  H.on('invitato', () => ctx.toast('Invito mandato')); H.on('no', (m) => { if (m.why) ctx.toast(m.why); });
+  H.on('invitato', () => ctx.toast('Invito mandato')); H.on('no', (m) => { if (m.why && (!m.f || m.f === 'invita')) ctx.toast(m.why); });
   H.on('+fine', (m) => { if (m.why === 'sospeso' || m.why === 'versione') ctx.toast(ctx.SAY[m.why]); else if (m.why === 'altrove') setTimeout(() => H.start(), 60000); });
   Acc.onChange((w) => {
     if (w === 'progressi') ctx.refresh(); if (w === 'dati') { ctx.rank(); queueGifts(Acc.info().gifts); } if (w === 'fuori' && !entered) ctx.toast('Questo dispositivo non è più collegato all\'account');
@@ -102,7 +102,7 @@ async function submit(e) {
 // Chrome ed Edge: propone lui di ricordare la chiave
 function offerSave(v) { try { if (window.PasswordCredential) navigator.credentials.store(new window.PasswordCredential({ id: v.username, password: v.password })).catch(() => {}); } catch (e) { /* non c'è */ } }
 let remote = null;
-async function arrived(r) { entered = null; ctx.setName(r.name); if (r.ask) { remote = r.remote; view = 'unisci'; ctx.showPage('menuAccount'); return; } await Acc.choose(r.remote, !r.remote.data); ctx.refresh(); ctx.toast(`Ciao ${r.name}, sei dentro`); done(); Acc.refresh().catch(() => {}); }
+async function arrived(r) { entered = null; ctx.setName(r.name); if (r.ask) { remote = r.remote; view = 'unisci'; ctx.showPage('menuAccount'); return; } await Acc.choose(r.remote, r.same || !r.remote.data); ctx.refresh(); ctx.toast(`Ciao ${r.name}, sei dentro`); done(); Acc.refresh().catch(() => {}); }
 // fatto: si torna a quello che si stava facendo
 function done() { view = ''; const f = next; next = null; why = ''; draw(); if (f) f(); else if (!$('menuOnline').hidden) load(); }
 
@@ -110,7 +110,7 @@ async function click(e) {
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, acc = Acc.account(), m = firstTouch(), t = (fn) => busyBtn(b, async () => { try { await fn(); } catch (x) { if (x.unsaved) msg($('accMsg') || m, x.message, true); else ctx.toast(x.message); } });
   if (a === 'entra' || a === 'nuovo') { view = a === 'entra' ? 'entra' : ''; draw(); }
   if (a === 'indietro') { entered = null; view = ''; ctx.showPage('menuMain'); }
-  if (a === 'confermo') await busyBtn(b, async () => { try { const c = entered; if (acc) { await Acc.sync(); await Acc.api('esci').catch(() => {}); } await arrived(await Acc.link(c)); if (!view) ctx.showPage('menuMain'); } catch (x) { msg(m, x.message, true); } });
+  if (a === 'confermo') await busyBtn(b, async () => { try { const c = entered; if (acc) await Acc.sync(); await arrived(await Acc.link(c)); if (!view) ctx.showPage('menuMain'); } catch (x) { msg(m, x.message, true); } });
   if (a === 'unisci' || a === 'solo') await t(async () => { await Acc.choose(remote, a === 'unisci'); remote = null; view = ''; ctx.refresh(); ctx.toast('Fatto'); if (next) { ctx.showPage('menuOnline'); done(); } else draw(); });
   if (a === 'copia') { try { await navigator.clipboard.writeText(acc.key); ctx.toast('Chiave copiata'); } catch (x) { ctx.toast('Copiala a mano: il browser non lo permette'); } }
   if (a === 'scarica') { const u = URL.createObjectURL(new Blob([`Serpentara Smash\r\n\r\nNome: ${acc.name}\r\nChiave: ${Acc.showKey(acc.key)}\r\n\r\nServe per rientrare nel tuo account da un altro dispositivo.\r\nNon darla a nessuno: chi ce l'ha può giocare al posto tuo.\r\n`], { type: 'text/plain' })), l = document.createElement('a'); l.href = u; l.download = 'serpentara-smash-chiave.txt'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); }

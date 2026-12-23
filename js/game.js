@@ -362,6 +362,8 @@ export class Game {
         if (!fin(m.x) || !fin(m.y) || !fin(m.z)) return;
         // sul canale veloce possono arrivare in disordine: vale solo il più recente
         if (m.n !== undefined) { if (m.n <= (this.padIn || 0)) return; this.padIn = m.n; }
+        // mai fuori dalla stanza, qualunque cosa mandi l'altro
+        for (const k of ['x', 'y', 'z']) m[k] = Math.max(-8, Math.min(8, m[k]));
         const pd = this.pads[this.other];
         pd.tgt = { x: m.x, y: m.y, z: m.z };
         if (fin(m.ts) && this.clockOff !== null) {

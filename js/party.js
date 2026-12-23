@@ -134,21 +134,23 @@ export function raceResult(g, scores, rnd = Math.random) {
   return true;
 }
 
-// qualcuno se n'è andato
-export function drop(g, id, rnd = Math.random) {
+// Qualcuno se n'è andato. live = la sua partita era già cominciata: chi resta la vince.
+export function drop(g, id, rnd = Math.random, live = false) {
   if (g.end) return;
-  const m = g.m;
-  if (g.mode === 'race') { delete g.pts[id]; if (Object.keys(g.pts).length < 2) { const l = Object.keys(g.pts); finish(g, l); } return; }
+  const m = g.m, keep = (v) => { g.was = { ...g.was, [id]: v }; };   // se torna ritrova il suo posto
+  if (g.mode === 'race') { if (g.pts[id] !== undefined) keep(g.pts[id]); delete g.pts[id]; if (Object.keys(g.pts).length < 2) { const l = Object.keys(g.pts); finish(g, l); } return; }
   const inMatch = m && (m.a === id || m.b === id);
-  if (g.mode === 'duel') { if (inMatch || g.pair.includes(id)) finish(g, []); return; }
+  const other = inMatch ? (m.a === id ? m.b : m.a) : '';
+  if (g.mode === 'duel') { if (inMatch && live) { g.wins[other]++; g.last = { a: m.a, b: m.b, w: other, s: [0, 0], off: true }; } if (inMatch || g.pair.includes(id)) finish(g, []); return; }
   if (g.mode === 'king') {
+    if (inMatch && live) result(g, other, [0, 0], rnd, true); else if (inMatch) g.last = null;
     g.queue = g.queue.filter((x) => x !== id);
     if (g.king === id) { g.king = null; g.streak = 0; }
-    if (inMatch) { g.last = null; kingNext(g, rnd); } return;
+    if (inMatch && !g.end && (!live || g.m.a === id || g.m.b === id)) kingNext(g, rnd); return;
   }
   if (g.mode === 'derby') {
-    g.teams = g.teams.map((t) => t.filter((x) => x !== id));
-    if (inMatch) { const w = m.a === id ? m.b : m.a; if (g.teams.every((t) => t.length)) { g.last = null; derbyNext(g, rnd); } else result(g, w, [0, 0], rnd, true); }
+    const side = g.teams.findIndex((t) => t.includes(id)); if (side >= 0) keep(side); g.teams = g.teams.map((t) => t.filter((x) => x !== id));
+    if (inMatch) { const w = other; if (!live && g.teams.every((t) => t.length)) { g.last = null; derbyNext(g, rnd); } else result(g, w, [0, 0], rnd, true); }
     else if (g.teams.some((t) => !t.length)) derbyNext(g, rnd);
     return;
   }
@@ -158,12 +160,14 @@ export function drop(g, id, rnd = Math.random) {
 }
 
 // arriva qualcuno a modalità iniziata: entra dove ha senso, altrimenti guarda
+// Chi era uscito e torna ritrova vittorie, squadra e punti.
 export function enter(g, id, info = {}) {
-  if (g.end || g.wins[id] !== undefined) return false;
-  if (g.mode === 'king') { g.queue.push(id); g.wins[id] = 0; }
-  else if (g.mode === 'derby') { const t = g.teams[0].length <= g.teams[1].length ? 0 : 1; g.teams[t].push(id); g.wins[id] = 0; }
-  else if (g.mode === 'race') { g.pts[id] = 0; g.wins[id] = 0; }
+  if (g.end) return false; const was = (g.was || {})[id];
+  if (g.mode === 'king') { if (g.king === id || g.queue.includes(id)) return false; g.queue.push(id); }
+  else if (g.mode === 'derby') { if (g.teams.some((t) => t.includes(id))) return false; g.teams[was === 0 || was === 1 ? was : g.teams[0].length <= g.teams[1].length ? 0 : 1].push(id); }
+  else if (g.mode === 'race') { if (g.pts[id] !== undefined) return false; g.pts[id] = was || 0; }
   else return false;
+  if (g.wins[id] === undefined) g.wins[id] = 0;
   g.info[id] = home(info);
   return true;
 }

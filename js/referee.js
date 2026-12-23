@@ -69,9 +69,10 @@ export class Referee {
     if ((m.t !== 'hit' && m.t !== 'pt') || !Number.isInteger(m.n) || m.n < 1 || (m.g | 0) !== S.g) return [];
     const old = (m.e | 0) < S.ep;
     if (m.n <= S.seq) { if (old) return []; const e = S.log.find((q) => q.n === m.n); return e && e.p === p ? [] : [{ to: p, m: this.sync(t) }]; }
-    if (m.n > S.seq + 1) { if (m.n < S.seq + 5) this.wait[m.n] = { p, m }; return []; }
+    // arrivato prima del precedente: si tiene da parte, separato per giocatore
+    if (m.n > S.seq + 1) { if (Object.keys(this.wait).length > 10) this.wait = {}; if (m.n < S.seq + 5) this.wait[m.n + ':' + p] = { p, m }; return []; }
     const out = this.event(p, m, t, old);
-    for (let q; !S.over && (q = this.wait[S.seq + 1]);) { delete this.wait[S.seq + 1]; out.push(...this.event(q.p, q.m, t, (q.m.e | 0) < S.ep)); }
+    for (let q, k; !S.over && (q = this.wait[k = `${S.seq + 1}:${S.phase === 'rally' ? 1 - S.r.hitter : this.server}`]);) { delete this.wait[k]; out.push(...this.event(q.p, q.m, t, (q.m.e | 0) < S.ep)); }
     return out;
   }
   log(p) { const S = this.S; S.seq++; S.log.push({ n: S.seq, p }); if (S.log.length > 12) S.log.shift(); }

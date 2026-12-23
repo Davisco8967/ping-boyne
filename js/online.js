@@ -79,12 +79,14 @@ if (Acc.on) { hub.start(); Acc.onChange((w) => { if (w === 'entrato') hub.restar
 // aspetta di essere collegati, oppure dice perché non si può
 function reach(ms = 9000) {
   if (!Acc.account()) return Promise.reject(new Error('Prima scegli il tuo nome.')); hub.start(); if (hub.ready) return Promise.resolve();
+  hub.sock.poke();                                  // non aspettare il prossimo tentativo: adesso c'è chi aspetta
   return new Promise((res, rej) => { const off = [hub.on('ciao', () => done(res)), hub.on('+fine', (m) => done(rej, new Error(SAY[m.why] || 'Collegamento chiuso.')))], t = setTimeout(() => done(rej, new Error('Il server non risponde. Controlla la connessione e riprova.')), ms); const done = (f, v) => { clearTimeout(t); off.forEach((o) => o()); f(v); }; });
 }
 // aspetta il tavolo assegnato dal server; stop() rinuncia
 function awaitTable(begin, end) {
   let stop; const p = new Promise((res, rej) => {
-    const off = [hub.on('tavolo', (m) => done(res, new TableLink(m))), hub.on('no', (m) => done(rej, new Error(m.why))), hub.on('+fine', (m) => done(rej, new Error(SAY[m.why] || ''))), hub.on('+su', begin)];
+    // "no" può riguardare anche un invito mandato nel frattempo: quello non ci interessa
+    const off = [hub.on('tavolo', (m) => done(res, new TableLink(m))), hub.on('no', (m) => { if (m.f !== 'invita') done(rej, new Error(m.why)); }), hub.on('+fine', (m) => done(rej, new Error(SAY[m.why] || ''))), hub.on('+su', begin)];
     const done = (f, v) => { off.forEach((o) => o()); if (end) end(); f(v); }; stop = (e) => done(rej, e || new Error('')); begin();
   });
   return { p, stop };
@@ -100,7 +102,7 @@ export async function hostRoom(code, opts = {}) {
   const w = awaitTable(() => hub.say({ t: 'apri', on: 1, arc: opts.arcade }), () => { off(); hub.say({ t: 'apri', on: 0 }); }), h = { code: '', ready: w.p, link: { info: {}, close: () => w.stop() } }; w.p.catch(() => {});
   await Promise.race([first, w.p, new Promise((r, j) => setTimeout(() => j(new Error('Il server non risponde. Riprova.')), 6000))]); return h;
 }
-export async function joinRoom(code) { await reach(); return awaitTable(() => hub.say({ t: 'prendi', code })).p; }
+export async function joinRoom(code) { await reach(); const w = awaitTable(() => hub.say({ t: 'prendi', code })), t = setTimeout(() => w.stop(new Error('Il server non risponde. Riprova.')), 12000); return w.p.finally(() => clearTimeout(t)); }
 export function watchLobby(cb) { hub.listOn = true; hub.start(); const off = hub.on('lista', cb); hub.say({ t: 'lista', on: 1 }); if (!Acc.account()) cb({ open: [], live: [], on: 0 }); return { stop: () => { hub.listOn = false; off(); hub.say({ t: 'lista', on: 0 }); } }; }
 export function watchRoom(code, onMessage, onEnd) { const s = new Sock(() => '/t/' + code, () => 'guarda', { msg: onMessage, end: (w) => onEnd && onEnd(w) }); return { close: () => s.close() }; }
 

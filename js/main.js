@@ -32,7 +32,7 @@ import * as Pr from './progress.js';
 import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks, unlocking } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '2.3';
+const VERSION = '2.3.1';
 // con il server del gioco (server.js) o senza: stesse funzioni, si sceglie qui
 const SRV = Acc.on, { hostRoom, joinRoom, quickMatch, watchLobby, watchRoom } = SRV ? On : Net, { normCode } = Net;
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
@@ -810,7 +810,7 @@ function replayView(f) {
 let hold = 0;
 function wipe() { A.prefill(); $('wipe').className = 'on'; hold = 4; }
 function startGame(mode, opts = {}) {
-  audioOn();
+  audioOn(); if (mode !== 'online') stopSeek();
   if (!opts.again) wipe();
   stopWatching();
   const me = opts.me || 0;
@@ -938,7 +938,7 @@ function leave(toRoom) {
 
 function opponentLeft() {
   if (!game || game.mode !== 'online') return;
-  if (game.phase === 'over' && !game.room) { $('btnAgain').hidden = true; $('endNote').insertAdjacentHTML('beforeend', `<div class="end-rank">${esc(opName)} è uscito.</div>`); clearResume(); if (link) { link.close(); link = null; } return; }
+  if (game.phase === 'over' && !game.room) { awayNote(''); $('btnAgain').hidden = true; $('endNote').insertAdjacentHTML('beforeend', `<div class="end-rank">${esc(opName)} è uscito.</div>`); clearResume(); if (link) { link.close(); link = null; } return; }
   if (game.room) { if (game.phase !== 'over') { Ro.current().report(game.room, Ro.current().id, game.score); banner(`${opName} è uscito`, 'La partita va a te', 1.6); } return; }
   const ranked = !game.ref && game.ranked && game.rankStarted && game.phase !== 'over' && begun();
   clearResume();
@@ -1090,6 +1090,8 @@ $('btnAgain').addEventListener('click', () => {
 });
 $('btnMenu').addEventListener('click', leave);
 
+// Una ricerca lasciata aperta non deve interrompere quello che si è cominciato dopo
+function stopSeek() { if (!quick && !hosting) return; if (quick) { const q = quick; quick = null; q.cancel(); } if (hosting) { const h = hosting; hosting = null; h.link.close(); } resetOnlineUi(); }
 function status(text, err) {
   const el = $('lobbyStatus');
   el.textContent = text;
@@ -1113,6 +1115,7 @@ function onLinkMessage(m, srv = false) {
       $('name1').textContent = opName;
       if (game.me === 1 || game.ref) { game.arcade = !!m.arcade; game.ranked = !!m.ranked; }   // vale la scelta di chi ha creato la partita
       if (game.ranked && !game.rankStarted) game.rankStarted = true;
+      if (game.ref && m.on) game.goneT = 0; if (game.ref && game.hold && game.rdyMe) link.send({ t: 'rdy' });   // dopo una caduta il "pronto" potrebbe essersi perso
       if (game.ref && game.met) return; game.met = true;      // rientro: lo dice già "assente" e "qui"
       updateScore();
       if (m.resume && !game.resumed) sendSync();
@@ -1146,20 +1149,21 @@ function onLinkMessage(m, srv = false) {
 // quello che decide il server (tavolo.js): true = già sistemato qui
 function fromServer(m) {
   switch (m.t) {
-    case 'via': game.hold = false; if (m.back) game.cd = 0; else { hint(''); hooks.serve(game.server); } return true;
+    case 'via': game.hold = false; game.goneT = 0; if (m.back) game.cd = 0; else { hint(''); hooks.serve(game.server); } return true;
     case 'sync':
       if (!Array.isArray(m.score) || m.score.length !== 2) return true;
       game.applyRef(m); updateScore(); if (!m.over) { $('end').hidden = true; document.body.classList.add('playing'); }
       if (m.why === 'nullo') banner('Colpo nullo', 'Si rigioca il punto', 1.4); else if (m.why === 'fallo') banner('Colpo non valido', '', 1.4);
       saveResume(); return true;
-    case 'assente': game.goneT = performance.now() + (m.ms | 0); return true;
-    case 'qui': game.goneT = 0; banner(`${opName} è rientrato`, '', 1.4); return true;
+    case 'assente': if (game.phase === 'over') awayNote(`${opName} non è collegato: magari torna.`); else game.goneT = performance.now() + (m.ms | 0); return true;
+    case 'qui': game.goneT = 0; if (game.phase === 'over') { awayNote(`${opName} è tornato.`); return true; } banner(`${opName} è rientrato`, '', 1.4); return true;
     case 'rivincita': rematch(m.g | 0); game.epoch = m.ep | 0; lockOrAsk(); return true;
     case 'fine': serverEnd(m); return true;
     case 'chiuso': tableClosed(m.why); return true;
     default: return false;
   }
 }
+function awayNote(t) { let el = $('endAway'); if (!t) { if (el) el.remove(); return; } if (!el) { el = document.createElement('div'); el.id = 'endAway'; el.className = 'end-rank'; $('endNote').append(el); } el.textContent = t; }
 // risultato registrato dal server, con i punti veri
 function serverEnd(m) {
   const g = game, q = m.rank && m.rank[g.me]; g.final = m; g.goneT = 0; clearResume();
@@ -1288,7 +1292,7 @@ function rankNote(res) {
 
 // ------------------------------------------------------------ spettatore
 function startWatch(code, o = {}) {
-  audioOn(); wipe();
+  audioOn(); stopSeek(); wipe();
   if (link) { link.close(); link = null; }
   stopWatching(); if (!o.room) online0 = true;
   const w = new Watch({ hooks, win: o.win || 11 });
@@ -1375,8 +1379,8 @@ $('btnQuick').addEventListener('click', function find() {
     attachLink(l);
     startGame('online', { me: l.role === 'host' ? 0 : 1, ranked: true });
   }).catch((e) => {
-    if (quick === q) quick = null;
-    resetOnlineUi();
+    if (quick !== q) return;                     // annullata: l'ha già sistemato chi l'ha chiusa
+    quick = null; resetOnlineUi();
     if (e && e.message) status(e.message, true);
   });
 });
@@ -1386,8 +1390,8 @@ async function join(code) {
   code = normCode(code);
   if (code.length !== 5) { status('Il codice ha 5 caratteri.', true); return; }
   if (AccUi.need(() => join(code))) return;
-  audioOn(); online0 = true;
-  $('onlineBtns').hidden = true;
+  stopSeek(); audioOn(); online0 = true;
+  $('onlineBtns').hidden = true; $('hostBox').hidden = $('quickBox').hidden = true;
   status('Ricerca della partita…');
   try {
     const l = await joinRoom(code, { pid: profile.pid });
@@ -1407,7 +1411,7 @@ AccUi.init({ dev: () => Dev.refreshDev(), toast, showPage: showMenuPage, hub: On
   refresh: () => { renderMain(); showRank(); showTourProg(); applyLook(); if (hub.ready) hub.refresh(); presentNew(); } });
 On.cfg.look = () => ({ skin: mySkin(), aura: myAura(), form: Pr.formOf(Pr.equipped('skin').id), direct: settings.direct });
 Ro.initRoom({
-  touch: isTouch, make: (o) => (SRV ? new On.RemoteRoom(o) : new Room(o)), linger: roomLinger, busy: (on) => On.hub.busy(on ? 'stanza' : ''), invites: () => (SRV ? AccUi.inviteList() : ''), person: (id, name) => AccUi.person(id, name), invite: (id, code) => AccUi.invite(id, code), id: () => roomId, toast, show: (p) => showMenuPage(p), status: (t, e) => { resetOnlineUi(); status(t, e); }, done: () => { online0 = false; presentNew(); },
+  touch: isTouch, make: (o) => { stopSeek(); return SRV ? new On.RemoteRoom(o) : new Room(o); }, linger: roomLinger, busy: (on) => On.hub.busy(on ? 'stanza' : ''), invites: () => (SRV ? AccUi.inviteList() : ''), person: (id, name) => AccUi.person(id, name), invite: (id, code) => AccUi.invite(id, code), id: () => roomId, toast, show: (p) => showMenuPage(p), status: (t, e) => { resetOnlineUi(); status(t, e); }, done: () => { online0 = false; presentNew(); },
   me: () => { const b = Pr.state.base ? palazzoById(Pr.state.base) : null, l = Pr.level(); return { name: myName(), skin: mySkin(), aura: myAura(), form: Pr.formOf(Pr.equipped('skin').id), lv: l.l, title: Pr.equipped('title').v || l.title, zona: b ? b.zona : '', base: b ? b.id : '', law: Pr.state.roofLaw || '', dec: Pr.decorOn().join(',') }; },
   play: roomPlay, watch: roomWatch, race: (m) => startGame('training', { challenge: m.i, seed: m.seed, room: m.n }), stop: dropMatch, racing: () => !!game && game.mode === 'training' && !!game.room,
   finished: (mode, won, n) => { if (SRV) setTimeout(() => Acc.refresh().catch(() => {}), 2500); const r = Pr.partyDone(mode, won, n); Ro.note(prizeText(r)); if (won) renderer.joy('coppa'); },

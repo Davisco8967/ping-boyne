@@ -40,9 +40,12 @@ export class Hub extends DurableObject {
       CREATE TABLE IF NOT EXISTS blocks (a TEXT NOT NULL, b TEXT NOT NULL, PRIMARY KEY (a, b));
       CREATE TABLE IF NOT EXISTS games (id TEXT PRIMARY KEY, a TEXT NOT NULL, b TEXT NOT NULL, w TEXT NOT NULL, score TEXT NOT NULL, da INTEGER NOT NULL, db INTEGER NOT NULL, ranked INTEGER NOT NULL, off INTEGER NOT NULL, odd TEXT NOT NULL, ts INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS g_a ON games (a, ts); CREATE INDEX IF NOT EXISTS g_b ON games (b, ts);
-      CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, who TEXT NOT NULL, byw TEXT NOT NULL, why TEXT NOT NULL, ts INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0);${T_REGIA}${T_REGALI}`);
+      CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, who TEXT NOT NULL, byw TEXT NOT NULL, why TEXT NOT NULL, ts INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL);${T_REGIA}${T_REGALI}`);
     // colonna aggiunta dopo la prima versione: account per le prove (regia.js)
     if (!this.all('PRAGMA table_info(users)').some((c) => c.name === 'dev')) this.sql.exec('ALTER TABLE users ADD COLUMN dev INTEGER NOT NULL DEFAULT 0');
+    // i numeri degli ultimi salvataggi arrivati (vedi save)
+    if (!this.all('PRAGMA table_info(saves)').some((c) => c.name === 'ids')) this.sql.exec('ALTER TABLE saves ADD COLUMN ids TEXT NOT NULL DEFAULT \'[]\'');
     this.crowd = { day: '', n: 0 }; if (!this.one('SELECT 1 FROM days LIMIT 1')) this.backfill();
     ctx.blockConcurrencyWhile(async () => { if (await ctx.storage.getAlarm() === null) await ctx.storage.setAlarm(Date.now() + DAY); });
   }
@@ -57,7 +60,7 @@ export class Hub extends DurableObject {
   // pulizia una volta al giorno
   async alarm() {
     const t = Date.now();
-    for (const [q, v] of [['DELETE FROM links WHERE exp < ?', t], ['DELETE FROM holds WHERE exp < ?', t], ['DELETE FROM games WHERE ts < ?', t - 90 * DAY], ['DELETE FROM reports WHERE done = 1 AND ts < ?', t - 90 * DAY], ['DELETE FROM devices WHERE seen < ?', t - ASLEEP], ['DELETE FROM log WHERE ts < ?', t - 365 * DAY]]) this.sql.exec(q, v);
+    for (const [q, v] of [['DELETE FROM links WHERE exp < ?', t], ['DELETE FROM tries WHERE exp < ?', t], ['DELETE FROM holds WHERE exp < ?', t], ['DELETE FROM games WHERE ts < ?', t - 90 * DAY], ['DELETE FROM reports WHERE done = 1 AND ts < ?', t - 90 * DAY], ['DELETE FROM devices WHERE seen < ?', t - ASLEEP], ['DELETE FROM log WHERE ts < ?', t - 365 * DAY]]) this.sql.exec(q, v);
     for (const u of this.all('SELECT uid FROM users WHERE seen < ? LIMIT 200', t - ASLEEP)) this.erase(u.uid);
     await this.ctx.storage.setAlarm(t + DAY);
   }
@@ -93,7 +96,7 @@ export class Hub extends DurableObject {
     return { ...u, th, young: !d.full && t - d.created < FRESH ? d.created + FRESH - t : 0 };
   }
   // per tavoli e stanze: solo quello che serve a giocare
-  async pass(tok) { const u = await this.who(tok); if (u && !this.lim.ok('p:' + u.uid, 40, MIN)) return null; return u && { uid: u.uid, name: u.name, rating: u.rating, ban: !!u.ban, own: this.own(u) }; }
+  async pass(tok) { const u = await this.who(tok); if (u && !this.lim.ok('p:' + u.uid, 40, MIN)) return { slow: true }; return u && { uid: u.uid, name: u.name, rating: u.rating, ban: !!u.ban, own: this.own(u) }; }
   // chi può mostrare gli oggetti che regala solo l'autore
   own(u) { return !!u.dev || gifted(this, u.uid).items.some((k) => ONLY.has(k)); }
   taken(name, uid) { const k = nameKey(name), h = this.one('SELECT uid FROM holds WHERE nkey = ? AND exp > ?', k, Date.now()); return !!this.one('SELECT 1 FROM users WHERE nkey = ? AND uid <> ?', k, uid) || !!(h && h.uid !== uid); }
@@ -174,14 +177,17 @@ export class Hub extends DurableObject {
   counts(u) { return Object.fromEntries(ONLINE.map((k) => [k, u[k]])); }
 
   // ------------------------------------------------------------ salvataggi
-  load(me) { const s = this.one('SELECT * FROM saves WHERE uid = ?', me.uid); return json(s ? { v: s.v, data: JSON.parse(s.data) } : { v: 0, data: null }); }
+  // Ogni salvataggio ha un numero. Se la risposta si perde per strada il gioco non
+  // sa se era arrivato: lo chiede con "prev" e così non conta niente due volte.
+  had(s, q) { const l = s ? JSON.parse(s.ids) : []; return (Array.isArray(q.prev) ? q.prev : []).slice(0, 4).find((k) => l.includes(k)) || ''; }
+  load(me, q) { const s = this.one('SELECT * FROM saves WHERE uid = ?', me.uid); return json(s ? { v: s.v, data: JSON.parse(s.data), had: this.had(s, q) } : { v: 0, data: null }); }
   save(me, q) {
     const s = this.one('SELECT * FROM saves WHERE uid = ?', me.uid), v = s ? s.v : 0;
     // un altro dispositivo ha salvato nel frattempo: il gioco unisce e riprova
-    if ((q.v | 0) !== v) return json({ v, data: s ? JSON.parse(s.data) : null, clash: true }, 409);
+    if ((q.v | 0) !== v) return json({ v, data: s ? JSON.parse(s.data) : null, clash: true, had: this.had(s, q) }, 409);
     if (!this.lim.ok('s:' + me.uid, 30, 10 * MIN) || !this.lim.ok('sd:' + me.uid, 400, DAY)) return fail('Salvataggi troppo frequenti', 429);
-    const { data, fixed } = check(q.data, s && { data: JSON.parse(s.data), ts: s.ts }, this.counts(me), Date.now(), gifted(this, me.uid)), text = JSON.stringify(data);
-    this.sql.exec('INSERT INTO saves VALUES (?, ?, ?, ?) ON CONFLICT (uid) DO UPDATE SET v = excluded.v, data = excluded.data, ts = excluded.ts', me.uid, v + 1, text, Date.now());
+    const { data, fixed } = check(q.data, s && { data: JSON.parse(s.data), ts: s.ts }, this.counts(me), Date.now(), gifted(this, me.uid)), text = JSON.stringify(data), id = str(q.id, 16), ids = JSON.stringify([...(s ? JSON.parse(s.ids) : []), ...(id ? [id] : [])].slice(-8));
+    this.sql.exec('INSERT INTO saves (uid, v, data, ts, ids) VALUES (?, ?, ?, ?, ?) ON CONFLICT (uid) DO UPDATE SET v = excluded.v, data = excluded.data, ts = excluded.ts, ids = excluded.ids', me.uid, v + 1, text, Date.now(), ids);
     // regalo arrivato prima del primo salvataggio: si consegna adesso
     if (deliver(this, me.uid)) { const n = this.one('SELECT * FROM saves WHERE uid = ?', me.uid); return json({ v: n.v, fixed: [...fixed, 'regali'], data: JSON.parse(n.data) }); }
     return json({ v: v + 1, fixed, data: fixed.length ? data : undefined });
@@ -197,7 +203,7 @@ export class Hub extends DurableObject {
   friendIds(uid) { return this.all('SELECT b FROM friends WHERE a = ? AND ok = 1', uid).map((r) => r.b); }
   list(me) {
     const card = (uid) => { const u = this.user(uid); return u && { uid, name: u.name, rating: u.rating, ...this.state(uid) }; }, L = (q) => this.all(q, me.uid).map((r) => card(r.x)).filter(Boolean);
-    return { friends: L('SELECT b AS x FROM friends WHERE a = ? AND ok = 1'), asks: L('SELECT a AS x FROM friends WHERE b = ? AND ok = 0').map((c) => ({ uid: c.uid, name: c.name })), sent: L('SELECT b AS x FROM friends WHERE a = ? AND ok = 0').map((c) => ({ uid: c.uid, name: c.name })), blocks: L('SELECT b AS x FROM blocks WHERE a = ?').map((c) => ({ uid: c.uid, name: c.name })) };
+    return { friends: L('SELECT b AS x FROM friends WHERE a = ? AND ok = 1'), asks: L('SELECT a AS x FROM friends WHERE b = ?1 AND ok = 0 AND NOT EXISTS (SELECT 1 FROM blocks WHERE blocks.a = ?1 AND blocks.b = friends.a)').map((c) => ({ uid: c.uid, name: c.name })), sent: L('SELECT b AS x FROM friends WHERE a = ? AND ok = 0').map((c) => ({ uid: c.uid, name: c.name })), blocks: L('SELECT b AS x FROM blocks WHERE a = ?').map((c) => ({ uid: c.uid, name: c.name })) };
   }
   friends(me, q) {
     const op = q.op, t = Date.now(); if (!op) return json(this.list(me));
@@ -207,15 +213,16 @@ export class Hub extends DurableObject {
       if (!this.lim.ok('a:' + me.uid, 20, 60 * MIN)) return fail('Troppe richieste, riprova più tardi', 429);
       if (this.isFriend(me.uid, o.uid)) return fail(`Tu e ${o.name} siete già amici`);
       if (this.friendIds(me.uid).length >= FRIENDS) return fail(`Hai già ${FRIENDS} amici`);
-      // chi ti ha bloccato non lo viene a sapere: sembra una richiesta qualunque
-      if (this.one('SELECT 1 FROM blocks WHERE a = ? AND b = ?', o.uid, me.uid)) return json({ ...this.list(me), ok: `Richiesta mandata a ${o.name}` });
+      // chi è stato bloccato non lo viene a sapere: la richiesta parte, ma l'altro non la vede
+      const shut = !!this.one('SELECT 1 FROM blocks WHERE a = ? AND b = ?', o.uid, me.uid);
       this.sql.exec('DELETE FROM blocks WHERE a = ? AND b = ?', me.uid, o.uid);
       if (this.one('SELECT 1 FROM friends WHERE a = ? AND b = ?', o.uid, me.uid)) { this.join(me.uid, o.uid, t); ok = `Tu e ${o.name} siete amici`; } else {
         ok = `Richiesta mandata a ${o.name}`; if (this.one('SELECT 1 FROM friends WHERE a = ? AND b = ?', me.uid, o.uid)) return json({ ...this.list(me), ok });
         if (this.one('SELECT COUNT(*) AS n FROM friends WHERE b = ? AND ok = 0', o.uid).n >= ASKS) return fail(`${o.name} ha troppe richieste in attesa: riprova più avanti`, 429);
-        this.sql.exec('INSERT OR IGNORE INTO friends VALUES (?, ?, 0, ?)', me.uid, o.uid, t); this.tell(o.uid, { t: 'richiesta', name: me.name });
+        this.sql.exec('INSERT OR IGNORE INTO friends VALUES (?, ?, 0, ?)', me.uid, o.uid, t); if (!shut) this.tell(o.uid, { t: 'richiesta', name: me.name });
       }
-    } else if (op === 'accetta') { if (!this.one('SELECT 1 FROM friends WHERE a = ? AND b = ? AND ok = 0', o.uid, me.uid)) return fail('La richiesta non c\'è più'); this.join(me.uid, o.uid, t); ok = `Tu e ${o.name} siete amici`; }
+      if (shut) return json({ ...this.list(me), ok });
+    } else if (op === 'accetta') { if (!this.one('SELECT 1 FROM friends WHERE a = ? AND b = ? AND ok = 0', o.uid, me.uid)) return fail('La richiesta non c\'è più'); if (this.friendIds(me.uid).length >= FRIENDS) return fail(`Hai già ${FRIENDS} amici`); this.join(me.uid, o.uid, t); ok = `Tu e ${o.name} siete amici`; }
     else if (op === 'togli' || op === 'blocca') { this.sql.exec('DELETE FROM friends WHERE (a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1)', me.uid, o.uid); if (op === 'blocca') this.sql.exec('INSERT OR IGNORE INTO blocks VALUES (?, ?)', me.uid, o.uid); ok = op === 'blocca' ? `${o.name} non può più invitarti né incontrarti` : ''; }
     else if (op === 'sblocca') this.sql.exec('DELETE FROM blocks WHERE a = ? AND b = ?', me.uid, o.uid);
     else return fail('Richiesta non valida');
@@ -265,10 +272,10 @@ export class Hub extends DurableObject {
 
   // ------------------------------------------------------------ chi è collegato
   async open(req) {
-    const u = await this.who(wsSecret(req)); if (!u) return refuse(4003, 'scollegato'); if (u.ban) return refuse(4005, 'sospeso');
+    const u = await this.who(wsSecret(req)); if (!u) return refuse(4003, 'scollegato'); if (u.ban) return refuse(4005, 'sospeso'); if (!this.lim.ok('o:' + u.uid, 60, MIN)) return refuse(4008, 'calma');
     const mine = this.socks(u.uid); if (mine.length >= 6) mine[0].close(4001, 'altrove');
     const first = !mine.length, { ws, res } = accept(this.ctx, { u: u.uid, n: u.name, r: u.rating, d: u.th, s: '' });
-    say(ws, { t: 'ciao', v: PROTO, name: u.name, rating: u.rating, asks: this.one('SELECT COUNT(*) AS n FROM friends WHERE b = ? AND ok = 0', u.uid).n }); if (first) this.around(u.uid);
+    say(ws, { t: 'ciao', v: PROTO, name: u.name, rating: u.rating, asks: this.one('SELECT COUNT(*) AS n FROM friends WHERE b = ?1 AND ok = 0 AND NOT EXISTS (SELECT 1 FROM blocks WHERE blocks.a = ?1 AND blocks.b = friends.a)', u.uid).n }); if (first) this.around(u.uid);
     const day = dayOf(Date.now()), n = this.online(); if (day !== this.crowd.day || n > this.crowd.n) { this.crowd = { day, n }; this.sql.exec('INSERT INTO days (day, peak) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET peak = MAX(peak, ?2)', day, n); }
     return res;
   }
@@ -290,28 +297,31 @@ export class Hub extends DurableObject {
     else if (m.t === 'lista') { put({ l: m.on ? 1 : 0 }); if (m.on) say(ws, this.lobby()); }
     else if (m.t === 'cerca') { if (!m.on) { put({ q: null }); return; } if (!a.q) put({ q: { t: Date.now(), arc: !!m.arc, v: int(m.v, 0, 99) }, o: null }); this.pair(ws, a); }
     else if (m.t === 'apri') { const had = !!a.o; put({ o: m.on ? { code: letters(5), arc: !!m.arc } : null, q: null }); if (m.on) say(ws, { t: 'aperta', code: a.o.code }); if (m.on || had) this.news(); }
-    else if (m.t === 'prendi') { const w = this.ctx.getWebSockets().find((x) => { const b = this.att(x); return x !== ws && b.o && b.o.code === m.code; }), b = w && this.att(w); if (!b || b.u === a.u || this.blocked(a.u, b.u)) { say(ws, { t: 'no', why: 'Questa partita non c\'è più' }); return; } this.meet(w, ws, b.o.arc, 'aperta'); }
+    else if (m.t === 'prendi') { const w = this.ctx.getWebSockets().find((x) => { const b = this.att(x); return x !== ws && b.o && b.o.code === m.code && this.awake(x); }), b = w && this.att(w); if (!b || b.u === a.u || this.blocked(a.u, b.u)) { say(ws, { t: 'no', f: 'prendi', why: b && b.u === a.u ? 'Questa partita l\'hai aperta tu' : 'Questa partita non c\'è più' }); return; } this.meet(w, ws, b.o.arc, 'aperta'); }
     else if (m.t === 'invita') {
       const to = str(m.uid, 16); if (!CODE.test(m.code || '')) return;
-      if (!this.isFriend(a.u, to) || this.blocked(a.u, to)) { say(ws, { t: 'no', why: 'Puoi invitare solo i tuoi amici' }); return; }
-      if (!this.lim.ok(`i:${a.u}:${to}`, 3, MIN)) { say(ws, { t: 'no', why: 'Lo hai appena invitato: dagli un momento' }); return; }
-      const l = this.socks(to); if (!l.length) { say(ws, { t: 'no', why: 'Non è collegato adesso' }); return; } for (const w of l) say(w, { t: 'invito', uid: a.u, name: a.n, code: m.code }); say(ws, { t: 'invitato', uid: to });
+      if (!this.isFriend(a.u, to) || this.blocked(a.u, to)) { say(ws, { t: 'no', f: 'invita', why: 'Puoi invitare solo i tuoi amici' }); return; }
+      if (!this.lim.ok(`i:${a.u}:${to}`, 3, MIN)) { say(ws, { t: 'no', f: 'invita', why: 'Lo hai appena invitato: dagli un momento' }); return; }
+      const l = this.socks(to); if (!l.length) { say(ws, { t: 'no', f: 'invita', why: 'Non è collegato adesso' }); return; } for (const w of l) say(w, { t: 'invito', uid: a.u, name: a.n, code: m.code }); say(ws, { t: 'invitato', uid: to });
     }
   }
+  // collegato davvero: un telefono spento resta aperto per un po' senza rispondere
+  awake(w) { return w.readyState === 1 && alive(this.ctx, w, 30000); }
   // Avversario del proprio livello; col passare dei secondi va bene chiunque.
   // Chi cerca lo richiede ogni pochi secondi, quindi il server può dormire.
   pair(ws, a) {
     const t = Date.now(), room = (q) => 120 + (t - q.t) / 1000 * 40; let best = null, gap = 1e9;
-    for (const w of this.ctx.getWebSockets()) { const b = this.att(w); if (w === ws || w.readyState !== 1 || !b.q || b.u === a.u || b.q.v !== a.q.v || !alive(this.ctx, w, 30000)) continue; const d = Math.abs(b.r - a.r); if (d < gap && d <= Math.max(room(a.q), room(b.q)) && !this.blocked(a.u, b.u)) { best = w; gap = d; } }
+    for (const w of this.ctx.getWebSockets()) { const b = this.att(w); if (w === ws || !b.q || b.u === a.u || b.q.v !== a.q.v || !this.awake(w)) continue; const d = Math.abs(b.r - a.r); if (d < gap && d <= Math.max(room(a.q), room(b.q)) && !this.blocked(a.u, b.u)) { best = w; gap = d; } }
     if (best) { const b = this.att(best); this.meet(best, ws, b.q.arc && a.q.arc, 'rapida'); }
   }
   async meet(w0, w1, arc, kind) {
-    const L = [w0, w1], P = L.map((w) => this.att(w)), seats = P.map(() => token()), code = letters(5);
+    const L = [w0, w1], P = L.map((w) => this.att(w)), seats = P.map(() => token()), sorry = (l, why) => l.forEach((w) => say(w, { t: 'no', f: 'tavolo', why }));
     const had = P.some((a) => a.o); L.forEach((w, i) => { P[i].q = P[i].o = null; w.serializeAttachment(P[i]); }); if (had) this.news();
-    const U = P.map((a) => this.user(a.u)); if (U.some((u) => !u || u.ban)) return;
+    const U = P.map((a) => this.user(a.u)); if (U.some((u) => !u || u.ban)) { sorry(L.filter((w, i) => U[i] && !U[i].ban), 'L\'altro giocatore non c\'è più: riprova'); return; }
     // chi non si conosce passa dal server: nessuno vede l'indirizzo di rete dell'altro
     const ranked = !U.some((u) => u.dev);
-    await this.table(code).setup({ code, kind, ranked, pub: true, rtc: false, arcade: !!arc, win: 11, s0: [0, 0], court: null, seats, players: U.map((u) => ({ uid: u.uid, name: u.name, rating: u.rating, own: this.own(u) })) });
+    let code = '', ok = false; for (let i = 0; i < 3 && !ok; i++) { code = letters(5); ok = await this.table(code).setup({ code, kind, ranked, pub: true, rtc: false, arcade: !!arc, win: 11, s0: [0, 0], court: null, seats, players: U.map((u) => ({ uid: u.uid, name: u.name, rating: u.rating, own: this.own(u) })) }).catch((e) => { console.error('tavolo', e.message); return false; }); }
+    if (!ok) { sorry(L, 'Il server non è riuscito a preparare la partita: riprova'); return; }
     L.forEach((w, i) => say(w, { t: 'tavolo', code, seat: i, k: seats[i], arcade: !!arc, ranked, op: { uid: U[1 - i].uid, name: U[1 - i].name, rating: U[1 - i].rating } }));
   }
   table(code) { return this.env.TAVOLO.get(this.env.TAVOLO.idFromName(code), { locationHint: 'weur' }); }
@@ -319,7 +329,7 @@ export class Hub extends DurableObject {
   // partite che aspettano qualcuno e partite da guardare
   lobby() {
     const t = Date.now(); for (const [k, v] of this.lives) if (t - v.ts > 15 * MIN) this.lives.delete(k);
-    const open = []; for (const w of this.ctx.getWebSockets()) { const a = this.att(w); if (a.o && w.readyState === 1) open.push({ code: a.o.code, arcade: a.o.arc, name: a.n, r: a.r, uid: a.u }); }
+    const open = []; for (const w of this.ctx.getWebSockets()) { const a = this.att(w); if (a.o && this.awake(w)) open.push({ code: a.o.code, arcade: a.o.arc, name: a.n, r: a.r, uid: a.u }); }
     return { t: 'lista', open: open.slice(0, 40), live: [...this.lives.values()].slice(-30).map(({ ts, ...v }) => v), on: this.online() };
   }
   news() { const s = JSON.stringify(this.lobby()); for (const w of this.ctx.getWebSockets()) if (this.att(w).l) say(w, s); }
@@ -328,9 +338,14 @@ export class Hub extends DurableObject {
 
   webSocketClose(ws, code) { this.gone(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code); } catch (e) { /* già chiuso */ } }
   webSocketError(ws) { this.gone(ws); }
-  gone(ws) { const a = this.att(ws); if (!a.u) return; if (a.o) { a.o = null; ws.serializeAttachment(a); this.news(); } a.q = null; a.u2 = a.u; if (!this.socks(a.u).filter((w) => w !== ws).length) { ws.serializeAttachment({}); this.around(a.u); } else ws.serializeAttachment({}); }
+  gone(ws) { const a = this.att(ws); if (!a.u) return; if (a.o) { a.o = null; ws.serializeAttachment(a); this.news(); } if (!this.socks(a.u).filter((w) => w !== ws).length) { ws.serializeAttachment({}); this.around(a.u); } else ws.serializeAttachment({}); }
 
   // ------------------------------------------------------------ moderazione
-  adminTry(ip, good) { if (this.lim.full('ad:' + ip, 8)) return false; if (!good) { this.lim.ok('ad:' + ip, 8, 30 * MIN); this.bump('bad'); } return true; }
+  // Gli errori si scrivono: in memoria sparirebbero appena il server si addormenta.
+  // "ip" è un'impronta che cambia ogni giorno, non l'indirizzo.
+  adminTry(ip, good) {
+    const t = Date.now(), r = this.one('SELECT * FROM tries WHERE k = ? AND exp > ?', ip, t); if (r && r.n >= 8) return false;
+    if (!good) { this.sql.exec('INSERT OR REPLACE INTO tries VALUES (?, ?, ?)', ip, r ? r.n + 1 : 1, r ? r.exp : t + 30 * MIN); this.bump('bad'); } return true;
+  }
   admin(q) { return regia(this, q); }
 }
