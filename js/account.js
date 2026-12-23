@@ -15,7 +15,7 @@ import { profile, save as saveProfile } from './profile.js';
 
 const KEY = 'serpentara-account';
 export const on = !!SERVER;
-export const PROTO = 2;
+export const PROTO = 3;
 const read = () => { try { const a = JSON.parse(localStorage.getItem(KEY) || 'null'); return a && typeof a.token === 'string' && typeof a.uid === 'string' ? a : null; } catch (e) { return null; } };
 let acc = on ? read() : null, listeners = [];
 export const account = () => acc;

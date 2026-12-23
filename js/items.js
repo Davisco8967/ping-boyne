@@ -41,6 +41,7 @@ export const ITEMS = [
   I('skin:violet', 'Tetti del mercato', 'r', { champ: 'kenji' }, 'Il profilo dei tetti del mercato, che scorre piano.'),
   I('skin:venom', 'Vernice', 'r', { price: 750 }, 'Vernice fluo che cola goccia dopo goccia, come un murale ancora fresco.'),
   I('skin:gold', 'Insegna', 'r', { champ: 'bruno' }, 'Un\'insegna al neon che ogni tanto sfarfalla.'),
+  I('skin:abc', 'Ghiaccio e menta', 'r', { champ: 'flavia' }, 'Cubetti di ghiaccio, bollicine che salgono e una fetta di lime sul bordo.'),
   I('skin:steel', 'Binario', 'e', { champ: 'nico' }, 'I binari scorrono sotto i fari di un treno.'),
   I('skin:rose', 'Palcoscenico', 'e', { champ: 'mira' }, 'Quattro fari da teatro che si muovono sulla gomma.'),
   I('skin:coral', 'Codice a barre', 'e', { champ: 'dario' }, 'Un codice a barre con il laser che lo legge di continuo.'),
@@ -87,7 +88,8 @@ export const ITEMS = [
   I('title:base', 'Titolo del livello', 'c', { free: true, v: '' }, 'Cambia da solo quando sali di livello.'),
   I('title:creatore', 'Ha battuto il creatore', 'a', { gift: true, v: 'Ha battuto il creatore' }, 'Arriva da solo a chi vince una partita online contro il creatore del gioco.'),
   I('title:casa', 'Di casa', 'r', { feat: 'days7', v: 'Di casa' }, 'Per chi torna a giocare tutti i giorni.'), I('title:fisso', 'Presenza fissa', 'r', { feat: 'win50', v: 'Presenza fissa' }, 'Per chi ha vinto almeno 50 partite.'), I('title:velluto', 'Mano di velluto', 'e', { feat: 'velvet', v: 'Mano di velluto' }, 'Per chi vince senza bisogno di schiacciare.'),
-  I('title:padrone', 'Padrone di casa', 'e', { feat: 'vie5', v: 'Padrone di casa' }, 'Per chi ha completato cinque vie.'), I('title:notte', 'Nottambulo', 'e', { feat: 'notte10', v: 'Nottambulo' }, 'Per chi ha battuto dieci ospiti in una sola serata sul tetto.'), I('title:campione', 'Campione della Serpentara', 'l', { feat: 'champs', v: 'Campione della Serpentara' }, 'Per chi ha battuto tutti e nove i campioni.'),
+  I('title:padrone', 'Padrone di casa', 'e', { feat: 'vie5', v: 'Padrone di casa' }, 'Per chi ha completato cinque vie.'), I('title:notte', 'Nottambulo', 'e', { feat: 'notte10', v: 'Nottambulo' }, 'Per chi ha battuto dieci ospiti in una sola serata sul tetto.'), I('title:campione', 'Campione della Serpentara', 'l', { feat: 'champs', v: 'Campione della Serpentara' }, 'Per chi ha battuto tutti i campioni.'),
+  I('title:ospite', 'Ospite d\'onore', 'c', { feat: 'console', v: 'Ospite d\'onore' }, 'Per chi ha casa al Consolato di Serpentara, o l\'ha conquistato.'),
   I('title:compagnia', 'In compagnia', 'c', { feat: 'on1', v: 'In compagnia' }, 'Per chi ha vinto la prima partita online.'), I('title:volto', 'Volto noto', 'r', { feat: 'on25', v: 'Volto noto' }, 'Per chi online ha già vinto 25 partite.'),
   I('title:re', 'Re del tavolo', 'e', { feat: 'king1', v: 'Re del tavolo' }, 'Per chi ha tenuto il tavolo contro almeno tre amici.'), I('table:derby', 'Derby', 'e', { feat: 'derby5' }, 'Metà magenta e metà ciano, con la linea di confine in mezzo.'),
   I('title:coppa', 'Coppa tra amici', 'l', { feat: 'fcup', v: 'Coppa tra amici' }, 'Per chi ha vinto un torneo con almeno sei persone.'),
@@ -100,7 +102,7 @@ export const ITEMS = [
   I('title:piccole', 'Ore piccole', 'r', { feat: 'notte', v: 'Ore piccole' }, 'Per chi vince quando gli altri dormono.'), I('title:rete', 'Tutto calcolato', 'r', { feat: 'rete', v: 'Tutto calcolato' }, 'Per chi ha avuto una mano dalla rete.'),
   I('title:coda', 'Fino ai titoli', 'c', { feat: 'film', v: 'Fino ai titoli' }, 'Per chi ha visto tutto il filmato.'), I('title:piuma', 'Piuma', 'e', { feat: 'piuma', v: 'Piuma' }, 'Per chi chiude i punti con una smorzata.'),
   I('title:duro', 'Duro a morire', 'e', { feat: 'lunga', v: 'Duro a morire' }, 'Per chi ha vinto una partita infinita.'), I('title:trasloco', 'Nuovo vicino', 'e', { feat: 'trasloco', v: 'Nuovo vicino' }, 'Per chi ha cambiato casa ed è ripartito.'),
-  I('title:perfetto', 'Senza macchia', 'm', { feat: 'stars54', v: 'Senza macchia' }, 'Per chi ha preso tutte le 54 stelle.'),
+  I('title:perfetto', 'Senza macchia', 'm', { feat: 'stars54', v: 'Senza macchia' }, 'Per chi ha preso tutte le stelle dei luoghi.'),
 ];
 
 

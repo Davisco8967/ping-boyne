@@ -17,6 +17,7 @@ export const SKINS = {
   venom:  { k: 5, a: '#b8ff3c', b: '#0f2a0c', c: '#eaffb0', x: 0 },
   violet: { k: 6, a: '#b46bff', b: '#2a1052', c: '#ffb35c', x: 0 },
   gold:   { k: 7, a: '#ff3dcb', b: '#1a0626', c: '#ffc94d', x: 1 },
+  abc:    { k: 25, a: '#4dffa6', b: '#062a24', c: '#e8fff6', x: 1 },
   steel:  { k: 8, a: '#dff6ff', b: '#101c30', c: '#2ef2ff', x: 1 },
   rose:   { k: 9, a: '#ff4fd8', b: '#2b0520', c: '#ffe9a8', x: 1 },
   coral:  { k: 10, a: '#ff4d6d', b: '#f3f1ea', c: '#15131c', x: 1 },
@@ -85,6 +86,11 @@ const PADDLE_FRAG = `uniform float time, alpha, hot, lv; uniform int kind; unifo
     else if (kind == 22) { float n = fbm(p * 1.7 + vec2(t * 0.1, -t * 0.07)), m = fbm(p * 2.3 + n * 2.4 + vV.xy * 1.6 + 4.0), g = 0.5 + 0.5 * sin(m * 17.0 + vV.x * 5.0); col = mix(cb, ca * 0.62, smoothstep(0.1, 0.9, g)); em = cc * pow(max(g, 0.0), 14.0) * 1.1 + hue(m * 1.4 + t * 0.03) * pow(max(1.0 - abs(g - 0.5) * 2.0, 0.0), 3.0) * 0.16; em += cc * exp(-sq((fract(t * 0.16) * 5.0 - 2.5 - p.x + p.y * 0.6) * 6.0)) * 0.8; }
     else if (kind == 23) { col = cb * (0.9 + 0.5 * ns(p * 22.0)); em = vec3(0.0); float head = fract(t * 0.13) * 1.25, best = 9.0, at = 0.0; for (int i = 0; i < 26; i++) { float s = float(i) / 25.0; vec2 c = vec2(-0.66 + s * 1.32 + 0.13 * sin(s * 21.0), 0.30 * sin(s * 15.7 + 0.6) * (1.0 - 0.55 * s) + 0.10 * sin(s * 37.0)); vec2 c2; float s2 = s + 0.04; c2 = vec2(-0.66 + s2 * 1.32 + 0.13 * sin(s2 * 21.0), 0.30 * sin(s2 * 15.7 + 0.6) * (1.0 - 0.55 * s2) + 0.10 * sin(s2 * 37.0)); vec2 e = c2 - c, d = p - c; float h = clamp(dot(d, e) / dot(e, e), 0.0, 1.0), l = length(d - e * h); if (l < best) { best = l; at = s + h * 0.04; } }
       float ink = step(at, head), wet = exp(-max(head - at, 0.0) * 9.0) * ink; em = ca * (1.0 - smoothstep(0.018, 0.045, best)) * ink * (0.95 + 1.4 * wet) + mix(ca, cc, 0.5) * exp(-best * 17.0) * ink * 0.38; em += ca * ln(p.y + 0.52, 0.022) * step(abs(p.x), 0.6) * step(-0.6 + (head - 0.9) * 6.0, 0.6) * smoothstep(0.88, 1.0, head) * 1.1; em += cc * ln(r - 0.86, 0.018) * 0.9 + ca * step(0.992, h2(floor(p * 30.0) + floor(t * 2.0))) * 0.8; }
+    else if (kind == 25) { // un bicchiere: ghiaccio, bollicine e una fetta di lime
+      float su = 0.36 + 0.03 * sin(p.x * 6.0 + t * 1.6), lq = 1.0 - smoothstep(su - 0.015, su + 0.015, p.y); col = mix(cb * 0.45, mix(cb, ca * 0.42, smoothstep(-0.9, 0.4, p.y)), lq); em = ca * ln(p.y - su, 0.035) * 1.5 + ca * lq * 0.09;
+      for (int i = 0; i < 2; i++) { float f = float(i); vec2 g = p * (5.2 + 3.0 * f) - vec2(sin(t * 0.7 + p.y * 3.0) * 0.15, t * (0.9 + 0.45 * f)), q = floor(g), e = fract(g) - 0.5 - (vec2(h2(q), h2(q + 9.1)) - 0.5) * 0.45; em += cc * ln(length(e) - 0.13, 0.05) * step(0.58, h2(q + 4.7)) * lq * (0.85 - 0.3 * f); }
+      for (int i = 0; i < 3; i++) { float f = float(i), an = 0.3 * sin(t * 0.5 + f * 1.9) + f * 0.7, s = sin(an), k = cos(an); vec2 d = p - vec2(-0.5 + 0.44 * f, 0.2 - 0.17 * mod(f, 2.0) + 0.035 * sin(t * 1.1 + f * 2.1)), q = vec2(k * d.x - s * d.y, s * d.x + k * d.y); float b = max(abs(q.x), abs(q.y)), in0 = 1.0 - smoothstep(0.17, 0.185, b); col = mix(col, cc * 0.3, in0 * 0.75); em = mix(em, cc * 0.13, in0) + cc * ln(b - 0.17, 0.028) * 1.15 + cc * in0 * ln(q.x + q.y, 0.03) * 0.25; }
+      vec2 l = p - vec2(0.5, 0.56); float lr = length(l), la = atan(l.y, l.x) + 0.3, disc = 1.0 - smoothstep(0.29, 0.31, lr); vec3 lime = vec3(0.72, 1.0, 0.24); col = mix(col, lime * 0.4, disc); em = mix(em, lime * 0.16 + lime * 0.3 * step(0.035, abs(sin(la * 4.0)) * lr) * step(lr, 0.235), disc) + lime * ln(lr - 0.285, 0.04) * 1.2; }
     else if (kind == 24) { // notte di Natale: palazzi sotto la neve, un fiocco al neon e le lucine attorno
       col = mix(cb * 1.5, cb * 0.45, smoothstep(-0.7, 0.8, p.y));
       float bx = floor((p.x + 1.0) * 5.0), fx = fract((p.x + 1.0) * 5.0), top = -0.52 + 0.30 * h1(bx + 3.0), in1 = step(0.07, fx) * step(p.y, top);

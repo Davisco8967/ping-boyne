@@ -530,7 +530,12 @@ button.sig { margin-top: 10px; border-color: rgba(255, 196, 106, .7); color: #ff
 .palbtn b { font: 900 17px var(--fd); color: var(--venom); } .palbtn i { font-style: normal; color: var(--dim); } .palbtn em { font-style: normal; margin-left: 6px; color: var(--dim); font-size: 12px; }
 .palbtn.start b { font-size: 13px; } .palbtn.start { animation: glowb 1.6s infinite alternate; } .palbtn:hover { background: rgba(40, 60, 14, .92); }
 @keyframes glowb { to { box-shadow: 0 0 22px rgba(184, 255, 60, .6); border-color: var(--venom); } }
-#hubUI:has(.hcard:not([hidden])) .palbtn { display: none; }
+#hubUI:has(.hcard:not([hidden])) :is(.palbtn, .consbtn) { display: none; }
+.consbtn { position: absolute; bottom: calc(max(30px, calc(env(safe-area-inset-bottom) + 14px)) + 56px); right: max(14px, env(safe-area-inset-right)); height: 40px; padding: 0 14px; background: rgba(6, 18, 34, .88); border: 1px solid rgba(46, 242, 255, .5); color: #d9f6ff; font: 600 13px var(--fb); clip-path: var(--cut); }
+.consbtn b { color: var(--cyan); } .consbtn:hover { background: rgba(12, 44, 66, .94); }
+#hubCard .row { flex-wrap: wrap; } #hubHome { flex: 1 0 100%; } #hubCard .row:not(:has(> button:not([hidden]))) { display: none; }
+@media (max-height: 480px) and (orientation: landscape) { .hcard { max-height: calc(100vh - 34px); } #hubUI:has(.hcard:not([hidden])) .radarbtn { display: none; } #hubCard .row { flex-wrap: nowrap; gap: 8px; } #hubCard .row > button { flex: 1 1 0; padding: 0 8px; font-size: 12.5px; letter-spacing: .04em; } }
+.hlabel.cx.cons { font: 700 11.5px var(--fd); letter-spacing: .08em; color: #d6fbff; text-shadow: 0 1px 4px #000, 0 0 12px rgba(46, 242, 255, .9); } .hcard.cons { border-color: rgba(46, 242, 255, .65); } .hcard.cons h2 { color: #d6fbff; }
 .hlabel.cx { font: 700 11px var(--fb); letter-spacing: 0; color: #f0edff; text-shadow: 0 1px 3px #0b0722, 0 0 6px #0b0722, 0 0 10px #0b0722; }
 .hcard.pal h2 { margin-bottom: 1px; } .hcard.pal { border-color: var(--line2); } .hcard.pal.mine { border-color: rgba(184, 255, 60, .7); } .hcard.pal.open, .hcard.pal.home { border-color: rgba(255, 179, 92, .75); }
 .hcard .addr { display: flex; gap: 12px; align-items: center; font-weight: 700; color: #ffd9a8; min-height: 18px; } .hcard .law { color: var(--lc); } .hcard .lock.ok { color: #dcff9a; }

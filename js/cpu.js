@@ -11,7 +11,7 @@ export const LEVELS = {
   difficile: { name: 'Difficile', move: 3.4, react: 0.13, posErr: 0.025, err: 0.015, power: 1.05, spin: 1, aim: 0.74, pop: 0.12 },
 };
 
-// Carriera: nove campioni, uno per ogni luogo della Serpentara (place = id nel
+// Carriera: dieci campioni, uno per ogni luogo della Serpentara (place = id nel
 // registro dei punti di interesse della mappa, zona = S1, S2 o bordo).
 // base = livello di partenza; style = come cambia le sue scelte.
 export const TOUR = [
@@ -25,6 +25,8 @@ export const TOUR = [
     desc: `Mette effetto su ogni palla: guarda il colore della scia prima di rispondere.` },
   { id: 'bruno', name: 'Bruno', title: 'Tira forte', base: 'normale', style: { power: 1.14, smash: 1, err: 0.03 }, place: 'heaven', where: 'Heaven Bar', zona: 'S2',
     desc: 'Schiaccia appena può. Quando esagera, sbaglia.' },
+  { id: 'flavia', name: 'Flavia', title: 'Mescola gli effetti', base: 'normale', style: { mix: 0.2, spin: 1.1, side: 0.5, chop: 0.35, drop: 0.1 }, place: 'abc', where: 'Bar ABC', zona: 'S2',
+    desc: `Taglio, curva e smorzata, sempre in un ordine diverso: guarda la scia per capire che cosa ti ha servito.` },
   { id: 'nico', name: 'Nico', title: 'Ritmo altissimo', base: 'difficile', style: { ease: 0.6, power: 1.08, move: 0.3, spin: 0.9, err: 0.01 }, place: 'scarpata-ferrovia', where: 'Ferrovia', zona: 'bordo',
     desc: `Si è allenato sul dirupo della ferrovia, con i treni che gli passavano accanto. Non ti lascia tempo tra un colpo e l'altro: prova a rallentare con il taglio.` },
   { id: 'mira', name: 'Gabriele', title: 'Cambia sempre ritmo', base: 'difficile', style: { ease: 0.7, drop: 0.3, side: 0.6, aim: 0.86 }, place: 'parco-largo-labia', where: 'Largo Labia', zona: 'S2',

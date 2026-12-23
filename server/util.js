@@ -1,7 +1,7 @@
 // Serpentara Smash — piccoli attrezzi comuni ai pezzi del server.
 
 const enc = new TextEncoder();
-export const PROTO = 2;                                   // cambia quando gioco e server non si capiscono più
+export const PROTO = 3;                                   // cambia quando gioco e server non si capiscono più
 export const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // senza lettere e numeri che si confondono
 export const CODE = /^[A-Z0-9]{5}$/;
 

@@ -1347,7 +1347,10 @@ export class Renderer {
       const s = tg.r * (0.6 + 0.4 * pop) * (1 + 0.04 * Math.sin(this.time * 5 + i));
       g.position.set(tg.x, 0.004, tg.z);
       g.scale.set(s, s, s);
-      const c = tg.on ? COL.lime : tg.gold ? COL.gold : COL.back;
+      // bicchieri: il cerchio pieno è quello che resta da bere
+      const F = tg.fill, glass = F !== undefined, lq = glass ? Math.max(0.03, Math.sqrt(Math.max(0, F))) : 1;
+      g.children[0].scale.setScalar(lq); g.children[0].material.opacity = glass ? 0.42 : 0.12; g.children[2].scale.setScalar(glass ? lq * 1.62 : 1); g.children[3].visible = !glass;
+      const c = glass ? (F < 0.3 ? COL.stop : tg.gold ? COL.gold : COL.lime) : tg.on ? COL.lime : tg.gold ? COL.gold : COL.back;
       g.children.forEach((ch, k) => {
         ch.material.color.copy(c).multiplyScalar(k === 0 ? 1 : 1.8);
         if (k > 0) ch.material.opacity = 0.9 * pop;

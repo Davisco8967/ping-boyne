@@ -1,7 +1,7 @@
 # Serpentara Smash
 
-Ping pong 3D neon ambientato nel quartiere Serpentara di Roma (Municipio III). Nove campi
-con i palazzi veri del quartiere attorno, in scala 1:1; nove campioni, nove mini-giochi, un
+Ping pong 3D neon ambientato nel quartiere Serpentara di Roma (Municipio III). Dieci campi
+con i palazzi veri del quartiere attorno, in scala 1:1; dieci campioni, dieci mini-giochi, un
 torneo, una sfida al giorno e un album di 56 figurine sui luoghi e sugli artisti a cui sono
 intitolate le vie. Scritto da zero in HTML, CSS e JavaScript con
 [Three.js](https://threejs.org/), senza passaggi di compilazione. Si può installare come app
@@ -20,20 +20,25 @@ trascina per muoversi (un dito), rotella o pizzico per lo zoom, tasto destro opp
 Serpentara 1 (magenta) e 2 (ciano), traffico sulle strade vere, il treno sulla Firenze-Roma;
 da vicino compaiono i nomi di vie, piazze, parchi e scuole.
 
-- **Nove luoghi** in ordine (`js/places.js`): Parrocchia Sant'Ugo (Matteo
+- **Dieci luoghi** in ordine (`js/places.js`): Parrocchia Sant'Ugo (Matteo
   Coluzzi), Pacinotti (Natalia), Parco delle Betulle (Sara), Mercato Serpentara II (Elia),
-  Heaven Bar (Bruno), Ferrovia (Nico), Largo Labia (Gabriele), MA Supermercati (Dario),
-  Il Semicerchio (David, la finale). Ognuno ha un campione e un mini-gioco: fino a 3 + 3 stelle.
+  Heaven Bar (Bruno), Bar ABC (Flavia), Ferrovia (Nico), Largo Labia (Gabriele), MA
+  Supermercati (Dario), Il Semicerchio (David, la finale). Ognuno ha un campione e un mini-gioco: fino a 3 + 3 stelle.
 - **Campi**: `World.cut()` ritaglia il modello attorno al punto vero del campo (coordinate e
   direzione in `places.js`) e lo mette attorno al tavolo in scala reale; il campo sta su una
   piattaforma, ha i colori e l'insegna del luogo e si presenta con un breve volo. Finché la
   mappa non è pronta c'è un fondale provvisorio.
 - **Segnali**: dopo ogni partita compaiono sulla mappa delle figurine da raccogliere, nel
   posto o nella via di cui parlano. La foto di ogni figurina è scattata dal modello 3D.
-- **Palazzi** (`js/palazzi.js`): 103 palazzi singoli, chiamati con la via vera e, per 17 di loro,
+- **Palazzi** (`js/palazzi.js`): 101 palazzi singoli, chiamati con la via vera e, per 17 di loro,
   con i civici veri; per gli altri il numero lo dà il gioco. Si sceglie la propria casa e da
   lì si attaccano i vicini: ognuno ha un grado, un difensore e a volte una regola speciale
-  (tavolo bagnato, gravità lunare…). Finire una via dà un premio.
+  (tavolo bagnato, gravità lunare…). Finire una via dà un premio. Se un luogo sta in un palazzo
+  abitato (il Bar ABC, per esempio) si può prendere casa anche dalla sua scheda.
+- **Consolato** (`CONSOLE` in `js/palazzi.js`): la casa di chi non abita alla Serpentara, un
+  palazzo vero di Piazza Fernando De Lucia con la bandiera sul tetto. Chi ci abita ha il titolo
+  «Ospite d'onore» e nel Derby dei palazzi gioca nella squadra che ha meno persone. L'idea è
+  inventata: per spostarlo si cambiano il codice e il nome nella tabella.
 - **Correzioni al modello** (`GONE`, `LOW` e `repair()` in `js/world.js`): gli edifici che nella
   realtà non esistono si tolgono, quelli con l'altezza sbagliata si abbassano.
 - **Stile** (`js/world.js`): le strade sono nastri ridisegnati dalle linee del modello
@@ -55,7 +60,7 @@ stanno nel profilo) e, per chi ha un account, anche sul server. I dati rovinati 
 all'avvio.
 
 - **Livello** da esperienza e **gettoni**: si guadagnano solo giocando. Nessun acquisto e
-  nessuna estrazione: i 99 oggetti della **Collezione** (racchette, aure, scie, palline, tavoli,
+  nessuna estrazione: i 101 oggetti della **Collezione** (racchette, aure, scie, palline, tavoli,
   esultanze, titoli) hanno un prezzo fisso o una condizione dichiarata.
 - **Rarità progressive**: comune, rara (dal livello 6), epica (14), leggendaria (24), mitica (35).
   Una racchetta nuova è spenta e si accende vincendo con lei (forme I, II, III). Quattro oggetti di rarità
@@ -98,7 +103,7 @@ partita mettono in pausa invece di uscire.
     invisibile dopo la rete), **Zig zag** (cambia direzione più volte), **Miraggio** (tre palle, una vera);
   - al rimbalzo: **Frenata** (si ferma), **Turbo** (riparte), **Gancio** (scarta di lato), **Meteora**
     (pesante: chi la prende risponde alto e piano).
-- **Carriera**: nove campioni controllati dal computer, uno per luogo della mappa, ognuno con
+- **Carriera**: dieci campioni controllati dal computer, uno per luogo della mappa, ognuno con
   un suo stile (Matteo Coluzzi il primo, Natalia che rimanda tutto, Sara degli angoli, Elia
   degli effetti, Bruno il cannone, Nico "il treno", Gabriele delle smorzate, Dario di rimessa,
   David il campione). Si battono in ordine; ogni vittoria dà da 1 a 3 stelle (3 = al massimo 5 punti concessi) e sblocca una
@@ -416,7 +421,7 @@ link d'invito.
 - `js/render.js`: grafica 3D del campo
 - `js/world.js`: carica e prepara il quartiere; ritaglio per i campi, alberi, traffico
 - `js/hub.js`: mappa navigabile, luoghi, segnali, etichette, foto delle figurine
-- `js/places.js`: i nove luoghi, con campo, colori, mini-gioco e soglie
+- `js/places.js`: i dieci luoghi, con campo, colori, mini-gioco e soglie
 - `js/album.js`: figurine; `js/progress.js`: progressi, negozio, missioni, torneo
 - `js/menu.js`: pagine del menu (album, negozio, torneo, profilo, premi)
 - `map/`: modello e dati della mappa (vedi sopra)

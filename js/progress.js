@@ -7,13 +7,13 @@
 
 import { gameUrl } from './site.js';
 import { profile, save as saveProfile } from './profile.js';
-import { PLACES } from './places.js';
+import { PLACES, FIRST, placeIndex } from './places.js';
 import { CARDS, SERIES, cardById } from './album.js';
 import { decorById, one as oneSlot } from './decor.js';
 import { dailyOf, dayKey, seedOf } from './replay.js';
 import { RARITY, RK, KINDS, ITEMS, LEVELS, DECOR } from './items.js';
 export { RARITY, KINDS, ITEMS };
-import { PLAY, SEMICERCHIO, NEAR, STREETS, LAWS, GEM, onStreet, palazzoById } from './palazzi.js';
+import { PLAY, SEMICERCHIO, NEAR, STREETS, LAWS, GEM, CONSOLE, onStreet, palazzoById } from './palazzi.js';
 import { SUPERS } from './shots.js';
 import { MEDALS, MED_TOK, MED_LV } from './medals.js';
 export { MEDALS, MED_TOK, MED_LV };
@@ -42,13 +42,14 @@ export const FEATS = [
   Q('perf5', 'Gioco', 'Metronomo', 'Fai 5 colpi perfetti di fila in partita.', 'l', 5, () => tot('perfRow')),
   Q('back5', 'Gioco', 'Rimonta', 'Vinci una partita a 11 recuperando 5 punti di svantaggio.', 'e', 5, () => tot('back')),
   Q('velvet', 'Gioco', 'Mano di velluto', 'Batti uno dei campioni più forti (da Nico in poi) senza mai schiacciare.', 'e', 1, () => tot('velvet')),
-  Q('champs', 'Campioni', 'Giro completo', 'Batti tutti e nove i campioni.', 'l', 9, () => PLACES.filter((p, i) => tourStars(i) > 0).length),
+  Q('champs', 'Campioni', 'Giro completo', `Batti tutti i ${PLACES.length} campioni.`, 'l', PLACES.length, () => PLACES.filter((p, i) => tourStars(i) > 0).length),
   Q('viktor4', 'Campioni', 'Senza storia', 'Batti David lasciandogli al massimo 4 punti.', 'l', 7, () => tot('viktor')),
   Q('viktor0', 'Campioni', 'Undici a zero', 'Batti David 11 a 0.', 'm', 11, () => tot('viktor')),
-  Q('stars27', 'Campioni', 'Tutti a tre stelle', 'Prendi 3 stelle con ogni campione.', 'l', 27, () => PLACES.reduce((a, p, i) => a + tourStars(i), 0)),
-  Q('mini27', 'Campioni', 'Specialista', 'Prendi 3 stelle in ogni mini-gioco.', 'l', 27, () => PLACES.reduce((a, p, i) => a + challengeStars(i), 0)),
-  Q('stars54', 'Campioni', 'Tutte le stelle', 'Prendi tutte le 54 stelle dei nove luoghi.', 'm', 54, () => totalStars()),
+  Q('stars27', 'Campioni', 'Tutti a tre stelle', 'Prendi 3 stelle con ogni campione.', 'l', PLACES.length * 3, () => PLACES.reduce((a, p, i) => a + tourStars(i), 0)),
+  Q('mini27', 'Campioni', 'Specialista', 'Prendi 3 stelle in ogni mini-gioco.', 'l', PLACES.length * 3, () => PLACES.reduce((a, p, i) => a + challengeStars(i), 0)),
+  Q('stars54', 'Campioni', 'Tutte le stelle', `Prendi tutte le ${PLACES.length * 6} stelle dei luoghi.`, 'm', PLACES.length * 6, () => totalStars()),
   Q('treno', 'Campioni', 'Macchinista', 'Prendi 3 stelle nel mini-gioco della Ferrovia.', 'e', 3, () => challengeStars(PLACES.findIndex((p) => p.id === 'ferrovia'))),
+  Q('console', 'Palazzi', 'Ospite d\'onore', 'Prendi casa al Consolato di Serpentara, o conquistalo.', 'c', 1, () => (owns(CONSOLE) ? 1 : 0)),
   Q('pal5', 'Palazzi', 'Il cortile', 'Conquista 5 palazzi.', 'r', 5, () => palCount()),
   Q('pal25', 'Palazzi', 'Si accendono le luci', 'Conquista 25 palazzi.', 'e', 25, () => palCount()),
   Q('vie5', 'Palazzi', 'Padrone di casa', 'Completa 5 vie che hanno almeno 2 palazzi.', 'e', 5, () => STREETS.filter((v) => onStreet(v).length > 1 && streetCount(v) === onStreet(v).length).length),
@@ -178,6 +179,8 @@ function load(from = null) {
 const count = (o) => { const r = {}; for (const [k, v] of Object.entries(obj(o))) if (BY.has(k) && num(v) > 0) r[k] = Math.floor(num(v)); return r; };
 function cupRun(r) {
   r = obj(r);
+  // tornei cominciati quando i luoghi erano nove: stessi campioni, posto nuovo
+  if (r.n === undefined && Array.isArray(r.draw) && Array.isArray(r.res)) { const up = (v) => (v === -1 ? v : FIRST[v]); r = { ...r, n: PLACES.length, draw: r.draw.map(up), res: r.res.map((l) => (Array.isArray(l) ? l.map(up) : l)) }; }
   const ok = Number.isInteger(r.round) && r.round >= 0 && r.round <= 2 && Array.isArray(r.draw) && r.draw.length === 8 && r.draw.every((v) => Number.isInteger(v) && v >= -1 && v < PLACES.length)
     && new Set(r.draw).size === 8 && r.draw.includes(-1) && Array.isArray(r.res) && r.res.length === r.round
     && r.res.every((l, k) => Array.isArray(l) && l.length === 4 >> k && l.includes(-1) && l.every((v) => r.draw.includes(v)));
@@ -232,7 +235,7 @@ export const challengeBest = (i) => (state.ch[PLACES[i].id] || { best: 0 }).best
 export const placeStars = (i) => champStars(i) + challengeStars(i);
 // Ogni campione ti affronta dopo che hai battuto il precedente e da un certo
 // livello in su: così la strada fino alla finale dura quanto il resto del gioco.
-export const CHAMP_LV = [1, 1, 3, 5, 8, 11, 14, 17, 21];
+export const CHAMP_LV = [1, 1, 3, 5, 8, 10, 11, 14, 17, 21];
 export const unlocked = (i) => i === 0 || tourStars(i) > 0 || (tourStars(i - 1) > 0 && level().l >= CHAMP_LV[i]);
 // cosa manca per affrontarlo
 export const lockText = (i) => (tourStars(i - 1) > 0 ? `${PLACES[i].champ.name} ti affronta dal livello ${CHAMP_LV[i]}` : `Prima batti ${PLACES[i - 1].champ.name} (${PLACES[i - 1].name})`);
@@ -432,7 +435,7 @@ export function cupStart() {
   // i più forti lontani da te: ordine crescente, tu incontri prima i più deboli
   all.sort((a, b) => a - b);
   const [a, b, c, d, e, f, g] = all;
-  state.cup.run = { round: 0, draw: [-1, a, c, d, b, f, e, g], res: [] }; state.cupPts = 0;
+  state.cup.run = { n: PLACES.length, round: 0, draw: [-1, a, c, d, b, f, e, g], res: [] }; state.cupPts = 0;
   save();
   return state.cup.run;
 }
@@ -515,15 +518,16 @@ export function palDone(id, won, opp, r = {}) {
 }
 
 // ------------------------------------------------------------------ sfida via link
-// ?sfida=indice.seme.punti.nome — stesso mini-gioco e stesse palle.
+// ?sfida=luogo.seme.punti.nome — stesso mini-gioco e stesse palle. I link di
+// prima avevano il numero del luogo al posto del nome.
 export function duelLink(i, seed, score, name) {
   const u = gameUrl();
-  u.searchParams.set('sfida', [i, seed.toString(36), score, name.replace(/[.]/g, ' ').slice(0, 14)].join('.'));
+  u.searchParams.set('sfida', [PLACES[i].id, seed.toString(36), score, name.replace(/[.]/g, ' ').slice(0, 14)].join('.'));
   return u.toString();
 }
 export function parseDuel(q) {
-  const m = /^(\d)\.([0-9a-z]{1,7})\.(\d{1,6})\.(.{0,14})$/.exec(q || '');
-  if (!m || +m[1] >= PLACES.length) return null;
+  const m = /^(\d|[a-z]{2,12})\.([0-9a-z]{1,7})\.(\d{1,6})\.(.{0,14})$/.exec(q || '');
+  if (!m) return null; const i = /\d/.test(m[1]) ? FIRST[+m[1]] : placeIndex(m[1]); if (!(i >= 0)) return null;
   const seed = parseInt(m[2], 36);
-  return seed <= 0xffffffff ? { i: +m[1], seed, score: +m[3], name: m[4].trim() || 'Un amico' } : null;
+  return seed <= 0xffffffff ? { i, seed, score: +m[3], name: m[4].trim() || 'Un amico' } : null;
 }

@@ -35,7 +35,7 @@ import * as Pr from './progress.js';
 import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '2.5.1';
+const VERSION = '2.6';
 // con il server del gioco (server.js) o senza: stesse funzioni, si sceglie qui
 const SRV = Acc.on, { hostRoom, joinRoom, quickMatch, watchLobby, watchRoom } = SRV ? On : Net, { normCode } = Net;
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
@@ -86,7 +86,7 @@ const hub = new Hub(renderer, {
   back: () => closeMap(),
   toast: (t) => toast(t),
   palazzo: (id) => { fromMap = -1; fromPal = id; hub.setActive(false); startGame('cpu', { gesture: true, palazzo: id }); },
-  home: () => { A.play('win'); toast('Casa tua! Le frecce arancioni sono i palazzi vicini da conquistare'); presentNew(); },
+  home: (p) => { A.play('win'); toast(p.cons ? 'Il Consolato ti accoglie: da oggi alla Serpentara hai una casa' : 'Casa tua! Le frecce arancioni sono i palazzi vicini da conquistare'); presentNew(); },
 });
 let fromPal = '';              // palazzo da cui si è partiti
 const vetrina = new Vetrina(renderer); renderer.vetrina = vetrina;
@@ -362,7 +362,7 @@ function showRoof(on) {
   if (live) { const q = roofPlace(hub.world, p); renderer.setCourt(hub.world, { ...q, law: null }); renderer.setDecor(myRoof(true)); renderer.setView(0, true); if (!renderer.show) wipe(); }
   renderer.showCourt(live);
 }
-Roof.initRoof({ toast: (t) => toast(t), coin: '<i class="coin"></i>', changed: () => showRoof(true), look: (d) => renderer.lookCourt(d), map: () => { openMap(); if (hub.active) { hub.select(null); if (Pr.state.base) hub.focusPalazzo(Pr.state.base); else hub.nextPalazzo(); } },
+Roof.initRoof({ toast: (t) => toast(t), coin: '<i class="coin"></i>', changed: () => showRoof(true), look: (d) => renderer.lookCourt(d), map: (id) => { openMap(); if (hub.active) { hub.select(null); if (id || Pr.state.base) hub.focusPalazzo(id || Pr.state.base); else hub.nextPalazzo(); } },
   night: () => startGame('cpu', { gesture: true, night: 0 }), invite: () => { audioOn(); online0 = true; Ro.openRoom('', { court: 'tetto' }); } });
 {
   let gx = null; const L = $('lobby');
@@ -423,7 +423,7 @@ function cpuReact(k, delay = 600) {
 }
 
 const TRAIN_HINT = { allenamento: 'Rispondi e colpisci i bersagli', bersagli: 'Colpisci i bersagli: quelli di fila valgono di più', angoli: 'Bersagli piccoli, vicino ai bordi', corsie: 'Manda la palla nella corsia accesa',
-  banchi: 'Accendi tutti i banchi: taglio per i vicini, topspin per i lontani', arco: 'Accendi tutto il semicerchio', precisione: 'Più vicino al centro, più punti', smash: 'Palla alta: spingi forte in avanti', muro: 'La palla torna sempre: tienila in gioco', treno: 'Ogni palla arriva un po\' prima' };
+  banchi: 'Accendi tutti i banchi: taglio per i vicini, topspin per i lontani', arco: 'Accendi tutto il semicerchio', precisione: 'Più vicino al centro, più punti', smash: 'Palla alta: spingi forte in avanti', muro: 'La palla torna sempre: tienila in gioco', treno: 'Ogni palla arriva un po\' prima', giro: 'Colpisci i bicchieri finché sono pieni' };
 const hooks = {
   step: (k, skip) => { A.play('milestone'); if (STEPS[k]) banner(skip ? 'Ci torni dopo' : 'Ottimo', STEPS[k].title, 1.6); Guide.coach(game); },
   wrong: (t) => Guide.coach(game, t), emote: (p, k) => showEmote(p, k),
@@ -1447,7 +1447,7 @@ AccUi.init({ dev: () => Dev.refreshDev(), toast, showPage: showMenuPage, hub: On
 On.cfg.look = () => ({ skin: mySkin(), aura: myAura(), form: Pr.formOf(Pr.equipped('skin').id), direct: settings.direct });
 Ro.initRoom({
   touch: isTouch, make: (o) => { stopSeek(); return SRV ? new On.RemoteRoom(o) : new Room(o); }, linger: roomLinger, busy: (on) => On.hub.busy(on ? 'stanza' : ''), invites: () => (SRV ? AccUi.inviteList() : ''), person: (id, name) => AccUi.person(id, name), invite: (id, code) => AccUi.invite(id, code), id: () => roomId, toast, show: (p) => showMenuPage(p), status: (t, e) => { resetOnlineUi(); status(t, e); }, done: () => { online0 = false; presentNew(); },
-  me: () => { const b = Pr.state.base ? palazzoById(Pr.state.base) : null, l = Pr.level(); return { name: myName(), skin: mySkin(), aura: myAura(), form: Pr.formOf(Pr.equipped('skin').id), lv: l.l, title: Pr.equipped('title').v || l.title, zona: b ? b.zona : '', base: b ? b.id : '', law: Pr.state.roofLaw || '', dec: Pr.decorOn().join(',') }; },
+  me: () => { const b = Pr.state.base ? palazzoById(Pr.state.base) : null, l = Pr.level(); return { name: myName(), skin: mySkin(), aura: myAura(), form: Pr.formOf(Pr.equipped('skin').id), lv: l.l, title: Pr.equipped('title').v || l.title, zona: b && !b.cons ? b.zona : '', base: b ? b.id : '', law: Pr.state.roofLaw || '', dec: Pr.decorOn().join(',') }; },
   play: roomPlay, watch: roomWatch, race: (m) => startGame('training', { challenge: m.i, seed: m.seed, room: m.n }), stop: dropMatch, racing: () => !!game && game.mode === 'training' && !!game.room,
   finished: (mode, won, n) => { if (SRV) setTimeout(() => Acc.refresh().catch(() => {}), 2500); const r = Pr.partyDone(mode, won, n); Ro.note(prizeText(r)); if (won) renderer.joy('coppa'); },
 });

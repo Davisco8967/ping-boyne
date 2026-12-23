@@ -7,13 +7,15 @@
 
 import * as P from './physics.js';
 import { Training } from './training.js';
-import { PLACES } from './places.js';
+import { PLACES, FIRST } from './places.js';
 import { REACH } from './rules.js';
 import { SWEEP, GESTURE } from './referee.js';
 
 export function seedOf(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 // che cosa si gioca in un certo giorno ("2026-12-23")
-export function dailyOf(key) { const seed = seedOf('sfida ' + key), i = seed % PLACES.length; return { key, i, seed, place: PLACES[i] }; }
+// Il decimo luogo entra nel giro dal 28 dicembre 2026: fino ad allora gioco e
+// server, anche se aggiornati in momenti diversi, scelgono la stessa sfida.
+export function dailyOf(key) { const seed = seedOf('sfida ' + key), i = key < '2026-12-28' ? FIRST[seed % FIRST.length] : seed % PLACES.length; return { key, i, seed, place: PLACES[i] }; }
 // il giorno cambia a mezzanotte a Roma, per tutti nello stesso momento
 let fmt = null;
 export const dayKey = (d = new Date()) => (fmt || (fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }))).format(d);

@@ -15,7 +15,7 @@ export function mulberry(a) {
 
 // time = secondi a disposizione, balls = palle, lives = errori concessi
 export const GAMES = {
-  allenamento: { time: 60 }, bersagli: { time: 45 }, angoli: { time: 45 }, corsie: { time: 45 }, banchi: { time: 75 }, arco: { time: 75 },
+  allenamento: { time: 60 }, bersagli: { time: 45 }, angoli: { time: 45 }, corsie: { time: 45 }, banchi: { time: 75 }, arco: { time: 75 }, giro: { time: 60 },
   scuola: { steps: 7 },
   precisione: { balls: 15 }, smash: { balls: 12 }, muro: { lives: 3 }, treno: { lives: 3 },
 };
@@ -65,6 +65,7 @@ export class Training extends Game {
     if (tr.started && tr.unit === 'time') { tr.time -= s; if (tr.time <= 0) { tr.time = 0; this.finish(); return; } }
     if (tr.unit === 'steps') { if (tr.step >= STEPS.length && this.phase !== 'rally') { this.finish(); return; } }
     else if (tr.unit !== 'time' && tr.left <= 0 && this.phase !== 'rally') { tr.left = 0; this.finish(); return; }
+    if (this.type === 'giro' && tr.started) tr.targets.forEach((t, i) => { t.fill -= s / t.last; if (t.fill <= 0) { tr.targets[i] = this.newGlass(); tr.combo = 0; } });
     if (this.phase === 'point') { tr.wait -= s; if (tr.wait <= 0) this.startServe(); }
     else if (this.phase === 'serve' && this.server !== this.me) { tr.feedT -= s; if (tr.feedT <= 0) this.feed(); }
   }
@@ -89,6 +90,14 @@ export class Training extends Game {
       this.callLane();
     }
     if (this.type === 'arco') this.newArc();
+    if (this.type === 'giro') for (let i = 0; i < 3; i++) tr.targets.push(this.newGlass());
+  }
+
+  // un bicchiere sul bancone: fill va da 1 a 0 in `last` secondi. Più ne colpisci,
+  // prima si svuotano; quelli dorati durano poco e valgono il doppio.
+  newGlass() {
+    const t = this.newTarget(this.rand() < 0.2), n = Math.min(1, this.tr.hits / 24); t.r = 0.2; t.fill = 1;
+    t.last = (t.gold ? 5 : 8 + this.rand() * 2) * (1 - 0.35 * n); return t;
   }
 
   callLane() {
@@ -242,6 +251,13 @@ export class Training extends Game {
         else { tr.combo = 0; this.score_(10, { ...at, miss: true }); }
         this.callLane();
         break;
+      }
+      case 'giro': {
+        let k = -1, q = 1e9; tr.targets.forEach((t, i) => { const d = dist(t); if (d < t.r && d < q) { q = d; k = i; } });
+        if (k < 0) { tr.combo = 0; this.score_(10, { ...at, miss: true }); break; }
+        const t = tr.targets[k]; tr.combo++; tr.hits++;
+        this.score_(Math.round((50 + 100 * t.fill) * (t.gold ? 2 : 1) * Math.min(tr.combo, 5)), { x: t.x, z: t.z, gold: t.gold || t.fill > 0.8 });
+        tr.targets[k] = this.newGlass(); break;
       }
       default: {
         let hit = -1, best = 1e9;

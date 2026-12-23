@@ -10,7 +10,7 @@ import { World, Traffic, ZONES, ZCOL, FOG, hash } from './world.js';
 import { screen, toScreen } from './tone.js';
 import { PLACES } from './places.js';
 import { cardById, cardPos } from './album.js';
-import { PLAY, PALAZZI, GRADES, palazzoById, onStreet, GEM } from './palazzi.js';
+import { PLAY, PALAZZI, GRADES, palazzoById, onStreet, GEM, CONSOLE } from './palazzi.js';
 import * as Pr from './progress.js';
 
 const BOUNDS = { x0: -760, x1: 860, z0: -760, z1: 760 };
@@ -170,7 +170,7 @@ export class Hub {
     const house = tex((q) => { q.lineJoin = 'round'; q.beginPath(); q.moveTo(32, 6); q.lineTo(58, 30); q.lineTo(50, 30); q.lineTo(50, 56); q.lineTo(14, 56); q.lineTo(14, 30); q.lineTo(6, 30); q.closePath(); q.fillStyle = '#b8ff3c'; q.fill(); q.strokeStyle = '#12200a'; q.lineWidth = 4; q.stroke(); q.fillStyle = '#12200a'; q.fillRect(26, 38, 12, 18); });
     this.house = new THREE.Sprite(new THREE.SpriteMaterial({ map: house, transparent: true, depthTest: false, depthWrite: false, fog: false, sizeAttenuation: false }));
     this.house.scale.setScalar(0.045); this.house.renderOrder = 6; this.house.visible = false; this.scene.add(this.house);
-    this.buildGem();
+    this.buildGem(); this.buildFlag();
   }
   // il palazzo speciale: una corona di luce e due fari che girano dal tetto
   buildGem() {
@@ -185,6 +185,20 @@ export class Hub {
     for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; M.makeTranslation(Math.cos(a) * 17, i % 2 ? 3 : 4.4, Math.sin(a) * 17); M.scale(new THREE.Vector3(1, i % 2 ? 0.7 : 1.1, 1)); pts.setMatrixAt(i, M); } pts.frustumCulled = false; c.add(pts);
     this.scene.add(g);
   }
+  // il Consolato si riconosce dalla bandiera, che si mostra sempre di fronte
+  buildFlag() {
+    const q = this.pal.get(CONSOLE); if (!q) return; const g = this.flag = new THREE.Group(); g.position.set(q.b.x, q.b.top, q.b.z);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 36, 8), new THREE.MeshBasicMaterial({ color: 0xc9d4ff, fog: false })); pole.position.y = 18;
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0xb8ff3c, fog: false })); tip.position.y = 36.6;
+    const cloth = new THREE.PlaneGeometry(27, 16, 20, 6); cloth.translate(13.8, 27.4, 0);
+    const m = new THREE.Mesh(cloth, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { time: { value: 0 } },
+      vertexShader: 'uniform float time; varying vec2 v; varying float s; void main(){ v = uv; vec3 p = position; float a = uv.x * 7.5 - time * 3.0; p.z += sin(a) * 2.1 * uv.x; p.y += sin(a * 0.7 + 1.0) * 0.8 * uv.x; s = 0.82 + 0.18 * cos(a); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+      // tre bande e, al centro, una racchetta con la pallina
+      fragmentShader: `varying vec2 v; varying float s; float disc(vec2 p, float r){ return 1.0 - smoothstep(r - 0.012, r + 0.012, length(p)); }
+        void main(){ vec3 c = v.x < 0.333 ? vec3(0.05, 0.62, 0.78) : v.x < 0.667 ? vec3(0.86, 0.88, 0.96) : vec3(0.42, 0.72, 0.08); vec2 p = (v - 0.5) * vec2(1.69, 1.0), q = mat2(0.766, 0.643, -0.643, 0.766) * p;
+          vec3 ink = vec3(0.09, 0.04, 0.24); c = mix(c, ink, disc(q - vec2(0.0, 0.06), 0.19)); float h = step(abs(q.x), 0.034) * step(-0.3, q.y) * step(q.y, -0.05); c = mix(c, ink, h); c = mix(c, vec3(0.95, 0.24, 0.72), disc(p - vec2(0.17, 0.27), 0.055)); gl_FragColor = vec4(c * s, 1.0); }` }));
+    m.frustumCulled = false; this.flagM = m.material; g.add(pole, tip, m); this.scene.add(g);
+  }
   syncPalazzi() {
     if (!this.pal) return;
     const n = []; for (const id of Object.keys(Pr.state.pal)) { const q = this.pal.get(id); if (q) n.push(q.b.n); }
@@ -195,7 +209,7 @@ export class Hub {
     const h = this.pal.get(Pr.state.base); this.house.visible = !!h; if (h) this.house.position.set(h.b.x, h.b.top + (h.p.gem ? 44 : 16), h.b.z);
     const N = Pr.palCount(), el = $('hubPal');
     el.innerHTML = N ? `<b>${N}</b><i>/${PLAY.length}</i> palazzi <em>${Pr.palFloors()} piani</em>` : '<b>Scegli casa tua</b>';
-    el.classList.toggle('start', !N);
+    el.classList.toggle('start', !N); $('hubCons').hidden = !!N;
   }
   // il palazzo attaccabile più vicino al centro della vista (o casa tua)
   nextPalazzo() {
@@ -204,6 +218,9 @@ export class Hub {
     if (best) { this.lastPal = best.p.id; this.select({ b: best }); }
     else this.on.toast && this.on.toast('Hai conquistato tutta la Serpentara');
   }
+  // il palazzo in cui si trova un luogo, se ci si può abitare (il Bar ABC, per esempio)
+  homeOf(pl) { const q = pl && pl.p.at.b && this.pal.get(pl.p.at.b); return q && q.p.casa ? q : null; }
+  takeHome(q) { if (!Pr.setHome(q.p.id)) return; this.burst(q.b.x, q.b.top + 6, q.b.z); this.on.home && this.on.home(q.p); this.refresh(); }
   focusPalazzo(id) { const q = this.pal && this.pal.get(id); if (q) { this.cam.dist = Math.min(this.cam.dist, 420); this.select({ b: q }); } }
 
   // colori e altezze dei segnali secondo i progressi
@@ -294,9 +311,9 @@ export class Hub {
       this.labels.push({ el, kind: 'place', pl, pr: 0 });
     }
     for (const q of this.pal.values()) if (q.p.play) {
-      const el = document.createElement('div'); el.className = 'hlabel cx' + (q.p.gem ? ' gem' : ''); el.style.display = 'none'; el.innerHTML = q.p.gem ? `<b>${esc(q.p.name.toUpperCase())}</b>` : esc(q.p.short);
+      const el = document.createElement('div'); el.className = 'hlabel cx' + (q.p.gem ? ' gem' : q.p.cons ? ' cons' : ''); el.style.display = 'none'; el.innerHTML = q.p.cons ? '<b>CONSOLATO</b>' : q.p.gem ? `<b>${esc(q.p.name.toUpperCase())}</b>` : esc(q.p.short);
       L.appendChild(el);
-      this.labels.push({ el, kind: 'cx', q, x: q.b.x, y: q.b.top + (q.p.gem ? 34 : 6), z: q.b.z, pr: q.p.gem ? 0.5 : 1, w: 0, shown: false });
+      this.labels.push({ el, kind: 'cx', q, x: q.b.x, y: q.b.top + (q.p.gem ? 34 : q.p.cons ? 2 : 6), z: q.b.z, pr: q.p.gem ? 0.5 : q.p.cons ? 0.6 : 1, w: 0, shown: false });
     }
     // nomi veri di vie, piazze e parchi: si leggono da vicino
     const seen = new Set();
@@ -312,11 +329,16 @@ export class Hub {
     $('hubPal').addEventListener('click', () => this.nextPalazzo());
     $('hubPlay').addEventListener('click', () => {
       const b = this.sel && this.sel.b; if (!b) return; const st = Pr.palState(b.p);
-      if (st === 'home') { Pr.setHome(b.p.id); this.burst(b.b.x, b.b.top + 6, b.b.z); this.on.home && this.on.home(b.p); this.refresh(); } else if ((st === 'open' || st === 'mine') && this.on.palazzo) this.on.palazzo(b.p.id);
+      if (st === 'home') this.takeHome(b); else if ((st === 'open' || st === 'mine') && this.on.palazzo) this.on.palazzo(b.p.id);
     });
     $('hubMini').addEventListener('click', () => { const b = this.sel && this.sel.b; if (b && Pr.setHome(b.p.id)) { this.on.toast && this.on.toast('Casa tua adesso è qui'); this.refresh(); } });
     $('hubPlay').addEventListener('click', () => { const pl = this.sel && this.sel.pl; if (pl && pl.state !== 'locked' && this.on.play) this.on.play(pl.i); });
     $('hubMini').addEventListener('click', () => { const pl = this.sel && this.sel.pl; if (pl && pl.state !== 'locked' && this.on.challenge) this.on.challenge(pl.i); });
+    $('hubHome').addEventListener('click', () => {
+      const q = this.homeOf(this.sel && this.sel.pl); if (!q) return; const st = Pr.palState(q.p);
+      if (st === 'home') this.takeHome(q); else if (st === 'mine' && Pr.state.base !== q.p.id) { Pr.setHome(q.p.id); this.on.toast && this.on.toast('Casa tua adesso è qui'); this.refresh(); } else this.select({ b: q });
+    });
+    $('hubCons').addEventListener('click', () => this.focusPalazzo(CONSOLE));
     $('hubClose').addEventListener('click', () => this.select(null));
     $('hubRadar').addEventListener('click', () => this.radar());
   }
@@ -347,7 +369,7 @@ export class Hub {
     const used = [{ x: 165, y: W < 700 ? 88 : 125, w: 330, h: 130 }, { x: W - 90, y: 62, w: 180, h: 70 }, this.navBox || (this.navBox = (() => { const r = $('hubNav').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.bottom, w: r.width, h: r.height }; })())];
     const cxOn = d < (W < 700 ? 470 : 560);
     for (const L of this.labels) {
-      L.show = this.active && !(L.kind === 'cx' && !cxOn && !L.q.p.gem) && !(L.kind === 'name' && !(d < (L.cls === 'poi' ? 430 : 330)));
+      L.show = this.active && !(L.kind === 'cx' && !cxOn && !L.q.p.gem && !L.q.p.cons) && !(L.kind === 'name' && !(d < (L.cls === 'poi' ? 430 : 330)));
       if (L.kind === 'place') {
         const key = L.pl.state + Pr.placeStars(L.pl.i);
         if (L.key !== key) { L.key = key; L.el.className = 'hlabel place ' + L.pl.state; L.el.innerHTML = this.labelHtml(L.pl); L.w = 0; }
@@ -392,6 +414,8 @@ export class Hub {
     const card = this.ui.card; card.hidden = false;
     if (s.pl) {
       const p = s.pl.p, t = p.champ, st = Pr.champStars(s.pl.i), ch = Pr.challengeStars(s.pl.i), locked = s.pl.state === 'locked', best = Pr.challengeBest(s.pl.i);
+      const home = this.homeOf(s.pl), hs = home && Pr.palState(home.p), hb = $('hubHome');
+      hb.hidden = !home; hb.className = hs === 'home' ? 'primary' : 'line'; hb.textContent = hs === 'home' ? 'È casa mia' : hs === 'mine' && Pr.state.base !== home.p.id ? 'Fai qui casa tua' : 'Vedi il palazzo';
       const row = (n) => '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i>';
       card.className = 'hcard ' + s.pl.state;
       $('hubKicker').textContent = `LUOGO ${s.pl.i + 1} / ${PLACES.length} · ${ZNAME[p.zona] || 'CONFINE OVEST'}`;
@@ -399,7 +423,8 @@ export class Hub {
       $('hubText').innerHTML = `<span class="fact">${esc(p.fact)}</span>`
         + `<span class="duo"><span><b>${esc(t.name)}</b> · ${esc(t.title)}<small>${esc(t.desc)}</small><em class="stars">${row(st)}</em></span>`
         + `<span><b>${esc(p.game.name)}</b><small>${esc(p.game.desc)}${best ? ` Record: ${best}.` : ''}</small><em class="stars">${row(ch)}</em></span></span>`
-        + (locked ? `<em class="lock">${esc(Pr.lockText(s.pl.i))}.</em>` : '');
+        + (locked ? `<em class="lock">${esc(Pr.lockText(s.pl.i))}.</em>` : '')
+        + (hs === 'home' ? '<em class="lock ok">In questo palazzo ci si può abitare: il primo è gratis.</em>' : home && Pr.state.base === home.p.id ? '<em class="lock ok">Casa tua è qui.</em>' : '');
       $('hubPlay').hidden = $('hubMini').hidden = locked;
       $('hubPlay').textContent = st ? 'Rigioca' : 'Sfida ' + t.name; $('hubMini').textContent = 'Mini-gioco';
     } else this.cardPalazzo(card, s.b.p);
@@ -407,22 +432,23 @@ export class Hub {
 
   cardPalazzo(card, p) {
     const st = Pr.palState(p), n = p.play ? onStreet(p.via).length : 0, r = p.piani === 1 ? '1 piano' : p.piani + ' piani', stars = Pr.palStars(p.id);
-    card.className = 'hcard pal ' + st + (p.gem ? ' gem' : '');
+    card.className = 'hcard pal ' + st + (p.gem ? ' gem' : p.cons ? ' cons' : ''); $('hubHome').hidden = true;
     $('hubKicker').textContent = `${ZNAME[p.zona] || 'FUORI DAL QUARTIERE'} · ${r}${p.gem ? ' · IL PALAZZO D\'ORO' : p.grado ? ' · GRADO ' + GRADES[p.grado] : ''}`;
     $('hubTitle').textContent = p.nome ? p.nome : p.via;
     const sub = p.nome ? `${p.via} ${p.civ}`.trim() : p.civ ? (p.civ.includes('-') ? `Civici dal ${p.civ.replace('-', ' al ')}` : `Civico ${p.civ}`) : p.num ? `Palazzo ${p.num} di ${n}` : p.play ? (n > 1 ? `Uno dei ${n} palazzi della via` : "L'unico palazzo della via") : '';
     let h = `<span class="addr">${esc(sub)}${st === 'mine' ? `<em class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></em>` : ''}</span>`;
+    if (p.cons) h += '<span class="fact">È la casa di chi non abita alla Serpentara. Chi parte da qui è ospite d\'onore del quartiere.</span>';
     if (p.play) {
       h += `<span class="duo"><span><b>${esc(p.cpu.name)}${p.gem ? '' : ' ' + GRADES[p.grado]}</b><small>${esc(p.cpu.desc)}${p.gem ? '' : ` Si vince a ${p.cpu.win}.`}</small></span>`
         + (p.gem ? `<span style="--lc:#ffc53d"><b class="law">In palio</b><small>Tre stelle qui valgono la racchetta Ultimo piano. La prima vittoria vale ${Pr.palPrize(p)} gettoni.</small></span>` : p.law ? `<span style="--lc:${p.law.col}"><b class="law">${esc(p.law.name)}</b><small>${esc(p.law.text)}</small></span>` : '<span><b>Nessuna regola</b><small>Si gioca come sempre, solo più in alto.</small></span>') + '</span>';
       if (n > 1) h += `<span class="via"><i style="width:${Math.round(Pr.streetCount(p.via) / n * 100)}%"></i><small>${esc(p.via)}: ${Pr.streetCount(p.via)} su ${n}${Pr.streetCount(p.via) === n ? ', via completata' : ` · completa la via: +${20 + n * 10} gettoni`}</small></span>`;
       if (st === 'far') h += `<em class="lock">${Pr.palCount() ? 'Ancora lontano: conquista prima un palazzo qui vicino.' : 'Da qui non si comincia: scegli un palazzo dove si abita.'}</em>`;
-      if (st === 'home') h += '<em class="lock ok">Il primo palazzo è gratis: scegli da dove comincia la tua Serpentara.</em>';
+      if (st === 'home') h += p.cons ? '<em class="lock ok">Il primo palazzo è gratis: da qui cominci la conquista del quartiere.</em>' : '<em class="lock ok">Il primo palazzo è gratis: scegli da dove comincia la tua Serpentara.</em>';
     } else h += `<span class="fact">${st === 'off' && p.zona === 'bordo' ? 'È fuori dalla Serpentara: qui non si gioca.' : 'È un luogo pubblico: non si conquista.'}</span>`;
     $('hubText').innerHTML = h;
     const go = $('hubPlay'), mini = $('hubMini');
     go.hidden = !(st === 'open' || st === 'mine' || st === 'home'); mini.hidden = !(st === 'mine' && Pr.state.base !== p.id);
-    go.textContent = st === 'home' ? 'È casa mia' : st === 'mine' ? (stars === 3 ? 'Rigioca' : stars ? 'Rigioca per 3 stelle' : 'Gioca sul tuo tetto') : 'Conquista';
+    go.textContent = st === 'home' ? (p.cons ? 'Prendo casa qui' : 'È casa mia') : st === 'mine' ? (stars === 3 ? 'Rigioca' : stars ? 'Rigioca per 3 stelle' : 'Gioca sul tuo tetto') : 'Conquista';
     mini.textContent = 'Fai qui casa tua';
   }
 
@@ -694,6 +720,7 @@ export class Hub {
       if (b.t > 1.4) { this.scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); this.bursts.splice(i, 1); }
     }
     if (this.crown) { const s = clamp(C.dist / 420, 0.75, 1.7); this.crownR.rotation.y = t * 0.35; this.crownR.position.y = 24 * s + Math.sin(t * 1.1) * 1.5; this.crownR.scale.setScalar(s); for (const o of this.crownB) o.rotation.set(0.42 * Math.cos(t * 0.45 + o.userData.k * Math.PI), 0, 0.42 * Math.sin(t * 0.45 + o.userData.k * Math.PI)); }
+    if (this.flag) { this.flagM.uniforms.time.value = t; this.flag.rotation.y = C.yaw; const s = clamp(C.dist / 420, 0.8, 1.9); this.flag.scale.setScalar(s); if (Pr.state.base === CONSOLE) this.house.position.y = this.flag.position.y + 47 * s; }
     this.arrows.visible = this.active; this.house.visible = this.active && !!Pr.state.base;
     this.arrows.material.size = clamp(15000 / C.dist, 12, 30) * (1 + 0.08 * Math.sin(t * 5));
     if (this.active) this.renderLabels();

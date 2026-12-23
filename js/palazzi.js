@@ -15,7 +15,7 @@
 const ROWS = [
   ["way/336030474", "Piazza Fernando De Lucia", 1, "S1", 7, 22, -419, -94, 2],
   ["way/336030221", "Piazza Fernando De Lucia", 2, "S1", 7, 22, -444, -59, 2],
-  ["way/336030222", "Piazza Fernando De Lucia", 3, "S1", 7, 22, -291, -156, 1],
+  ["way/336030222", "Piazza Fernando De Lucia", 3, "S1", 7, 22, -291, -156, 1, "Consolato di Serpentara"],
   ["way/336030223", "Piazza Fernando De Lucia", 4, "S1", 8, 25, -328, -63, 3],
   ["way/336030475", "Piazza Fernando De Lucia", 5, "S1", 7, 22, -348, -95, 2],
   ["way/336030473", "Piazza Fernando De Lucia", 6, "S1", 6, 19, -344, -167, 1],
@@ -82,7 +82,7 @@ const ROWS = [
   ["way/553831725", "Via Giuseppe De Marini", 3, "S2", 7, 22, -18, -485, 1],
   ["way/553831726", "Via Giuseppe De Marini", 4, "S2", 7, 22, 6, -430, 1],
   ["way/428264084", "Via Giuseppe De Marini", 5, "S2", 15, 46, 62, -478, 5],
-  ["way/395549551", "Via Pian di Sco", 1, "S2", 8, 25, -27, 193, 2],
+  ["way/395549551", "Via Pian di Sco", 1, "S2", 8, 25, -27, 193, 2, "Palazzo dell'ABC"],
   ["way/395549558", "Via Pian di Sco", 2, "S2", 9, 28, -9, 192, 3],
   ["way/395549555", "Via Pian di Sco", 3, "S2", 9, 28, 29, 110, 3],
   ["way/395549554", "Via Pian di Sco", 4, "S2", 8, 25, -1, 101, 2],
@@ -309,6 +309,10 @@ export const LAWS = {
 // Il palazzo più speciale della mappa: si riconosce da lontano, ha il suo
 // sfidante e la sua racchetta (impresa «Il 170»).
 export const GEM = 'way/336026700';
+// Il Consolato: la casa di chi non abita alla Serpentara. È un palazzo vero, ma
+// l'idea è inventata. Per spostarlo basta cambiare codice qui e nome nella tabella.
+export const CONSOLE = 'way/336030222';
+const SIGN = { [CONSOLE]: 'CONSOLATO', 'way/395549551': 'ABC' };
 Object.setPrototypeOf(LAWS, null);                 // i nomi arrivano anche da altri giocatori: solo le voci vere
 const LAW_IDS = Object.keys(LAWS), LAW_P = [0, 0, 0.45, 0.7, 0.9, 1];
 
@@ -346,6 +350,7 @@ export const PALAZZI = ROWS.map(([id, via0, num0, zona, piani, h, x, z, grado, n
     p.col = PAIR[zona][(k >>> 12) % 3]; p.table = TABLES[(k >>> 20) % TABLES.length];
     // in una casa ci si abita: i palazzi bassi senza nome restano da conquistare e basta
     p.casa = piani > 2;
+    if (id === CONSOLE) Object.assign(p, { cons: true, col: ['#2ef2ff', '#b8ff3c'] });
     if (id === GEM) Object.assign(p, { gem: true, col: ['#ffc53d', '#2ef2ff'], table: '#241a06', law: null, cpu: { base: 'difficile', style: { ease: 0.25, move: 0.3, spin: 1.15, power: 1.05, aim: 0.8, side: 0.3 }, win: 11, name: 'Il Custode', desc: 'Dieci piani di guardia. Sa fare tutto e non regala niente: qui si gioca a 11.' } });
   }
   return p;
@@ -411,9 +416,9 @@ export function roofSite(world, p, b) {
   }
   return best;
 }
-// il palazzo come campo da gioco, nello stesso formato dei nove luoghi
+// il palazzo come campo da gioco, nello stesso formato dei luoghi
 export function roofPlace(world, p) {
   const b = world && world.ready && world.byId(p.id), site = b ? roofSite(world, p, b) : { x: p.x, z: p.z, yaw: 0 };
   return { id: 'tetto-' + p.id, name: p.name, zona: p.zona, col: p.col, table: p.table, roof: true, law: p.law,
-    sign: p.nome ? p.nome.toUpperCase() : p.via.replace(/^(Via|Viale|Piazza|Largo) (dei |della |delle )?/, '').toUpperCase() + (p.civ || p.num ? ' ' + (p.civ || p.num) : ''), court: { x: site.x, z: site.z, yaw: site.yaw, y: b ? site.y : undefined } };
+    sign: SIGN[p.id] || p.nome ? SIGN[p.id] || p.nome.toUpperCase() : p.via.replace(/^(Via|Viale|Piazza|Largo) (dei |della |delle )?/, '').toUpperCase() + (p.civ || p.num ? ' ' + (p.civ || p.num) : ''), court: { x: site.x, z: site.z, yaw: site.yaw, y: b ? site.y : undefined } };
 }

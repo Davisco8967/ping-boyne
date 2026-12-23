@@ -1,4 +1,4 @@
-// Serpentara Smash — i nove luoghi della carriera: campione, campo e mini-gioco.
+// Serpentara Smash — i dieci luoghi della carriera: campione, campo e mini-gioco.
 // court: posizione vera sulla mappa (metri, x = est, z = sud) e direzione in cui
 // guarda chi gioca (gradi da nord, in senso orario). Scelte in punti liberi e in
 // piano accanto al luogo. Le notizie vengono dal registro della mappa.
@@ -31,6 +31,10 @@ export const PLACES = [
     col: ['#ff3dcb', '#8a5cff'], table: '#2b0f33', sign: 'HEAVEN',
     fact: `Bar in Via Virgilio Talli, nuova gestione dello storico bar Oasi del Freddo.`,
     game: { type: 'smash', name: 'Gara di schiacciate', desc: '12 palle alte da schiacciare: conta la velocità.', stars: [600, 850, 1020] } },
+  { id: 'abc', name: 'Bar ABC', zona: 'S2', champ: champ('flavia'), court: { x: -70, z: 198, dir: 62 },
+    col: ['#5dffb0', '#ffb35c'], table: '#0a2a2c', sign: 'BAR ABC',
+    fact: `American bar in Via Pian di Sco, al piano terra di un palazzo di otto piani: cocktail, birre artigianali e giochi da tavolo.`,
+    game: { type: 'giro', name: 'Ultimo giro', desc: '60 secondi e tre bicchieri sul bancone che si svuotano: più sono pieni quando li colpisci, più valgono.', stars: [1500, 3200, 5500] } },
   { id: 'ferrovia', name: 'Ferrovia', zona: 'bordo', champ: champ('nico'), court: { x: -768, z: -120, dir: 28 },
     col: ['#2ef2ff', '#e9f6ff'], table: '#101c3a', sign: 'FERROVIA',
     fact: 'Qui sotto passa la Firenze-Roma. Dai binari alla collina ci sono quasi 40 metri di dislivello.',
@@ -50,8 +54,10 @@ export const PLACES = [
 ];
 const AT = {
   santugo: { x: -105, z: 6, b: 'relation/5939082' }, pacinotti: { x: -96, z: 92, b: 'way/336026935' }, betulle: { x: -585, z: -338 },
-  mercato: { x: 159, z: -154, b: 'relation/12039637' }, heaven: { x: 83, z: -116 }, ferrovia: { x: -768, z: -120 }, labia: { x: 287, z: -373 },
+  mercato: { x: 159, z: -154, b: 'relation/12039637' }, heaven: { x: 83, z: -116 }, abc: { x: -32, z: 191, b: 'way/395549551' }, ferrovia: { x: -768, z: -120 }, labia: { x: 287, z: -373 },
   ma: { x: 573, z: 20, b: 'way/336025105' }, semicerchio: { x: 400, z: -104, b: 'way/336024657' },
 };
 PLACES.forEach((p) => { p.court.yaw = p.court.dir * D; p.at = AT[p.id]; });
 export const placeIndex = (id) => PLACES.findIndex((p) => p.id === id);
+// L'ordine di quando i luoghi erano nove: serve a leggere tornei e sfide di allora.
+export const FIRST = ['santugo', 'pacinotti', 'betulle', 'mercato', 'heaven', 'ferrovia', 'labia', 'ma', 'semicerchio'].map(placeIndex);

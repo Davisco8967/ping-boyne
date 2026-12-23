@@ -1,7 +1,7 @@
 // Serpentara Smash — il tetto di casa: regola per gli ospiti, arredi e la
 // serata sul tetto, dove gli ospiti salgono uno alla volta sempre più forti.
 
-import { PLAY, LAWS, GRADES, palazzoById } from './palazzi.js';
+import { PLAY, LAWS, GRADES, CONSOLE, palazzoById } from './palazzi.js';
 import { DECOR, SLOTS, decorById, one } from './decor.js';
 import { esc, many } from './menu.js';
 import * as Pr from './progress.js';
@@ -21,6 +21,7 @@ export function initRoof(c) {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     if (b.id === 'moveAsk') { moving = moving ? 0 : 1; render(); return; } if (b.id === 'moveNo') { moving = 0; render(); return; } if (b.id === 'moveNew') { moving = 2; render(); return; }
     if (b.id === 'moveYes') { moving = 0; Pr.moveHouse(); A.play('win', 0.6); ctx.toast('Scegli la tua nuova casa: il primo palazzo è gratis'); c.changed(); c.map(); return; }
+    if (b.id === 'roofCons') { moving = 0; c.map(CONSOLE); return; }
     if (b.id === 'roofNight') c.night();
     else if (b.id === 'roofInvite') c.invite();
     else if (b.id === 'roofMove' || b.id === 'roofFind') { moving = 0; c.map(); }
@@ -65,7 +66,7 @@ export function render() {
   if (trying && Pr.decorHas(decorById(trying))) trying = '';
   const p = palazzoById(Pr.state.base), el = $('roofBody'), box = $('menuRoof'), top = box.scrollTop; box.classList.toggle('trying', !!trying && !!p);
   if (!p) {
-    el.innerHTML = '<p class="lead">Non hai ancora una casa. Apri la mappa, scegli un palazzo e diventa tuo: il primo è gratis. Il suo tetto sarà il tuo campo.</p><button id="roofFind" class="primary wide big">Scegli il tuo palazzo</button>';
+    el.innerHTML = '<p class="lead">Non hai ancora una casa. Apri la mappa, scegli un palazzo e diventa tuo: il primo è gratis. Il suo tetto sarà il tuo campo.</p><button id="roofFind" class="primary wide big">Scegli il tuo palazzo</button><button id="roofCons" class="wide line mt">Non abito alla Serpentara <small>c\'è posto al Consolato</small></button>';
     return;
   }
   const n = Object.keys(Pr.state.laws).length, all = Object.keys(LAWS).length, law = LAWS[Pr.state.roofLaw], best = Pr.state.dif.best;

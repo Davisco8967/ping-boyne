@@ -12,8 +12,8 @@ let ctx = null, tab = 'colpi', tipT = 0;
 // ------------------------------------------------------------ percorso
 const PATH = [
   { id: 'school', t: 'Impara i colpi', d: 'Sette gesti in due minuti: rispondere, mirare, dare effetto, schiacciare, servire.', go: 'Comincia', done: () => !!Pr.state.seen.school },
-  { id: 'casa', t: 'Scegli casa tua', d: 'Apri la mappa e tocca un palazzo. Il primo è gratis, e il suo tetto diventa il tuo campo.', go: 'Apri la mappa', done: () => Pr.palCount() > 0 },
-  { id: 'leo', t: 'Batti Matteo Coluzzi', d: 'È il primo dei nove campioni del quartiere. Gioca in casa, a Sant\'Ugo.', go: 'Vai a Sant\'Ugo', done: () => Pr.champStars(0) > 0 },
+  { id: 'casa', t: 'Scegli casa tua', d: 'Apri la mappa e tocca un palazzo. Il primo è gratis, e il suo tetto diventa il tuo campo. Se non abiti qui c\'è il Consolato.', go: 'Apri la mappa', done: () => Pr.palCount() > 0 },
+  { id: 'leo', t: 'Batti Matteo Coluzzi', d: 'È il primo dei dieci campioni del quartiere. Gioca in casa, a Sant\'Ugo.', go: 'Vai a Sant\'Ugo', done: () => Pr.champStars(0) > 0 },
   { id: 'vicino', t: 'Conquista un palazzo', d: 'Le frecce arancioni sulla mappa indicano quelli vicini a casa tua. Si gioca sul loro tetto.', go: 'Vedi i vicini', done: () => Pr.palCount() > 1 },
   { id: 'segnale', t: 'Raccogli un segnale', d: 'Dopo le partite, sulla mappa compaiono luci con dentro una figurina. Toccane una.', go: 'Cerca i segnali', done: () => Pr.cardCount() > 0 },
   { id: 'serata', t: 'Fai una serata sul tetto', d: 'Gli ospiti salgono uno alla volta, sempre più forti. Vai avanti finché vinci.', go: 'Vai sul tetto', done: () => Pr.state.dif.tot > 0 },
@@ -77,9 +77,9 @@ const M = (id, name, what, win, go, btn) => ({ id, name, what, win, go, btn });
 const ROOMWIN = { duel: 'Esperienza e gettoni a ogni partita.', king: 'Il titolo Re del tavolo, se siete almeno in quattro.', derby: 'Il tavolo Derby, dopo cinque derby vinti.', cup: 'Un oggetto leggendario, se siete almeno in sei.', race: 'Esperienza e gettoni a ogni prova.' };
 export const MODES_GUIDE = [
   { g: 'Nel quartiere', l: [
-    M('campioni', 'I nove campioni', 'Nove luoghi veri della Serpentara, ognuno con un campione che gioca a modo suo. Si affrontano in ordine, si vince a 11.', 'La racchetta del campione e fino a 3 stelle: meno punti subisci, più ne prendi.', 'mappa', 'Apri la mappa'),
+    M('campioni', 'I dieci campioni', 'Dieci luoghi veri della Serpentara, ognuno con un campione che gioca a modo suo. Si affrontano in ordine, si vince a 11.', 'La racchetta del campione e fino a 3 stelle: meno punti subisci, più ne prendi.', 'mappa', 'Apri la mappa'),
     M('mini', 'Mini-giochi dei luoghi', 'In ogni luogo c\'è anche una prova a punteggio: bersagli, corsie, banchi da accendere, il treno che accelera.', 'Fino a 3 stelle per luogo e un record da battere.', 'mappa', 'Apri la mappa'),
-    M('palazzi', 'Palazzi', 'Parti da casa tua e conquisti i palazzi vicini, uno alla volta, giocando sul loro tetto. Il grado, da I a V, dice quanto è forte chi difende. Alcuni tetti hanno una regola: vento, gravità lunare, blackout.', 'Il palazzo resta tuo e si accende sulla mappa. Con tutta una via arrivano gettoni in più.', 'palazzi', 'Prossimo palazzo'),
+    M('palazzi', 'Palazzi', 'Parti da casa tua (o dal Consolato, se vieni da fuori) e conquisti i palazzi vicini, uno alla volta, giocando sul loro tetto. Il grado, da I a V, dice quanto è forte chi difende. Alcuni tetti hanno una regola: vento, gravità lunare, blackout.', 'Il palazzo resta tuo e si accende sulla mappa. Con tutta una via arrivano gettoni in più.', 'palazzi', 'Prossimo palazzo'),
     M('tetto', 'Il tuo tetto', 'È il tuo campo: scegli arredi, pavimento, luci e cielo, la regola della casa e inviti chi vuoi. Nella serata sul tetto gli ospiti salgono uno alla volta, sempre più forti, a 3 punti.', 'Gettoni a ogni ospite e arredi che si sbloccano solo così.', 'tetto', 'Vai sul tetto'),
     M('segnali', 'Segnali e album', 'Dopo ogni partita sulla mappa si accendono dei segnali. Li cerchi, li tocchi e trovi una figurina con una storia del quartiere.', 'Ogni serie completa regala un oggetto.', 'album', 'Apri l\'album'),
   ] },
