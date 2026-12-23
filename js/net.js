@@ -107,7 +107,7 @@ export function newCode() {
   return c;
 }
 
-class Link {
+export class Link {
   constructor(role, code, opts = {}) {
     this.role = role;
     this.code = code;

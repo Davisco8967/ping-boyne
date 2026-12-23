@@ -2,7 +2,6 @@
 // tabellone, classifica, conto alla rovescia. Le partite vere le fa partire
 // main.js con le funzioni che passa qui (ctx).
 
-import { Room } from './room.js';
 import { MODES, KING_GOAL, RACES } from './party.js';
 import { PLACES } from './places.js';
 import { palazzoById, LAWS } from './palazzi.js';
@@ -29,6 +28,7 @@ export function initRoom(c) {
   $('roomOpts').addEventListener('change', (e) => { if (e.target.id === 'roomCourt' && room && room.boss) { const v = e.target.value; room.setup(room.S.mode, { court: /^\d+$/.test(v) ? +v : v }); } });
   $('roomStart').addEventListener('click', () => { if (!room || !room.boss) return; if (room.S.phase === 'end') { room.start(); return; } if (!room.start()) ctx.toast(`Servono almeno ${MODES[room.S.mode].min} persone collegate`); });
   $('roomStage').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || !room) return; if (b.dataset.a === 'skip') room.skip(); if (b.dataset.a === 'stop') room.toLobby(); if (b.dataset.a === 'watch') { cur = 0; sync(); } });
+  $('roomPeople').addEventListener('click', (e) => { const b = e.target.closest('[data-who]'), i = e.target.closest('[data-inv]'); if (b && room) ctx.person(b.dataset.who, room.who(b.dataset.who).name); if (i && room) ctx.invite(i.dataset.inv, room.code); });
   $('roomEmo').innerHTML = EMO.map((x, i) => `<button data-e="${i}" aria-label="Reazione">${x}</button>`).join('');
   $('roomEmo').addEventListener('click', (e) => { const b = e.target.closest('[data-e]'); if (b && room) cheer(+b.dataset.e); });
 }
@@ -40,19 +40,19 @@ function showCheer(id, i) {
 
 export function openRoom(code = '', opt = null) {
   closeRoom(true); html = {}; cur = 0; seenEnd = 0; prize = '';
-  const r = room = new Room({ code, id: ctx.id(), me: ctx.me, on: {
+  const r = room = ctx.make({ code, id: ctx.id(), me: ctx.me, opt, on: {
     change: () => { if (room === r) sync(); }, second: () => { if (room === r) tick(); }, live: () => { if (room === r) board(); },
     emo: (f, e) => { if (room === r) showCheer(f, e); },
     twin: () => ctx.toast('Hai la stanza aperta anche in un\'altra scheda'),
-    fail: (t) => { if (room !== r) return; closeRoom(true); ctx.show('menuOnline'); ctx.status(t, true); },
+    fail: (t) => { if (room !== r) return; closeRoom(true); ctx.stop(); ctx.show('menuOnline'); ctx.status(t, true); },
   } });
-  if (opt && r.S) Object.assign(r.S.opt, opt);
+  if (opt && r.S) Object.assign(r.S.opt, opt); ctx.busy(true);
   ctx.show('menuRoom'); render(); keep(); return r;
 }
-function keep() { try { if (room) sessionStorage.setItem(KEY, JSON.stringify({ code: room.code, ts: Date.now() })); else sessionStorage.removeItem(KEY); } catch (e) { /* modalità privata */ } }
+function keep() { try { if (room && !room.code) return; if (room) sessionStorage.setItem(KEY, JSON.stringify({ code: room.code, ts: Date.now() })); else sessionStorage.removeItem(KEY); } catch (e) { /* modalità privata */ } }
 // pagina ricaricata per sbaglio: si rientra da soli
 export function returning() { try { const k = JSON.parse(sessionStorage.getItem(KEY) || 'null'); return k && Date.now() - k.ts < 120000 ? k.code : ''; } catch (e) { return ''; } }
-export function closeRoom(silent) { if (!room) return; const r = room; room = null; r.close(silent); $('raceBoard').hidden = true; if (!silent) keep(); }
+export function closeRoom(silent) { if (!room) return; const r = room; room = null; r.close(silent); $('raceBoard').hidden = true; clearTimeout(waitT); ctx.busy(false); if (!silent) keep(); }
 export function leaveRoom() { closeRoom(false); keep(); ctx.stop(); ctx.show('menuOnline'); ctx.done(); }
 
 async function invite() {
@@ -64,8 +64,11 @@ async function invite() {
 }
 
 // lo stato è cambiato: se tocca a me gioco, altrimenti guardo
+let waitT = 0;
 function sync() {
   const S = room.S, m = room.match; render(); if (!S) return;
+  // la partita appena finita si guarda fino in fondo prima di tornare qui
+  if (cur && (S.phase !== 'play' || !m || m.n !== cur)) { const w = ctx.linger(); if (w > 0) { clearTimeout(waitT); waitT = setTimeout(() => { if (room) sync(); }, w + 20); return; } }
   if (S.phase === 'play' && m && m.n !== cur) {
     cur = m.n; prize = '';
     if (m.race) { if (S.g.pts[room.id] !== undefined) ctx.race(m); } else if (m.a === room.id || m.b === room.id) ctx.play(m, m.a === room.id ? 0 : 1, room.who(m.a === room.id ? m.b : m.a)); else ctx.watch(m, [room.who(m.a), room.who(m.b)]);
@@ -88,12 +91,12 @@ export function tick() {
 
 function render() {
   if (!room) return;
-  const S = room.S; put('roomCodeB', room.code);
+  const S = room.S; put('roomCodeB', room.code || '·····');
   if (!S) { put('roomStage', '<p class="empty">Entro nella stanza…</p>'); for (const id of ['roomPeople', 'roomModes', 'roomOpts']) put(id, ''); $('roomStart').hidden = true; put('roomNote', ''); return; }
   const lobby = S.phase === 'lobby', g = S.g, boss = room.boss, M = MODES[S.mode], n = S.order.length;
   put('roomPeople', S.order.map((id) => { const p = room.who(id), t = g && g.team ? (g.teams[0].includes(id) ? ' s1' : g.teams[1].includes(id) ? ' s2' : '') : '';
-    return `<div class="man${id === room.id ? ' me' : ''}${room.away(id) ? ' away' : ''}${t}">${dot(id)}<span><b>${esc(p.name)}</b><small>${id === S.boss ? 'guida la stanza' : room.away(id) ? 'si ricollega…' : esc(p.title || '') || `livello ${p.lv}`}</small></span></div>`; }).join('')
-    + (lobby && n < 8 ? `<div class="man free"><span><small>${n === 1 ? 'Manda il codice o il link a un amico' : 'C\'è ancora posto'}</small></span></div>` : ''));
+    return `<div class="man${id === room.id ? ' me' : ''}${room.away(id) ? ' away' : ''}${t}">${dot(id)}<span><b>${esc(p.name)}</b><small>${id === S.boss ? 'guida la stanza' : room.away(id) ? 'si ricollega…' : esc(p.title || '') || `livello ${p.lv}`}</small></span>${room.remote && id !== room.id ? `<button class="more" data-who="${esc(id)}" aria-label="Altro su ${esc(p.name)}">⋯</button>` : ''}</div>`; }).join('')
+    + (lobby && n < 8 && room.remote ? ctx.invites() : '') + (lobby && n < 8 ? `<div class="man free"><span><small>${n === 1 ? 'Manda il codice o il link a un amico' : 'C\'è ancora posto'}</small></span></div>` : ''));
   const choose = lobby || S.phase === 'end';
   put('roomModes', choose ? Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${k === S.mode ? 'on' : ''}" ${boss ? '' : 'disabled'}><b>${m.name}</b><small>${m.text}</small>${n < m.min ? `<em>da ${m.min} persone</em>` : ''}</button>`).join('') : '');
   put('roomOpts', choose ? opts(S, M, boss) : '');

@@ -1,7 +1,16 @@
 // Serpentara Smash — indirizzo del server del gioco.
 //
-// Vuoto: l'online usa i server MQTT pubblici e gratuiti (vedi net.js). Quando
-// il server in server/ è pubblicato su Cloudflare basta scrivere qui il suo
-// indirizzo, per esempio 'https://serpentara-smash.nome.workers.dev': stanze,
-// partite aperte e classifica passano da lì, senza cambiare altro.
-export const SERVER = '';
+// Se il gioco è pubblicato su Cloudflare insieme al server (vedi
+// server/README.md) questo file viene sostituito da solo e non c'è niente da
+// scrivere. Serve soltanto se il gioco sta anche altrove, per esempio su GitHub
+// Pages: in quel caso si scrive qui l'indirizzo del server, tipo
+// 'https://serpentara-smash.nome.workers.dev'.
+//
+// Vuoto: niente account; l'online usa server pubblici e gratuiti (net.js).
+const ADDRESS = '';
+
+// Nelle prove sul proprio computer si può indicare un altro server locale con
+// ?server=http://127.0.0.1:8787. Fuori da lì il parametro non conta niente:
+// un link non deve poter mandare la chiave di qualcuno a un altro indirizzo.
+const local = /^(localhost|127\.0\.0\.1)$/, q = local.test(location.hostname) ? new URLSearchParams(location.search).get('server') : null;
+export const SERVER = q && local.test(new URL(q).hostname) ? new URL(q).origin : ADDRESS.replace(/\/$/, '');

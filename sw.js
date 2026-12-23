@@ -3,14 +3,14 @@
 // versione ha la sua copia completa, così file vecchi e nuovi non si
 // mescolano mai: quando esce una versione nuova il browser la scarica in
 // sottofondo e la pagina propone di ricaricare.
-const VERSION = '1.5.0';
+const VERSION = '2.0.0';
 const CACHE = 'serpentara-' + VERSION;
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'img/icon.svg', 'img/icon-192.png',
   'fonts/orbitron-latin-700-normal.woff2', 'fonts/orbitron-latin-900-normal.woff2', 'fonts/chakra-petch-latin-500-normal.woff2',
   'fonts/chakra-petch-latin-600-normal.woff2', 'fonts/chakra-petch-latin-700-normal.woff2',
   'js/main.js', 'js/game.js', 'js/training.js', 'js/physics.js', 'js/shots.js', 'js/cpu.js', 'js/input.js',
-  'js/render.js', 'js/audio.js', 'js/music.js', 'js/party.js', 'js/room.js', 'js/roomui.js', 'js/server.js', 'js/ladder.js', 'js/roof.js', 'js/guide.js', 'js/decor.js', 'js/net.js', 'js/mqtt.js', 'js/reliable.js', 'js/watch.js', 'js/profile.js', 'js/vendor/three.module.min.js',
+  'js/render.js', 'js/audio.js', 'js/music.js', 'js/party.js', 'js/room.js', 'js/roomui.js', 'js/server.js', 'js/account.js', 'js/accountui.js', 'js/online.js', 'js/qr.js', 'js/names.js', 'js/save.js', 'js/items.js', 'js/rules.js', 'js/roof.js', 'js/guide.js', 'js/decor.js', 'js/net.js', 'js/mqtt.js', 'js/reliable.js', 'js/watch.js', 'js/profile.js', 'js/vendor/three.module.min.js',
   'js/vendor/addons/postprocessing/EffectComposer.js', 'js/vendor/addons/postprocessing/RenderPass.js',
   'js/vendor/addons/postprocessing/UnrealBloomPass.js', 'js/vendor/addons/postprocessing/OutputPass.js',
   'js/vendor/addons/postprocessing/ShaderPass.js', 'js/vendor/addons/postprocessing/Pass.js',
@@ -38,6 +38,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
+  if (/^\/(api\/|admin|ws|t\/|r\/)/.test(url.pathname)) return;      // server del gioco: sempre dal vivo
   e.respondWith(caches.open(CACHE).then(async (c) => {
     // pagina: la copia di questa versione (il parametro ?join=CODICE non conta)
     const key = req.mode === 'navigate' ? 'index.html' : req;

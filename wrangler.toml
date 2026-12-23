@@ -1,0 +1,37 @@
+# Serpentara Smash su Cloudflare: gioco e server insieme, allo stesso indirizzo.
+# Istruzioni in server/README.md.
+name = "serpentara-smash"
+main = "server/worker.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+keep_vars = true
+
+# Altri siti che possono usare questo server (la versione su GitHub Pages).
+# Chiunque altro lo apra da un sito diverso viene rifiutato.
+[vars]
+ORIGINS = "https://davisco8967.github.io"
+
+# Il gioco: tutti i file del repository, tranne quelli in .assetsignore.
+[assets]
+directory = "./"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/ws", "/t/*", "/r/*", "/admin", "/js/server.js"]
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[durable_objects.bindings]]
+name = "TAVOLO"
+class_name = "Tavolo"
+
+[[durable_objects.bindings]]
+name = "STANZA"
+class_name = "Stanza"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub", "Tavolo", "Stanza"]
+
+[observability]
+enabled = false

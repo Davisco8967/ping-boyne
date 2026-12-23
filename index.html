@@ -2,6 +2,8 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
+<!-- solo codice di questo sito: niente script inseriti da fuori -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#05040f">
 <title>Serpentara Smash — ping pong neon</title>
@@ -81,7 +83,7 @@
   <div id="placeTag"></div>
   <div id="score">
     <div class="pl me"><i class="srv" id="srv0"></i><span class="name" id="name0">Tu</span><span class="pts" id="pts0">0</span></div>
-    <div class="pl op"><span class="pts" id="pts1">0</span><span class="name" id="name1">CPU</span><i class="srv" id="srv1"></i></div>
+    <div class="pl op"><span class="pts" id="pts1">0</span><span class="name" id="name1">Avversario</span><i class="srv" id="srv1"></i></div>
   </div>
   <div id="rally"><span id="rallyN">0</span><small>colpi</small></div>
   <div id="conn"></div>
@@ -258,13 +260,16 @@
   <div class="menu-panel" id="menuProfile" hidden>
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Profilo</h2>
-    <label class="namefield"><span>Nome</span><input id="nameInput" maxlength="14" placeholder="Giocatore" autocomplete="nickname" spellcheck="false"></label>
+    <button id="btnAccount" class="wide big account" hidden></button>
+    <label class="namefield" id="nameRow"><span>Nome</span><input id="nameInput" maxlength="14" placeholder="Giocatore" autocomplete="nickname" spellcheck="false"></label>
     <div id="profileBody"></div>
   </div>
 
   <div class="menu-panel wide" id="menuOnline" hidden>
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Online</h2>
+    <div id="accGate" hidden></div>
+    <div id="onlineBody">
     <div class="two">
       <section>
         <div class="label">Con gli amici</div>
@@ -272,6 +277,12 @@
         <div class="row join"><input id="codeInput" maxlength="5" placeholder="CODICE" aria-label="Codice della stanza" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="btnJoin" class="line">Entra</button></div>
         <p class="small-t left">Crei la stanza, mandi il link e scegliete a cosa giocare. Gli altri entrano dal telefono o dal computer, senza installare niente.</p>
         <button id="rankChip" class="rank-chip" title="Classifica"></button>
+        <div id="friends" class="srvonly">
+          <div class="label mt2">Amici</div>
+          <form class="row join"><input id="friendName" maxlength="14" placeholder="Nome di un amico" aria-label="Nome di un amico" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="send"><button class="line">Aggiungi</button></form>
+          <div id="friendList" class="room-list tall"></div>
+          <div id="blockList"></div>
+        </div>
       </section>
       <section>
         <div class="label">Con chi trovi</div>
@@ -295,7 +306,14 @@
         <div id="liveList" class="room-list"><p class="empty">Nessuna partita in corso.</p></div>
       </section>
     </div>
-    <p class="small-t left">Gli altri vedono il nome che hai scelto nel profilo: meglio un soprannome che nome e cognome.</p>
+    <p class="small-t left nosrv">Gli altri vedono il nome che hai scelto nel profilo: meglio un soprannome che nome e cognome.</p>
+    </div>
+  </div>
+
+  <div class="menu-panel" id="menuAccount" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Account</h2>
+    <div id="accBody"></div>
   </div>
 
   <div class="menu-panel wide" id="menuRoom" hidden>
@@ -321,8 +339,8 @@
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Classifica</h2>
     <div id="rankMe" class="rank-me"></div>
-    <div id="rankAll" hidden><div class="label mt2">Tutti i giocatori</div><div id="rankAllList" class="rank-list tall"><p class="empty">Un attimo…</p></div><div class="label mt2">Chi hai incontrato</div></div>
-    <p class="small-t">Tu e i giocatori che hai incontrato. Partita rapida e partite pubbliche sono classificate; con un amico è amichevole.</p>
+    <p class="small-t" id="rankText">Tu e i giocatori che hai incontrato. Partita rapida e partite pubbliche sono classificate; con un amico è amichevole.</p>
+    <div class="seg" id="rankTabs" hidden><button data-l="tutti">Tutti</button><button data-l="amici">Amici</button></div>
     <div id="rankList" class="rank-list"></div>
     <div class="label mt2">Ultime partite</div>
     <div id="histList" class="rank-list"></div>
@@ -358,6 +376,7 @@
     <label class="toggle"><input type="checkbox" id="replayOpt"><span></span>Replay dei punti più belli <small>contro il computer</small></label>
     <label class="toggle"><input type="checkbox" id="shakeOpt"><span></span>Scossoni e lampi <small>sulle schiacciate</small></label>
     <label class="toggle"><input type="checkbox" id="mute"><span></span>Senza audio</label>
+    <label class="toggle srvonly"><input type="checkbox" id="directOpt"><span></span>Collegamento diretto con gli amici <small>meno ritardo; i due dispositivi vedono l'indirizzo di rete l'uno dell'altro</small></label>
   </div>
 
   <div class="menu-panel wide" id="menuHelp" hidden>
@@ -373,7 +392,11 @@
     <div class="help">
       <p><b>Serpentara Smash</b> <span id="version"></span> — ping pong 3D neon ambientato nel quartiere Serpentara di Roma, con fisica reale di effetti, rimbalzi e rete.</p>
       <p>Si può installare come app: dal menu del browser scegli "Installa" o "Aggiungi a schermata Home". Funziona anche senza internet.</p>
-      <p><b>Privacy</b>: progressi e impostazioni restano su questo dispositivo, senza account. Da soli si gioca senza mandare niente a nessuno. Online il nome che hai scelto, il codice della stanza e i punteggi passano da un server che mette in contatto i giocatori, e la partita va dritta da un dispositivo all'altro: come in ogni gioco con collegamento diretto, i due dispositivi vedono l'indirizzo di rete l'uno dell'altro.</p>
+      <div class="nosrv"><p><b>Privacy</b>: progressi e impostazioni restano su questo dispositivo, senza account. Da soli si gioca senza mandare niente a nessuno. Online il nome che hai scelto, il codice della stanza e i punteggi passano da un server che mette in contatto i giocatori, e la partita va dritta da un dispositivo all'altro: come in ogni gioco con collegamento diretto, i due dispositivi vedono l'indirizzo di rete l'uno dell'altro.</p></div>
+      <div class="srvonly"><p><b>Privacy</b>: per giocare da soli non serve niente e non parte nessun dato. L'account è facoltativo e chiede solo un nome inventato.</p>
+      <p>Sul server restano: il nome, l'impronta della tua chiave e dei dispositivi collegati (non la chiave vera), il tipo di dispositivo, i progressi del gioco, gli amici, i giocatori bloccati, le segnalazioni e le partite degli ultimi 90 giorni con il punteggio. Non chiediamo email, telefono, età o posizione, e non c'è pubblicità né tracciamento.</p>
+      <p>L'indirizzo di rete serve a tenere aperto il collegamento e a contare le richieste troppo frequenti; il gioco non lo salva. Il server gira su Cloudflare, che lo tratta per far funzionare la rete. La partita passa dal server, quindi chi gioca con te non vede il tuo indirizzo. Solo con chi hai aggiunto agli amici può andare anche diretta, per avere meno ritardo: si disattiva dalle impostazioni.</p>
+      <p>Puoi cancellare tutto quando vuoi da Profilo, Account, "Elimina l'account". Chi non entra per due anni viene cancellato da solo. Le copie di sicurezza di Cloudflare spariscono entro 30 giorni.</p></div>
       <p><b>Ideato da</b> Davisco · Instagram <a href="https://www.instagram.com/davisco8095" target="_blank" rel="noopener">@davisco8095</a></p>
       <p><b>Crediti</b>: grafica 3D con Three.js (licenza MIT). Caratteri Orbitron e Chakra Petch (SIL Open Font License 1.1). Suoni e musica generati dal gioco stesso.</p>
       <p><b>Mappa</b>: dati cartografici © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Open Database License). Terreno: TINITALY/1.1 DEM, INGV, Tarquini e altri (2023), <a href="https://doi.org/10.13127/tinitaly/1.1" target="_blank" rel="noopener">doi:10.13127/tinitaly/1.1</a>, licenza CC BY 4.0 (quote ricampionate e modificate). Elaborazione: progetto Serpentara 3D. <b>Album</b>: notizie sugli artisti dalle voci di Wikipedia in italiano (CC BY-SA 4.0), riassunte.</p>
@@ -391,6 +414,9 @@
   </div>
 </div>
 
+<div id="invite" class="invite" role="alertdialog" aria-labelledby="inviteText" hidden><span id="inviteText"></span><button id="inviteYes" class="primary">Entra</button><button id="inviteNo" class="ghost">Dopo</button></div>
+<div id="sheet" class="overlay sheet" hidden><div class="card small" id="sheetBody"></div></div>
+
 <div id="end" class="overlay" hidden>
   <div class="card small">
     <h2 id="endTitle"></h2>
@@ -398,7 +424,7 @@
     <div id="endNote" class="note"></div>
     <div id="endRewards" hidden></div>
     <button id="btnAgain" class="primary">Rivincita</button>
-    <div class="row tight"><button id="btnShare" class="line" hidden>Sfida un amico</button><button id="btnMenu" class="ghost">Menu</button></div>
+    <div class="row tight"><button id="btnShare" class="line" hidden>Sfida un amico</button><button id="btnWho" class="line" hidden></button><button id="btnMenu" class="ghost">Menu</button></div>
     <details id="endMore"><summary>Statistiche</summary><div id="endStats"></div></details>
   </div>
 </div>

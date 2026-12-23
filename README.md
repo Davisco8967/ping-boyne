@@ -7,9 +7,10 @@ intitolate le vie. Scritto da zero in HTML, CSS e JavaScript con
 [Three.js](https://threejs.org/), senza passaggi di compilazione. Si può installare come app
 (PWA) e funziona anche senza rete.
 
-Online ci sono stanze da 2 a 8 persone con cinque modalità, partita rapida classificata e
-spettatori. Funziona subito con server pubblici gratuiti; con un server Cloudflare proprio
-(cartella `server/`) diventa più solido e si accende la classifica di tutti.
+Online ci sono stanze da 2 a 8 persone con cinque modalità, partita rapida classificata,
+amici e spettatori. Con il suo server (cartella `server/`, gira gratis su Cloudflare) il gioco
+ha account senza email, progressi che seguono la persona, classifica di tutti e un arbitro che
+controlla ogni colpo. Senza server funziona lo stesso, con server pubblici e senza account.
 
 ## Mappa del quartiere
 
@@ -50,7 +51,8 @@ da vicino compaiono i nomi di vie, piazze, parchi e scuole.
 ## Progressi
 
 Tutto in `js/progress.js`, salvato sul dispositivo (`serpentara-progress`; i campioni battuti
-stanno nel profilo). I dati rovinati si ripuliscono all'avvio.
+stanno nel profilo) e, per chi ha un account, anche sul server. I dati rovinati si ripuliscono
+all'avvio.
 
 - **Livello** da esperienza e **gettoni**: si guadagnano solo giocando. Nessun acquisto e
   nessuna estrazione: i 78 oggetti della **Collezione** (racchette, aure, scie, palline, tavoli,
@@ -173,8 +175,8 @@ momento (rosso = rischio di sbagliare). Si può spegnere nelle impostazioni.
 
 **Schiacciata**: si può fare quando la palla, dopo il rimbalzo nel tuo campo, sale oltre
 24 cm sopra il tavolo; la palla si illumina di rosso appena l'avversario la colpisce, così
-c'è tempo per prepararsi. Basta una spinta in avanti media, prima che la palla ricada. La
-CPU, quando è sotto pressione, a volte si difende alzando la palla.
+c'è tempo per prepararsi. Basta una spinta in avanti media, prima che la palla ricada. L'avversario,
+quando è sotto pressione, a volte si difende alzando la palla.
 
 Su un telefono i gesti vengono amplificati, ma quelli più violenti sono compressi, così la
 botta esagerata resta rara. Il colore della scia mostra l'effetto (arancio topspin, azzurro taglio,
@@ -285,22 +287,35 @@ Prestazioni:
 - Indicatore della connessione (verde, giallo, rosso).
 - **Classificata**: partita rapida e partite aperte valgono punti (tipo Elo, si parte da
   1000; fasce Bronzo, Argento, Oro, Platino, Diamante). Da quando si gioca il primo punto, chi
-  abbandona perde. Nelle stanze è amichevole. Senza server proprio i punti restano sul
-  dispositivo; con il server la classifica è di tutti (`js/ladder.js`).
+  abbandona perde. Nelle stanze è amichevole.
 - **Partite aperte e spettatori**: la lista mostra chi aspetta un avversario (pubbliche) e
   le partite in corso; **Guarda** apre la partita da spettatore con un'inquadratura
   televisiva (anche con il link `?watch=CODICE`). I giocatori vedono quanti spettatori ci sono.
-- **Rientro in partita**: se cade la rete o si ricarica/chiude la pagina, l'avversario
-  aspetta fino a un minuto; riaprendo il gioco compare "Rientra" e la partita riprende dal
-  punteggio a cui era (vale anche per chi ha creato la stanza).
-- **Buchi di rete**: se la connessione cade per qualche secondo (telefono che passa dal
-  wifi al 4G, server che si riavvia) la partita aspetta con "Connessione persa: mi
-  ricollego…" e poi continua esattamente da dov'era. Se dopo un minuto la tua rete non è
-  tornata la partita finisce come "Connessione persa" (senza dare la vittoria a nessuno
-  dei due per errore).
+- **Rientro in partita**: se cade la rete o si ricarica la pagina l'altro aspetta (45 secondi
+  con il server del gioco, un minuto senza); riaprendo compare "Rientra" e si riprende dal
+  punteggio a cui si era.
 
+### Con il server del gioco
 
-Come funziona:
+`js/server.js` dice se c'è un server; `js/main.js` sceglie una volta sola fra `js/online.js`
+(con) e `js/net.js` (senza), che hanno le stesse funzioni.
+
+- **Account** (`js/account.js`, `js/accountui.js`): un nome unico e una chiave di 16 caratteri
+  creata dal gioco. Niente email, niente password scelta. Un altro dispositivo si collega con
+  un QR o un codice di 8 caratteri che vale 5 minuti e una volta sola, oppure con nome e chiave.
+- **Progressi** (`js/save.js`): si salvano da soli. Se due dispositivi hanno giocato entrambi i
+  salvataggi si uniscono confrontandoli con l'ultimo in comune: niente si perde e niente si
+  conta due volte. Il server controlla che i numeri siano possibili.
+- **Arbitro** (`js/referee.js`, `js/rules.js`): ogni colpo passa dal server, che lo rifà con la
+  stessa fisica del gioco. Una palla che non può uscire da quel gesto viene annullata e poi
+  costa il punto; punti, punteggio e vincitore li decide il server. Chi colleziona partite
+  impossibili finisce in verifica e i suoi punti si fermano.
+- **Indirizzi di rete**: la partita passa dal server e nessuno vede l'indirizzo dell'altro. Solo tra
+  due che si sono aggiunti come amici, in stanza, racchette e colpi viaggiano anche diretti (meno
+  ritardo); si può spegnere. Le altre difese sono descritte in `server/README.md`.
+- **Amici, inviti, blocco, segnalazioni**; niente chat libera, solo reazioni.
+
+### Senza server
 
 - I due giocatori si trovano tramite **server MQTT pubblici e gratuiti** (EMQX, HiveMQ,
   Eclipse, shiftr.io, Mosquitto). Il gioco si collega a tutti quelli che rispondono, quindi
@@ -359,7 +374,8 @@ link d'invito.
 - `img/`: icone dell'app (la S è la traiettoria a effetto della pallina) e `og.jpg`,
   l'anteprima che compare quando si condivide il link.
 - `fonts/`: Orbitron e Chakra Petch, inclusi nel sito (licenza SIL OFL 1.1, testi accanto).
-- Tutte le impostazioni restano salvate nel browser (`localStorage`), nessun account.
+- Le impostazioni restano nel browser (`localStorage`). L'account, facoltativo, esiste solo con il
+  server del gioco: vedi `server/README.md`, dove c'è anche l'elenco esatto di quello che conserva.
 
 ## File
 
@@ -382,8 +398,12 @@ link d'invito.
 - `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC), partita rapida, lista
   partite, trasmissione per gli spettatori, rientro, ricollegamento automatico
 - `js/party.js`, `js/room.js`, `js/roomui.js`: stanze e modalità di gruppo
-- `js/ladder.js`, `js/server.js`: classifica di tutti e indirizzo del server (vuoto = server pubblici)
-- `server/`: server Cloudflare e istruzioni per accenderlo
+- `js/server.js`: indirizzo del server del gioco (vuoto = server pubblici)
+- `js/online.js`: collegamento con il server: partite, stanze, inviti, partita rapida
+- `js/account.js`, `js/accountui.js`, `js/qr.js`, `js/names.js`, `js/save.js`: account, schermate, QR, nomi, unione dei progressi
+- `js/referee.js`, `js/rules.js`: arbitro e regole, usati dal gioco e dal server
+- `js/items.js`: elenco degli oggetti della collezione
+- `server/`, `wrangler.toml`: server Cloudflare e istruzioni per accenderlo
 - `js/guide.js`: percorso per cominciare, lezioni, consigli e guida
 - `js/roof.js`, `js/decor.js`: il tuo tetto e gli arredi
 - `js/reliable.js`: consegna garantita dei messaggi importanti (conferme e ritrasmissioni)

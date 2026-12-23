@@ -5,18 +5,8 @@
 
 import * as THREE from './vendor/three.module.min.js';
 
-export const DECOR = [
-  { id: 'luci', name: 'Fili di luci', text: 'Lampadine calde tese sopra il campo.', free: true },
-  { id: 'piante', name: 'Vasi e piante', text: 'Limoni, agavi e vasi lungo la rete.', price: 120 },
-  { id: 'bandiere', name: 'Bandiere', text: 'I colori della tua parte di Serpentara.', price: 180 },
-  { id: 'antenne', name: 'Antenne', text: 'Come sui tetti veri, con la lucina rossa in cima.', price: 240 },
-  { id: 'salotto', name: 'Salottino', text: 'Divani di pallet, un tavolino e una lampada.', price: 380 },
-  { id: 'insegna', name: 'La tua insegna', text: 'Il tuo nome al neon sopra la rete di fondo.', need: ['pal', 5] },
-  { id: 'piscina', name: 'Piscinetta', text: 'Gonfiabile, tonda, con l\'acqua che si illumina.', price: 560 },
-  { id: 'impianto', name: 'Impianto', text: 'Due colonne di casse con gli anelli che respirano.', price: 950 },
-  { id: 'fari', name: 'Fari da concerto', text: 'Quattro fasci di luce che girano piano nel cielo.', need: ['pal', 25] },
-  { id: 'ologramma', name: 'Ologramma', text: 'Il tuo palazzo in miniatura, sospeso accanto al campo.', need: ['dif', 10] },
-];
+import { DECOR } from './items.js';
+export { DECOR };
 export const decorById = (id) => DECOR.find((d) => d.id === id);
 export const cleanDecor = (s) => [...new Set(String(s || '').split(','))].filter((id) => decorById(id));
 

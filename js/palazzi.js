@@ -306,6 +306,7 @@ export const LAWS = {
   molla:    { id: 'molla', name: 'Tavolo a molla', text: 'La palla rimbalza molto in alto: buono per schiacciare.', env: { e: 1.07 }, col: '#b8ff3c' },
   blackout: { id: 'blackout', name: 'Blackout', text: 'È saltata la corrente: si vede poco, ma la palla brilla.', env: { dark: 1 }, col: '#c77dff' },
 };
+Object.setPrototypeOf(LAWS, null);                 // i nomi arrivano anche da altri giocatori: solo le voci vere
 const LAW_IDS = Object.keys(LAWS), LAW_P = [0, 0, 0.45, 0.7, 0.9, 1];
 
 export const GRADES = ['', 'I', 'II', 'III', 'IV', 'V'];

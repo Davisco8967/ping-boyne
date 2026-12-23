@@ -1084,10 +1084,10 @@ export class Renderer {
     Object.assign(s, { x, y, z, vx, vy, vz, life, max: life, r: color.r, g: color.g, b: color.b });
   }
 
-  ring(x, y, z, color, size, dur, flat) {
+  ring(x, y, z, color, size, dur, flat, k = 1) {
     const r = this.rings[this.ringI];
     this.ringI = (this.ringI + 1) % this.rings.length;
-    r.t = 0; r.dur = dur; r.size = size; r.flat = flat;
+    r.t = 0; r.dur = dur; r.size = size; r.flat = flat; r.k = k;
     r.m.position.set(x, y, z);
     r.m.material.color.copy(color).multiplyScalar(1.6);
     r.m.visible = true;
@@ -1097,7 +1097,7 @@ export class Renderer {
   // Esultanza dopo un punto vinto, sopra la metà campo avversaria.
   joy(kind) {
     const z0 = P_DIR(this.me) * 1.1, rnd = (a, b) => a + Math.random() * (b - a), PAL = [ME_COL, OP_COL, COL.gold, new THREE.Color(0xb8ff3c)];
-    if (kind === 'onda') { for (let i = 0; i < 3; i++) this.ring(0, 0.01, z0 * 0.6, this.pads[this.me].col, 0.7 + i * 0.5, 0.5 + i * 0.18, true); return; }
+    if (kind === 'onda') { for (let i = 0; i < 3; i++) this.ring(0, 0.01, z0 * 0.6, this.pads[this.me].col, 0.7 + i * 0.5, 0.5 + i * 0.18, true, 0.3); return; }
     if (kind === 'fuochi' || kind === 'coppa') {
       for (let b = 0; b < 4; b++) {
         const x = rnd(-1.6, 1.6), y = rnd(0.9, 1.7), z = z0 + rnd(-0.8, 0.8) * 1.4, c = kind === 'coppa' ? COL.gold : PAL[b % 4];
@@ -1725,7 +1725,7 @@ export class Renderer {
       const e = 1 - Math.pow(1 - r.t, 3);
       const sc = r.size * (0.2 + e);
       r.m.scale.set(sc, sc, sc);
-      r.m.material.opacity = (1 - r.t) * 0.9;
+      r.m.material.opacity = (1 - r.t) * 0.9 * r.k;
       if (!r.flat) r.m.quaternion.copy(this.camera.quaternion);
     }
   }

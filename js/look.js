@@ -30,6 +30,7 @@ export const SKINS = {
   basilisco: { k: 18, a: '#35e6ff', b: '#040b18', c: '#ff9a3d', x: 2 },
   zero:   { k: 19, a: '#b06bff', b: '#000005', c: '#fff0d0', x: 4 },
 };
+Object.setPrototypeOf(SKINS, null);                 // i nomi arrivano anche da altri giocatori: solo le voci vere
 export const skinOf = (id) => SKINS[id] || SKINS.base;
 export const COLORS = Object.fromEntries(Object.entries(SKINS).map(([k, s]) => [k, s.a]));
 
