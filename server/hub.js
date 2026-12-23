@@ -270,7 +270,7 @@ export class Hub extends DurableObject {
     if (up || dn) for (const u of [W, L]) this.rated(u.uid, this.user(u.uid).rating);
     if (g.real) this.sql.exec('UPDATE users SET onW = onW + 1 WHERE uid = ?', W.uid);
     // modi di giocare impossibili: contano solo se si ripetono, e chi gioca pulito li scala
-    [A, B].forEach((u, i) => { const odd = g.odd[i], s = odd.length ? Math.min(9, u.sus + 1) : g.long ? Math.max(0, u.sus - 1) : u.sus; if (s !== u.sus) this.sql.exec('UPDATE users SET sus = ?1, review = CASE WHEN ?1 >= ?2 THEN 1 ELSE review END WHERE uid = ?3', s, REVIEW, u.uid); });
+    [A, B].forEach((u, i) => { const odd = g.odd[i].filter((k) => k !== 'lento'), s = odd.length ? Math.min(9, u.sus + 1) : g.long ? Math.max(0, u.sus - 1) : u.sus; if (s !== u.sus) this.sql.exec('UPDATE users SET sus = ?1, review = CASE WHEN ?1 >= ?2 THEN 1 ELSE review END WHERE uid = ?3', s, REVIEW, u.uid); });
     this.sql.exec('INSERT INTO games VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', g.id, A.uid, B.uid, W.uid, g.score.join('-'), aw ? up : dn, aw ? dn : up, g.ranked ? 1 : 0, g.off ? 1 : 0, g.odd.flat().join(','), t); this.bump('games');
     return out(aw ? [up, dn] : [dn, up]);
   }

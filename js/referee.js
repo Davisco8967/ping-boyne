@@ -65,7 +65,7 @@ export class Referee {
       if (!this.conf.arcade || S.en[p] < 1) return []; S.armed[p] = k; return was === !!k ? [] : [{ to: 1 - p, m: { t: 'arm', on: !!k } }];
     }
     if (m.t === 'late') return this.late(p, t);
-    if (m.t === 'ask') return [{ to: p, m: this.sync(t) }];
+    if (m.t === 'ask') { const a = this.asks || (this.asks = [0, 0]); if (t - a[p] < 1000) return []; a[p] = t; return [{ to: p, m: this.sync(t) }]; }   // il gioco chiede al massimo ogni secondo e mezzo
     if ((m.t !== 'hit' && m.t !== 'pt') || !Number.isInteger(m.n) || m.n < 1 || (m.g | 0) !== S.g) return [];
     const old = (m.e | 0) < S.ep;
     if (m.n <= S.seq) { if (old) return []; const e = S.log.find((q) => q.n === m.n); return e && e.p === p ? [] : [{ to: p, m: this.sync(t) }]; }
@@ -198,6 +198,7 @@ export class Referee {
     if (n >= 30 && Math.sqrt(Math.max(0, q.off2 / n - (q.off / n) ** 2)) < 0.004) out.push('mira');
     if (q.sameMax >= 8) out.push('gesti');                                       // lo stesso gesto, identico al millesimo
     if (q.legs >= 25 && q.real / q.sim < 0.78) out.push('veloce');
+    if (q.legs >= 25 && q.real / q.sim > 1.75) out.push('lento');                 // la palla gli arriva sempre al rallentatore (o ha una rete pessima)
     if (q.bad >= 4) out.push('colpi');
     return out;
   }

@@ -152,7 +152,7 @@ export class TableLink extends Link {
 const none = { name: 'Giocatore', skin: '', aura: '', form: 1, lv: 1, title: '', zona: '', base: '', law: '', dec: '' };
 export class RemoteRoom {
   constructor({ code = '', me, on = {}, opt = null }) {
-    this.code = code; this.id = Acc.account().uid; this.me = me; this.on = on; this.S = null; this.people = new Map(); this.live = null; this.res = null; this.closed = false; this.endsAt = 0; this.t0 = performance.now(); this.first = opt; this.remote = true;
+    this.code = code; this.id = Acc.account().uid; this.me = me; this.on = on; this.S = null; this.people = new Map(); this.live = null; this.res = null; this.closed = false; this.endsAt = 0; this.t0 = this.born = performance.now(); this.first = opt; this.remote = true;
     this.sock = new Sock(() => '/r/' + (this.code || 'nuova'), () => Acc.token(), {
       open: () => this.sock.send({ t: 'entra', v: PROTO, p: me() }), msg: (m) => this.got(m),
       down: () => this.changed(), end: (why) => { if (why === 'scollegato') Acc.dropped('fuori'); this.quit(why === 'finita' ? 'Stanza non trovata: controlla il codice, o fattelo mandare di nuovo.' : SAY[why]); },
@@ -186,6 +186,8 @@ export class RemoteRoom {
   tick() {
     // il punteggio finale della gara si rimanda finché il server non lo conferma
     const g = this.match, q = this.people.get(this.id), t = performance.now(); if (g && g.race && this.live && this.live.done && this.live.n === g.n && this.S.phase === 'play' && !(q && q.live && q.live.done) && t - this.sentAt > 2000) { this.sentAt = t; this.sock.send({ t: 'gara', ...this.live }); }
+    // senza rete si aspetta che torni: il server tiene il posto per 50 secondi
+    if (!this.S && navigator.onLine === false && t - this.born < 50000) this.t0 = t;
     if (!this.S && t - this.t0 > 14000) { this.quit('Il server non risponde. Controlla la connessione e riprova.'); return; }
     if (Math.floor(t / 1000) !== this.sec) { this.sec = Math.floor(t / 1000); if (this.on.second) this.on.second(); }
   }

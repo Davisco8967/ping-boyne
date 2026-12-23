@@ -84,7 +84,7 @@ export function note(t) { prize = t; if (room) render(); }
 const courtName = (c) => (c.b ? `${esc((palazzoById(c.b) || {}).name || 'un tetto')}` : esc(PLACES[c.p].name));
 const lawOf = (c) => (!c.b ? null : c.law === '*' ? (palazzoById(c.b) || {}).law : LAWS[c.law]);
 export function tick() {
-  if (!room || !room.S) return; keep();
+  if (room && !room.S) render(); if (!room || !room.S) return; keep();
   const el = $('roomCount'); if (el) el.textContent = room.left; if (room.S.phase === 'wait' && room.left > 0 && room.left <= 3) A.play('count', 0.4);
   const s = room.S.order.map((id) => (room.away(id) ? 1 : 0)).join(''); if (s !== tick.s) { tick.s = s; render(); }
 }
@@ -92,7 +92,7 @@ export function tick() {
 function render() {
   if (!room) return;
   const S = room.S; put('roomCodeB', room.code || '·····');
-  if (!S) { put('roomStage', '<p class="empty">Entro nella stanza…</p>'); for (const id of ['roomPeople', 'roomModes', 'roomOpts']) put(id, ''); $('roomStart').hidden = true; put('roomNote', ''); return; }
+  if (!S) { put('roomStage', `<p class="empty">${navigator.onLine === false ? 'Sei senza connessione: entro appena torna.' : 'Entro nella stanza…'}</p>`); for (const id of ['roomPeople', 'roomModes', 'roomOpts']) put(id, ''); $('roomStart').hidden = true; put('roomNote', ''); return; }
   const lobby = S.phase === 'lobby', g = S.g, boss = room.boss, M = MODES[S.mode], n = S.order.length;
   put('roomPeople', S.order.map((id) => { const p = room.who(id), t = g && g.team ? (g.teams[0].includes(id) ? ' s1' : g.teams[1].includes(id) ? ' s2' : '') : '';
     return `<div class="man${id === room.id ? ' me' : ''}${room.away(id) ? ' away' : ''}${t}">${dot(id)}<span><b>${esc(p.name)}</b><small>${id === S.boss ? 'guida la stanza' : room.away(id) ? 'si ricollega…' : esc(p.title || '') || `livello ${p.lv}`}</small></span>${room.remote && id !== room.id ? `<button class="more" data-who="${esc(id)}" aria-label="Altro su ${esc(p.name)}">⋯</button>` : ''}</div>`; }).join('')

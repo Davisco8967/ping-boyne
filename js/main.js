@@ -1066,6 +1066,31 @@ if (duelIn) {
   $('btnDuel').addEventListener('click', () => { done(); startGame('training', { gesture: true, duel: duelIn }); });
   $('btnDuelNo').addEventListener('click', done);
 }
+// ------------------------------------------------------------ tornare indietro
+// Il tasto Indietro di Android ed Esc fanno quello che fa la freccia: una pagina
+// alla volta, mai fuori dal gioco per sbaglio in mezzo a una partita.
+const shown = (id) => !$(id).hidden;
+function goBack() {
+  if (shown('sheet')) { $('sheet').hidden = true; return true; }
+  if (shown('gift')) { $('giftOk').click(); return true; }
+  if (game || !shown('lobby')) return false;
+  const p = [...document.querySelectorAll('#lobby .menu-panel')].find((x) => !x.hidden); if (!p || p.id === 'menuMain') return false;
+  const b = p.querySelector('[data-back]'); if (b) b.click(); else toast('Per uscire dalla stanza tocca la freccia in alto'); return true;
+}
+window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && !e.repeat && !e.defaultPrevented && !hub.active && goBack()) e.preventDefault(); });
+if (/Android/.test(navigator.userAgent)) {
+  let armed = '';
+  const home = () => !game && !hub.active && shown('lobby') && shown('menuMain') && !['sheet', 'gift', 'unlock', 'cardModal', 'film', 'end'].some(shown);
+  const arm = () => { if (armed || home()) return; try { history.pushState({ ss: 1 }, ''); armed = location.href; } catch (e) { /* pagina aperta da file */ } };
+  document.addEventListener('click', () => setTimeout(arm, 60)); document.addEventListener('pointerup', () => setTimeout(arm, 60));
+  window.addEventListener('popstate', (e) => {
+    if (!armed || (e.state && e.state.ss) || location.href !== armed) return; armed = '';
+    if (home()) { toast('Premi ancora Indietro per uscire'); return; }
+    if (['unlock', 'cardModal'].some(shown) || film.running || filmWait || replay) document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true, cancelable: true }));
+    else if (goBack()) { /* fatto */ } else if (hub.active && !game) { if (hub.sel) hub.select(null); else closeMap(); } else if (shown('end')) $('btnMenu').click(); else if (game) { if (shown('pause')) resume(); else $('btnPause').click(); }
+    arm();
+  });
+}
 const school = () => startGame('training', { gesture: true, school: true });
 // i pulsanti del percorso e della guida portano dritti al punto
 function goTo(k) {
