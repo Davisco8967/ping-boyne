@@ -8,6 +8,7 @@
 import { profile } from './profile.js';
 import { PLACES } from './places.js';
 import { CARDS, SERIES, cardById } from './album.js';
+import { DECOR, decorById } from './decor.js';
 import { PLAY, SEMICERCHIO, NEAR, STREETS, LAWS, onStreet, palazzoById } from './palazzi.js';
 
 const KEY = 'serpentara-progress';
@@ -77,11 +78,11 @@ export const ITEMS = [
   I('trail:treno', 'Treno notturno', 'e', { feat: 'treno' }, 'Vagoni con i finestrini accesi dietro la palla.'),
   I('trail:fulmine', 'Fulmine', 'e', { price: 2400 }, 'Una saetta che cambia forma di continuo.'),
   I('trail:spettro', 'Spettro', 'l', { feat: 'rally75' }, 'Tutti i colori dell\'arcobaleno, uno dietro l\'altro.'),
-  I('trail:elica', 'Elica del Basilisco', 'm', { feat: 'grado5' }, 'Due scie che si avvitano una sull\'altra.'),
+  I('trail:elica', 'Doppia elica', 'm', { feat: 'grado5' }, 'Due scie che si avvitano una sull\'altra.'),
   I('ball:base', 'Bianca', 'c', { free: true }, 'La pallina da gara.'), I('ball:orange', 'Arancio', 'c', { feat: 'win1' }, 'Arancione, come quelle che si trovavano ovunque.'), I('ball:lime', 'Lime', 'c', { price: 80 }, 'Giallo-verde, si vede bene su tutti i tavoli.'), I('ball:pink', 'Rosa', 'c', { price: 120 }, 'Rosa chiaro, semplice.'),
   I('ball:luna', 'Luna', 'r', { price: 650 }, 'Grigia e piena di crateri.'), I('ball:anguria', 'Cocomero', 'r', { feat: 'smash8' }, 'Buccia verde a strisce scure.'),
   I('ball:disco', 'Stroboscopica', 'e', { feat: 'ace5' }, 'Specchietti, come la palla di una discoteca.'), I('ball:magma', 'Magma', 'e', { feat: 'laws' }, 'Crosta scura con la lava nelle crepe.'),
-  I('ball:occhio', 'Occhio di serpe', 'l', { feat: 'viktor4' }, 'Giallo, con la pupilla stretta.'), I('ball:stella', 'Stella', 'l', { feat: 'album' }, 'Una piccola stella che fa luce da sola.'),
+  I('ball:occhio', 'Occhio di gatto', 'l', { feat: 'viktor4' }, 'Come le biglie di una volta: vetro giallo e una lama scura al centro.'), I('ball:stella', 'Stella', 'l', { feat: 'album' }, 'Una piccola stella che fa luce da sola.'),
   I('table:base', 'Del luogo', 'c', { free: true, v: '' }, 'Ogni campo ha il suo colore.'), I('table:torneo', 'Blu torneo', 'c', { price: 100 }, 'Il blu dei tavoli da gara.'), I('table:verde', 'Verde classico', 'c', { price: 150 }, 'Il verde dei tavoli da oratorio.'),
   I('table:griglia', 'Griglia', 'r', { price: 700 }, 'Una griglia di luce su fondo scuro.'), I('table:cemento', 'Cemento', 'e', { series: 'palazzi' }, 'Cemento a vista, con la luce che passa dalle crepe.'),
   I('table:circuito', 'Circuito', 'e', { price: 2200 }, 'Il tavolo sembra una scheda elettronica.'),
@@ -92,7 +93,10 @@ export const ITEMS = [
   I('joy:coppa', 'Coppa', 'e', { feat: 'cup1' }, 'Fuochi d\'artificio tutti d\'oro.'), I('joy:eclissi', 'Eclissi', 'm', { feat: 'cupPure' }, 'Il campo si spegne e resta acceso solo il tuo punto.'),
   I('title:base', 'Titolo del livello', 'c', { free: true, v: '' }, 'Cambia da solo quando sali di livello.'),
   I('title:casa', 'Di casa', 'r', { feat: 'days7', v: 'Di casa' }, 'Per chi torna a giocare tutti i giorni.'), I('title:fisso', 'Presenza fissa', 'r', { feat: 'win50', v: 'Presenza fissa' }, 'Per chi ha vinto almeno 50 partite.'), I('title:velluto', 'Mano di velluto', 'e', { feat: 'velvet', v: 'Mano di velluto' }, 'Per chi vince senza bisogno di schiacciare.'),
-  I('title:padrone', 'Padrone di casa', 'e', { feat: 'vie5', v: 'Padrone di casa' }, 'Per chi ha completato cinque vie.'), I('title:campione', 'Campione della Serpentara', 'l', { feat: 'champs', v: 'Campione della Serpentara' }, 'Per chi ha battuto tutti e nove i campioni.'),
+  I('title:padrone', 'Padrone di casa', 'e', { feat: 'vie5', v: 'Padrone di casa' }, 'Per chi ha completato cinque vie.'), I('title:notte', 'Nottambulo', 'e', { feat: 'notte10', v: 'Nottambulo' }, 'Per chi ha battuto dieci ospiti in una sola serata sul tetto.'), I('title:campione', 'Campione della Serpentara', 'l', { feat: 'champs', v: 'Campione della Serpentara' }, 'Per chi ha battuto tutti e nove i campioni.'),
+  I('title:compagnia', 'In compagnia', 'c', { feat: 'on1', v: 'In compagnia' }, 'Per chi ha vinto la prima partita online.'), I('title:volto', 'Volto noto', 'r', { feat: 'on25', v: 'Volto noto' }, 'Per chi online ha già vinto 25 partite.'),
+  I('title:re', 'Re del tavolo', 'e', { feat: 'king1', v: 'Re del tavolo' }, 'Per chi ha tenuto il tavolo contro almeno tre amici.'), I('table:derby', 'Derby', 'e', { feat: 'derby5' }, 'Metà magenta e metà ciano, con la linea di confine in mezzo.'),
+  I('title:coppa', 'Coppa tra amici', 'l', { feat: 'fcup', v: 'Coppa tra amici' }, 'Per chi ha vinto un torneo con almeno sei persone.'),
   I('title:perfetto', 'Senza macchia', 'm', { feat: 'stars54', v: 'Senza macchia' }, 'Per chi ha preso tutte le 54 stelle.'),
 ];
 
@@ -132,9 +136,15 @@ export const FEATS = [
   Q('palS2', 'Palazzi', 'Tutto il piano', 'Conquista tutti i palazzi di Serpentara 2.', 'l', PLAY.filter((p) => p.zona === 'S2').length, () => PLAY.filter((p) => p.zona === 'S2' && owns(p.id)).length),
   Q('palAll', 'Palazzi', 'Tutta la Serpentara', `Conquista tutti i ${PLAY.length} palazzi.`, 'm', PLAY.length, () => palCount()),
   Q('pal300', 'Palazzi', 'Tre stelle ovunque', 'Prendi 3 stelle in ogni palazzo.', 'm', PLAY.length * 3, () => PLAY.reduce((a, p) => a + palStars(p.id), 0)),
+  Q('notte10', 'Palazzi', 'Fino a tardi', 'Batti 10 ospiti di fila in una serata sul tuo tetto.', 'e', 10, () => state.dif.best),
   Q('cup1', 'Torneo', 'La prima coppa', 'Vinci il Torneo del quartiere.', 'e', 1, () => state.cup.won),
   Q('cup3', 'Torneo', 'Tripletta', 'Vinci il Torneo tre volte.', 'l', 3, () => state.cup.won),
   Q('cupPure', 'Torneo', 'Porta chiusa', 'Vinci il Torneo lasciando al massimo 6 punti in tre partite.', 'm', 1, () => tot('cupPure')),
+  Q('on1', 'Online', 'In compagnia', 'Vinci la tua prima partita online.', 'c', 1, () => tot('onW')),
+  Q('on25', 'Online', 'Volto noto', 'Vinci 25 partite online.', 'r', 25, () => tot('onW')),
+  Q('king1', 'Online', 'Il tavolo è mio', 'Vinci un Re del tavolo con almeno 4 persone.', 'e', 1, () => tot('king')),
+  Q('derby5', 'Online', 'Di che parte sei?', 'Vinci 5 Derby dei palazzi.', 'e', 5, () => tot('derby')),
+  Q('fcup', 'Online', 'Davanti a tutti', 'Vinci un Torneo tra amici con almeno 6 persone.', 'l', 1, () => tot('fcup')),
   Q('album', 'Collezione', 'Album completo', `Raccogli tutte le ${CARDS.length} figurine.`, 'l', CARDS.length, () => cardCount()),
   Q('days7', 'Collezione', 'Una settimana intera', 'Gioca la sfida del giorno in 7 giorni diversi.', 'r', 7, () => state.days),
 ];
@@ -203,8 +213,11 @@ function load() {
     day: { key: typeof d.key === 'string' ? d.key : '', best: Math.max(0, num(d.best)), stars: cap(Math.floor(num(d.stars)), 0, 3), m: Array.isArray(d.m) ? d.m.slice(0, 3).map((v) => Math.max(0, num(v))) : [0, 0, 0], got: Array.isArray(d.got) ? d.got.slice(0, 3).map(Boolean) : [false, false, false] },
     days: Math.max(0, Math.floor(num(p.days))),
     cup: { run: cupRun(cup.run), won: Math.max(0, Math.floor(num(cup.won))) },
-    tot: { games: 0, wins: 0, smashes: 0, perfects: 0, aces: 0, longest: 0, top: 0, kmh: 0, smashM: 0, aceM: 0, perfRow: 0, back: 0, velvet: 0, viktor: 0, cupPure: 0, siege: 0, ...Object.fromEntries(Object.entries(obj(p.tot)).map(([k, v]) => [k, Math.max(0, num(v))])) },
+    tot: { games: 0, wins: 0, smashes: 0, perfects: 0, aces: 0, longest: 0, top: 0, kmh: 0, smashM: 0, aceM: 0, perfRow: 0, back: 0, velvet: 0, viktor: 0, cupPure: 0, siege: 0, onW: 0, king: 0, derby: 0, fcup: 0, ...Object.fromEntries(Object.entries(obj(p.tot)).map(([k, v]) => [k, Math.max(0, num(v))])) },
     court: PLACES.some((q) => q.id === p.court) ? p.court : '', seen: obj(p.seen),
+    roofLaw: LAWS[p.roofLaw] && laws[p.roofLaw] ? p.roofLaw : '',
+    decor: { own: Object.fromEntries(Object.keys(obj(obj(p.decor).own)).filter((k) => decorById(k)).map((k) => [k, 1])), on: Array.isArray(obj(p.decor).on) ? [...new Set(p.decor.on.filter((k) => decorById(k)))] : ['luci'] },
+    dif: { best: Math.max(0, Math.floor(num(obj(p.dif).best))), tot: Math.max(0, Math.floor(num(obj(p.dif).tot))) },
     pal, base: pal[p.base] !== undefined ? p.base : Object.keys(pal)[0] || '', feats, laws, known: p.known ? obj(p.known) : null, mast: count(p.mast), forms: count(p.forms), cupPts: Math.max(0, num(p.cupPts)),
   };
 }
@@ -380,6 +393,20 @@ export function matchDone({ won, lvl = 'normale', stats, longest, spins = 0, fir
   save();
   return r;
 }
+// partita online: come una normale, con le vittorie online contate a parte
+export function onlineDone(won, kind, base) {
+  if (won) state.tot.onW++;
+  const r = matchDone({ ...base, won, lvl: 'normale' });
+  if (kind === 'rank' && won) reward(r, 10, 5);
+  return r;
+}
+// modalità della Stanza finita (n = quante persone la giocavano)
+export function partyDone(mode, won, n) {
+  const r = {}, T = state.tot, k = 1 + Math.max(0, n - 2) * 0.25;
+  if (won) { if (mode === 'king' && n >= 4) T.king++; if (mode === 'derby') T.derby++; if (mode === 'cup' && n >= 6) T.fcup++; }
+  reward(r, (won ? 40 : 15) * k, (won ? 15 : 5) * k, won ? 1 : 0); checkFeats(r); save();
+  return r;
+}
 export function challengeDone(i, score, hits) {
   const p = PLACES[i], c = state.ch[p.id] || (state.ch[p.id] = { best: 0, stars: 0 }), s = starsFor(i, score), r = { stars: s, record: score > c.best, gain: Math.max(0, s - c.stars) };
   c.best = Math.max(c.best, score); c.stars = Math.max(c.stars, s);
@@ -451,6 +478,19 @@ export const semiCount = () => SEMICERCHIO.filter((p) => owns(p.id)).length;
 export const palFloors = () => Object.keys(state.pal).reduce((a, k) => a + palazzoById(k).piani, 0);
 export const streetCount = (via) => onStreet(via).filter((p) => owns(p.id)).length;
 // home = scegli casa (nessun palazzo ancora), mine, open (attaccabile), far, off
+// ------------------------------------------------------------------ il tetto di casa
+export const decorNeed = (d) => (!d.need ? 0 : d.need[0] === 'pal' ? palCount() : state.dif.best);
+export const decorHas = (d) => !!(d.free || state.decor.own[d.id] || (d.need && decorNeed(d) >= d.need[1]));
+export function decorBuy(d) { if (!d.price || decorHas(d) || state.tokens < d.price) return false; state.tokens -= d.price; state.decor.own[d.id] = 1; if (!state.decor.on.includes(d.id)) state.decor.on.push(d.id); save(); return true; }
+export function decorToggle(id) { const L = state.decor.on, i = L.indexOf(id); if (i >= 0) L.splice(i, 1); else L.push(id); save(); }
+export const decorOn = () => DECOR.filter((d) => state.decor.on.includes(d.id) && decorHas(d)).map((d) => d.id);
+export function setRoofLaw(id) { state.roofLaw = LAWS[id] && state.laws[id] ? id : ''; save(); }
+// serata sul tetto: k = ospiti già battuti prima di questo
+export function nightDone(k, won, r = {}) {
+  const out = { n: k + (won ? 1 : 0), record: false };
+  if (won) { state.dif.tot++; if (out.n > state.dif.best) { state.dif.best = out.n; out.record = true; } grant(r, 10 + k * 4, Math.round((6 + k * 3) * (state.roofLaw ? 1.25 : 1))); }
+  checkFeats(r); save(); return out;
+}
 export function palState(p) {
   if (!p || !p.play) return 'off';
   if (owns(p.id)) return 'mine';

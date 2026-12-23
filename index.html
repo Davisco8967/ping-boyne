@@ -73,6 +73,7 @@
 </div>
 
 <div id="toast" role="status"></div>
+<div id="cheers" aria-hidden="true"></div>
 <div id="wipe" aria-hidden="true"><i></i></div>
 <div id="gpuLost" role="alert" hidden><p id="gpuText"></p><button id="gpuReload" class="primary" hidden>Ricarica</button></div>
 
@@ -85,6 +86,7 @@
   <div id="rally"><span id="rallyN">0</span><small>colpi</small></div>
   <div id="conn"></div>
   <div id="watchers" hidden></div>
+  <div id="raceBoard" hidden></div>
   <div id="netWait" hidden><b>Connessione persa</b><span id="netWaitText">Attendo che l'avversario rientri…</span></div>
   <div id="replayTag" hidden>REPLAY <small>clic o tocco per saltare</small></div>
   <div id="banner"><div id="bannerMain"></div><div id="bannerSub"></div></div>
@@ -178,12 +180,13 @@
     </div>
 
     <button id="btnTour" class="primary wide big">Mappa del quartiere <small id="tourProg"></small></button>
+    <button id="btnOnline" class="wide big online"><span>Gioca con gli amici</span><small id="onSub">stanze fino a 8, partita rapida, classifica</small></button>
     <div class="tiles">
       <button id="btnPlay"><b>Partita veloce</b><small id="playSub"></small></button>
       <button id="btnDaily"><b>Sfida del giorno</b><small id="dailySub"></small></button>
       <button id="btnPal"><b>Palazzi</b><small id="palSub"></small></button>
       <button id="btnCup"><b>Torneo</b><small id="cupSub"></small></button>
-      <button id="btnTrain"><b>Allenamento</b><small id="bestTrain">bersagli, 60 secondi</small></button>
+      <button id="btnRoof"><b>Il tuo tetto</b><small id="roofSub"></small></button>
       <button id="btnAlbum"><b>Album</b><small id="albumSub"></small></button>
       <button id="btnShop"><b>Collezione</b><small id="shopSub"></small></button>
       <button id="btnFeats"><b>Imprese</b><small id="featSub"></small></button>
@@ -191,25 +194,6 @@
     <div id="goalBox"></div>
     <div class="missions" id="missions"></div>
 
-    <section class="block" id="onlineBlock" hidden>
-      <div class="label">Online 1 contro 1</div>
-      <div id="onlineBtns">
-        <button id="btnQuick" class="line wide accent">Partita rapida <small>classificata</small></button>
-        <button id="btnOnline" class="line wide mt">Partite aperte e spettatori <small id="openCount"></small></button>
-        <button id="btnHost" class="line wide mt">Crea partita con un amico <small>amichevole</small></button>
-        <div class="row join"><input id="codeInput" maxlength="5" placeholder="CODICE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="btnJoin" class="line">Entra</button></div>
-      </div>
-      <div id="hostBox" hidden>
-        <p class="small-t">Dai questo codice al tuo amico</p>
-        <div id="roomCode">-----</div>
-        <div class="row"><button id="btnCopy" class="line">Invita</button><button id="btnCancel" class="ghost">Annulla</button></div>
-      </div>
-      <div id="quickBox" hidden>
-        <div class="radar"><i></i><i></i><i></i></div>
-        <div class="row"><button id="btnQuickCancel" class="ghost">Annulla</button></div>
-      </div>
-      <p id="lobbyStatus" class="status"></p>
-    </section>
 
     <footer class="menu-foot">
       <button id="btnSettings" class="link"><i class="ico gear"></i>Impostazioni</button>
@@ -232,6 +216,13 @@
     <div class="label">Campo</div>
     <div id="courts" class="courts"></div>
     <button id="btnCpu" class="primary wide mt">Gioca <span class="arr">&rarr;</span></button>
+    <button id="btnTrain" class="line wide mt">Allenamento <small id="bestTrain">bersagli, 60 secondi</small></button>
+  </div>
+
+  <div class="menu-panel roof" id="menuRoof" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Il tuo tetto</h2>
+    <div id="roofBody"></div>
   </div>
 
   <div class="menu-panel wide" id="menuCup" hidden>
@@ -271,19 +262,54 @@
     <h2>Profilo</h2>
     <label class="namefield"><span>Nome</span><input id="nameInput" maxlength="14" placeholder="Giocatore" autocomplete="nickname" spellcheck="false"></label>
     <div id="profileBody"></div>
-    <button id="rankChip" class="rank-chip" title="Classifica" hidden></button>
   </div>
 
-  <div class="menu-panel" id="menuOnline" hidden>
+  <div class="menu-panel wide" id="menuOnline" hidden>
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Online</h2>
-    <p class="small-t">Partite pubbliche: valgono per la classifica. Chiunque abbia il codice può guardarle.</p>
-    <button id="btnHostPublic" class="primary wide">Crea partita pubblica</button>
-    <div class="label mt2">Aspettano un avversario</div>
-    <div id="openList" class="room-list"><p class="empty">Cerco partite…</p></div>
-    <div class="label mt2">In corso</div>
-    <div id="liveList" class="room-list"><p class="empty">Nessuna partita in corso.</p></div>
-    <div class="row join mt2"><input id="watchInput" maxlength="5" placeholder="CODICE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="btnWatch" class="line">Guarda</button></div>
+    <div class="two">
+      <section>
+        <div class="label">Con gli amici</div>
+        <button id="btnRoom" class="primary wide big">Crea una stanza <small>da 2 a 8 persone, cinque modalità</small></button>
+        <div class="row join"><input id="codeInput" maxlength="5" placeholder="CODICE" aria-label="Codice della stanza" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="btnJoin" class="line">Entra</button></div>
+        <p class="small-t left">Crei la stanza, mandi il link e scegliete a cosa giocare. Gli altri entrano dal telefono o dal computer, senza installare niente.</p>
+        <button id="rankChip" class="rank-chip" title="Classifica"></button>
+      </section>
+      <section>
+        <div class="label">Con chi trovi</div>
+        <div id="onlineBtns">
+          <button id="btnQuick" class="line wide accent">Partita rapida <small>classificata, trova un avversario da sola</small></button>
+          <button id="btnHostPublic" class="line wide mt">Apri una partita <small>classificata, aspetti che entri qualcuno</small></button>
+        </div>
+        <div id="hostBox" hidden>
+          <p class="small-t">La tua partita è nell'elenco: appena entra qualcuno si comincia.</p>
+          <div id="roomCode">-----</div>
+          <div class="row"><button id="btnCopy" class="line">Manda il link</button><button id="btnCancel" class="ghost">Annulla</button></div>
+        </div>
+        <div id="quickBox" hidden>
+          <div class="radar"><i></i><i></i><i></i></div>
+          <div class="row"><button id="btnQuickCancel" class="ghost">Annulla</button></div>
+        </div>
+        <p id="lobbyStatus" class="status" role="status"></p>
+        <div class="label mt2">Aspettano un avversario</div>
+        <div id="openList" class="room-list"><p class="empty">Cerco partite…</p></div>
+        <div class="label mt2">Da guardare adesso</div>
+        <div id="liveList" class="room-list"><p class="empty">Nessuna partita in corso.</p></div>
+      </section>
+    </div>
+    <p class="small-t left">Gli altri vedono il nome che hai scelto nel profilo: meglio un soprannome che nome e cognome.</p>
+  </div>
+
+  <div class="menu-panel wide" id="menuRoom" hidden>
+    <button class="back link" id="roomLeave">&larr; Esci dalla stanza</button>
+    <div class="room-head"><div><small>Codice della stanza</small><b id="roomCodeB">-----</b></div><button id="roomInvite" class="line accent">Invita</button></div>
+    <div id="roomStage"></div>
+    <div id="roomPeople" class="people"></div>
+    <div id="roomModes" class="modes"></div>
+    <div id="roomOpts" class="ropts"></div>
+    <button id="roomStart" class="primary wide big">Inizia</button>
+    <p id="roomNote" class="small-t"></p>
+    <div id="roomEmo" class="remo"></div>
   </div>
 
   <div class="menu-panel" id="menuTour" hidden>
@@ -297,6 +323,7 @@
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Classifica</h2>
     <div id="rankMe" class="rank-me"></div>
+    <div id="rankAll" hidden><div class="label mt2">Tutti i giocatori</div><div id="rankAllList" class="rank-list tall"><p class="empty">Un attimo…</p></div><div class="label mt2">Chi hai incontrato</div></div>
     <p class="small-t">Tu e i giocatori che hai incontrato. Partita rapida e partite pubbliche sono classificate; con un amico è amichevole.</p>
     <div id="rankList" class="rank-list"></div>
     <div class="label mt2">Ultime partite</div>

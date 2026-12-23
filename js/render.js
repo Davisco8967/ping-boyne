@@ -17,6 +17,7 @@ import { LineMaterial } from './vendor/addons/lines/LineMaterial.js';
 import { screen } from './tone.js';
 import { TABLE, R, clamp } from './physics.js';
 import { Paddle, Aura, BALLS, ballTex, skinOf } from './look.js';
+import { buildDecor } from './decor.js';
 
 const BALL_VIS = 0.028;     // raggio disegnato (un po' più grande del reale per vederla bene)
 const PAD_SCALE = 1.45;     // racchette un po' più grandi del reale (come in look.js)
@@ -458,7 +459,7 @@ export class Renderer {
     const fr = new THREE.Group();
     const bar = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), frameMat); m.position.set(x, 0, z); fr.add(m); };
     bar(3.6, 0.08, 0, -2.9); bar(3.6, 0.08, 0, 2.9); bar(0.08, 5.8, -1.8, 0); bar(0.08, 5.8, 1.8, 0);
-    fr.position.y = 3.6; s.add(fr); this.rig = fr;
+    fr.position.y = 3.6; fr.userData.keep = true; s.add(fr); this.rig = fr;   // keep: fusa con il resto non si potrebbe più spegnere
     const beamTex = canvasTex(4, 128, (g, w, h) => {
       const gr = g.createLinearGradient(0, 0, 0, h);
       gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
@@ -474,18 +475,18 @@ export class Renderer {
     }
 
     // maxischermi olografici con il punteggio: una sola texture per tutti e due
-    this.screens = [];
+    this.screens = []; const boards = this.boards = new THREE.Group(); boards.userData.keep = true; s.add(boards);
     const c = document.createElement('canvas'); c.width = 1024; c.height = 384;
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     for (const z of [-14.6, 14.6]) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.4), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.3, 1.3, 1.3), fog: false }));
       m.position.set(0, F + 6.9, z); m.rotation.y = z > 0 ? Math.PI : 0;
-      s.add(m);
+      boards.add(m);
       const edge = new THREE.Mesh(new THREE.BoxGeometry(6.6, 2.6, 0.05), new THREE.MeshStandardMaterial({ color: 0x0a0820, metalness: 0.7, roughness: 0.3 }));
-      edge.position.set(0, F + 6.9, z + (z > 0 ? 0.04 : -0.04)); s.add(edge);
+      edge.position.set(0, F + 6.9, z + (z > 0 ? 0.04 : -0.04)); boards.add(edge);
       for (const sx of [-1, 1]) {
         const pole = new THREE.Mesh(new THREE.BoxGeometry(0.07, 5.6, 0.07), new THREE.MeshStandardMaterial({ color: 0x14102a, metalness: 0.6, roughness: 0.4 }));
-        pole.position.set(sx * 3, F + 2.8, z + (z > 0 ? 0.06 : -0.06)); s.add(pole);
+        pole.position.set(sx * 3, F + 2.8, z + (z > 0 ? 0.06 : -0.06)); boards.add(pole);
       }
       this.screens.push({ c, t });
     }
@@ -774,11 +775,16 @@ export class Renderer {
   // ------------------------------------------------------------ tavolo
   // piano: colore del luogo, oppure uno dei tavoli del negozio
   paintTable(g, w, h) {
-    const kind = this.tableKind || '', base = { torneo: '#0d2f86', verde: '#0c4a3a', griglia: '#0a0820', cemento: '#33343f', circuito: '#04251c', mappa: '#0d0a26', semi: '#140d2a' }[kind] || (this.theme ? this.theme.table : '#0f1745');
+    const kind = this.tableKind || '', base = { torneo: '#0d2f86', verde: '#0c4a3a', griglia: '#0a0820', cemento: '#33343f', circuito: '#04251c', derby: '#12092e', mappa: '#0d0a26', semi: '#140d2a' }[kind] || (this.theme ? this.theme.table : '#0f1745');
     g.fillStyle = base; g.fillRect(0, 0, w, h);
     g.globalAlpha = kind === 'cemento' ? 0.22 : 0.05;       // grana della vernice (o del cemento)
     for (let i = 0; i < 9000; i++) { g.fillStyle = i % 2 ? '#000' : '#fff'; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
     g.globalAlpha = 1;
+    if (kind === 'derby') {
+      // le due parti del quartiere, con il confine tratteggiato in mezzo
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#5a0f52'); gr.addColorStop(0.47, '#2a0c3a'); gr.addColorStop(0.53, '#0a2146'); gr.addColorStop(1, '#0b4a63'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = Math.max(2, w * 0.006); g.setLineDash([w * 0.04, w * 0.03]); g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke(); g.setLineDash([]);
+    }
     if (kind === 'griglia') {
       g.strokeStyle = 'rgba(138,92,255,0.75)'; g.lineWidth = 1.5;
       for (let x = w / 12; x < w; x += w / 12) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
@@ -868,6 +874,17 @@ export class Renderer {
     if (T) { this.rails[0].color.set(T.col[1]).multiplyScalar(1.8); this.rails[1].color.set(T.col[0]).multiplyScalar(1.8); this.rails[2].color.set(T.col[0]).multiplyScalar(1.5); this.rails[3].color.set(T.col[0]).multiplyScalar(1.5); this.platEdge.color.set(T.col[0]).multiplyScalar(1.6); }
     this.drawLed(); this.drawSign(); this.drawTable();
   }
+
+  // arredi del tetto di casa (il mio, o quello di chi mi ospita)
+  setDecor(spec) {
+    const key = spec ? JSON.stringify([spec.list, spec.who, spec.pal && spec.pal.id]) : ''; if (key === this.decorKey) return; this.decorKey = key;
+    if (this.decor) { const o = this.decor, free = () => o.userData.free(); this.scene.remove(o); this.decor = null; if (this.compiling) this.compiling.then(free); else free(); }
+    if (!spec || !spec.list.length) return;
+    this.decor = buildDecor(spec.list, { F, who: spec.who, pal: spec.pal, zona: spec.pal ? spec.pal.zona : 'S2' });
+    this.decor.traverse((o) => { if (!o.userData.noRefl) o.layers.enable(REFL); }); this.scene.add(this.decor);
+  }
+  // nel menu: il campo visto da fuori, che si gira con il dito
+  showCourt(on) { this.boards.visible = !on; this.show = on ? this.show || { a: 0.55, v: 0, still: 0 } : null; this.dirty = true; }
 
   // Prepara in anticipo il campo del prossimo luogo e i suoi shader, mentre si
   // è nel menu: la prima partita parte senza scatti.
@@ -1420,6 +1437,13 @@ export class Renderer {
   updateCamera(game, dt) {
     const cam = this.camera;
     const w = window.innerWidth, h = window.innerHeight;
+    if (!game && this.show) {
+      const S = this.show; S.v *= Math.exp(-3 * dt); S.a += S.v * dt + dt * 0.07; const r = h > w ? 27 : 18, y = h > w ? 14 : 9.4;
+      if (Math.abs(cam.fov - 46) > 0.05) { cam.fov = 46; cam.updateProjectionMatrix(); }
+      cam.position.set(Math.sin(S.a) * r, y, Math.cos(S.a) * r); cam.lookAt(0, 0.2, 0);
+      if (w > 860 && w > h) cam.setViewOffset(w, h, -w * 0.17, 0, w, h); else if (h > w) cam.setViewOffset(w, h, 0, h * 0.25, w, h); else if (w > h) cam.setViewOffset(w, h, -w * 0.2, 0, w, h);
+      return;
+    }
     if (!game) {
       // in attesa nel menu: giro lento attorno al tavolo, spostato a destra
       // per lasciare spazio al pannello del menu
@@ -1491,7 +1515,7 @@ export class Renderer {
     // nel menu, con la mappa pronta, si disegna la mappa del quartiere
     // la vetrina della collezione copre tutto il resto
     if (this.vetrina && this.vetrina.on) { this.r.toneMappingExposure = 1; this.watchPerf(dt); this.dirty = false; this.vetrina.frame(dt); return; }
-    const map = !game && this.hub && this.hub.visible;
+    const map = !game && this.hub && this.hub.visible && !this.show;
     this.busy = game ? game.phase === 'rally' : map && this.hub.active && this.hub.moving();
     if (map && !this.hub.active) {
       this.idleAcc = (this.idleAcc || 0) + dt;
@@ -1508,7 +1532,7 @@ export class Renderer {
     if (map) { this.r.toneMappingExposure = 1; this.hub.frame(dt); return; }
     this.updateCamera(game, dt);
     const on = !!game;
-    this.beams.forEach((b) => { b.visible = !on; });
+    this.beams.forEach((b) => { b.visible = !on && !this.show; });
     const b = game ? (game.viewBall ? game.viewBall() : game.ball) : { x: 0.3, y: R, z: 0.5, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
     const by = b.y + BALL_VIS - R;
 
@@ -1707,6 +1731,7 @@ export class Renderer {
   }
 
   animateArena(dt) {
+    if (this.decor) this.decor.userData.tick(this.time);
     // scritte LED che scorrono e lampeggiano col colore di chi fa punto
     for (let side = 0; side < 2; side++) {
       this.ledPulse[side] = Math.max(0, this.ledPulse[side] - dt * 1.2);

@@ -13,8 +13,8 @@ const vec = (a, n) => Array.isArray(a) && a.length === n && a.every(fin);
 const score = (s) => (Array.isArray(s) && s.length === 2 && s.every((v) => Number.isInteger(v) && v >= 0 && v < 1000) ? s.slice() : null);
 
 export class Watch extends Game {
-  constructor({ hooks = {} }) {
-    super({ mode: 'watch', me: 0, hooks });
+  constructor({ hooks = {}, win = 11 }) {
+    super({ mode: 'watch', me: 0, hooks, win });
     this.cd = 0;
     this.names = ['Giocatore 1', 'Giocatore 2'];
     this.padTgt = [null, null];
@@ -52,7 +52,8 @@ export class Watch extends Game {
         const sc = score(m.score);
         if (!sc) return;
         if (Array.isArray(m.names)) this.names = [0, 1].map((i) => String(m.names[i] ?? this.names[i]).slice(0, 14));
-        this.arcade = !!m.arcade;
+        this.arcade = !!m.arcade; if (Number.isInteger(m.win) && m.win > 0 && m.win < 22) this.win = m.win;
+        if (m.c && this.onCourt) this.onCourt(m.c);
         this.first = m.first ? 1 : 0;
         const changed = sc[0] !== this.score[0] || sc[1] !== this.score[1];
         this.score = sc;
@@ -79,17 +80,17 @@ export class Watch extends Game {
       pad.x += (t[0] - pad.x) * k; pad.y += (t[1] - pad.y) * k; pad.z += (t[2] - pad.z) * k;
     }
     if (this.ball.sp) this.ball.spT += dt;
-    this.simAcc += dt * P.TIME_SCALE;
+    this.simAcc += dt * P.TIME_SCALE * P.ENV.ts;
     while (this.simAcc >= P.DT) {
       this.simAcc -= P.DT;
       const q = this.prevB || (this.prevB = {}), b0 = this.ball; q.x = b0.x; q.y = b0.y; q.z = b0.z;
-      if (this.phase === 'serve') { this.serveT += P.DT / P.TIME_SCALE; this.placeHeldBall(); }
+      if (this.phase === 'serve') { this.serveT += P.DT / (P.TIME_SCALE * P.ENV.ts); this.placeHeldBall(); }
       else if (this.phase !== 'over') P.step(this.ball, P.DT, (t) => this.ballFx(t));
     }
     if (this.phase === 'point') {
       this.timer -= dt;
       if (this.timer <= 0) {
-        if (isOver(this.score)) {
+        if (isOver(this.score, this.win)) {
           this.phase = 'over';
           this.winner = this.score[0] > this.score[1] ? 0 : 1;
           this.hooks.over && this.hooks.over(this.winner, this.score);

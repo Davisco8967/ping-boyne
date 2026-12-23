@@ -483,7 +483,7 @@ export class Game {
     const me = this.me, myPad = this.pads[me];
 
     // conto alla rovescia a inizio partita: niente servizio finché non finisce
-    if (this.cd > 0) {
+    if (this.cd > 0 && !this.hold) {       // online: hold finché non sono pronti tutti e due
       this.cd -= dt;
       const n = Math.max(0, Math.ceil(this.cd));
       if (n !== this.cdShown) { this.cdShown = n; this.hooks.count && this.hooks.count(n); }

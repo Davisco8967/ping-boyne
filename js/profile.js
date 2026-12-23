@@ -29,6 +29,7 @@ function load() {
     pid: typeof p.pid === 'string' && /^[a-z0-9]{6,16}$/.test(p.pid) ? p.pid : '',
     rating: num(p.rating, 1000), w: num(p.w, 0), l: num(p.l, 0), games: num(p.games, 0), best: num(p.best, 1000),
     hist: Array.isArray(p.hist) ? p.hist.filter((h) => h && typeof h === 'object').slice(0, 20) : [],
+    key: typeof p.key === 'string' && /^[a-f0-9]{40}$/.test(p.key) ? p.key : '',
     met, pending: pend, tour, skin: typeof p.skin === 'string' ? p.skin : 'base',
   };
 }

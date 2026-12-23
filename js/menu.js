@@ -75,6 +75,7 @@ $('cupSub').textContent = !Pr.cupOpen() ? (n4() === 1 ? 'manca 1 campione' : `ma
   const can = Pr.ITEMS.filter((i) => i.price && !Pr.has(i) && i.price <= Pr.state.tokens).length;
   $('goalBox').innerHTML = goalLine();
   $('palSub').textContent = Pr.palCount() ? `${Pr.palCount()} su ${PLAY.length} conquistati` : 'scegli casa tua e conquista';
+  $('roofSub').textContent = !Pr.state.base ? 'scegli casa tua sulla mappa' : Pr.state.dif.best ? `serata record: ${Pr.state.dif.best} ospiti` : 'arredalo e invita gli amici';
   $('featSub').textContent = `${Object.keys(Pr.state.feats).length} su ${Pr.FEATS.length}`;
   const T = Pr.equipped('title'); if (T.v) $('plTitle').textContent = T.v;
   $('shopSub').textContent = can ? `${can} ${can === 1 ? 'oggetto alla tua portata' : 'oggetti alla tua portata'}` : 'racchette, aure, scie';

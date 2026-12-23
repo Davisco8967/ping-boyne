@@ -27,6 +27,7 @@
 
 import { MqttClient } from './mqtt.js';
 import { Reliable } from './reliable.js';
+import { SERVER } from './server.js';
 
 const DEFAULT_BROKERS = [
   { url: 'wss://broker.emqx.io:8084/mqtt' },
@@ -43,15 +44,16 @@ const ICE = [
 // Messaggi "veloci": se uno si perde arriva subito il successivo, quindi
 // viaggiano su un canale che non aspetta le ritrasmissioni (niente picchi di ping).
 const FAST = { pad: 1, ping: 1, pong: 1 };
-// v3: protocollo con conferme. Versioni diverse non si incontrano (stanze,
-// lista partite e partita rapida separate), così non si confondono.
-const PREFIX = 'pingboyne/v3/';
+// Versioni diverse del protocollo non si incontrano (stanze, lista partite e
+// partita rapida separate), così non si confondono.
+const PREFIX = 'serpentara/v4/';
 const CODE_RE = /^[A-Z0-9]{5}$/;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function brokers() {
   const q = new URLSearchParams(location.search).get('broker');
-  return q ? q.split(',').map((url) => ({ url })) : DEFAULT_BROKERS;
+  if (q) return q.split(',').map((url) => ({ url }));
+  return SERVER ? [{ url: SERVER.replace(/^http/, 'ws').replace(/\/$/, '') + '/mqtt' }] : DEFAULT_BROKERS;
 }
 
 export function normCode(s) {
@@ -98,7 +100,7 @@ function keepAlive(b, on, maxWait = 15000) {
   return ctl;
 }
 
-function newCode() {
+export function newCode() {
   let c = '';
   const r = crypto.getRandomValues(new Uint8Array(5));
   for (const v of r) c += ALPHABET[v % ALPHABET.length];
@@ -464,15 +466,17 @@ export async function joinRoom(code, opts = {}) {
 }
 
 // Collegamento ai server senza stanza (lista partite, spettatori).
-function multiClient(topics, onMsg) {
-  let clients = [];
+function multiClient(topics, onMsg, onUp = null, onFail = null) {
+  let clients = [], failed = 0;
   const loops = brokers().map((b) => keepAlive(b, {
     up: (c) => {
       topics.forEach((t) => c.subscribe(t));
       c.onmessage = (t, raw) => { let m; try { m = JSON.parse(raw); } catch (e) { return; } if (m && typeof m === 'object') onMsg(m, t); };
       clients.push(c);
+      if (onUp) onUp();
     },
     down: (c) => { clients = clients.filter((x) => x !== c); },
+    firstFail: () => { if (++failed === loops.length && !clients.length && onFail) onFail(); },
   }));
   return {
     publish: (t, obj) => clients.forEach((c) => c.publish(t, JSON.stringify(obj))),
@@ -480,6 +484,9 @@ function multiClient(topics, onMsg) {
     close: () => { loops.forEach((l) => l.close()); clients = []; },
   };
 }
+
+// Canale di una stanza di amici (room.js): tutti scrivono e tutti leggono.
+export const roomBus = (code, onMsg, onUp, onFail) => { const t = PREFIX + 'r/' + code, mc = multiClient([t], onMsg, onUp, onFail); return { send: (o) => mc.publish(t, o), close: () => mc.close(), get count() { return mc.count; } }; };
 
 // Lista delle partite: onUpdate({ open: [...], live: [...] }) ogni volta che cambia.
 export function watchLobby(onUpdate) {

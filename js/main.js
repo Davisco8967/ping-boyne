@@ -6,11 +6,15 @@ import { Game } from './game.js';
 import { Training } from './training.js';
 import { humanServe, makeServe, tracePath, SUPER_LABELS } from './shots.js';
 import { hostRoom, joinRoom, normCode, quickMatch, watchLobby, watchRoom } from './net.js';
+import * as Ro from './roomui.js';
+import * as Ladder from './ladder.js';
+import * as Roof from './roof.js';
+import { cleanDecor } from './decor.js';
 import { Watch } from './watch.js';
 import { profile, save as saveProfile, tierOf, startRanked, finishRanked, settlePending, noteOpponent, board, skinById, tourWin } from './profile.js';
 import { TOUR } from './cpu.js';
 import { Hub } from './hub.js';
-import { PLAY, GRADES, palazzoById, roofPlace } from './palazzi.js';
+import { PLAY, GRADES, LAWS, palazzoById, roofPlace, hashId } from './palazzi.js';
 import { setEnv } from './physics.js';
 import { Vetrina } from './vetrina.js';
 import { SKINS } from './look.js';
@@ -20,7 +24,7 @@ import * as Pr from './progress.js';
 import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks, unlocking } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '1.4';
+const VERSION = '1.5';
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
 const SPECIAL = new Set(['SMASH!', 'PERFETTO!', ...Object.values(SUPER_LABELS)]);
 const $ = (id) => document.getElementById(id);
@@ -88,7 +92,7 @@ function loadMap(again) {
 }
 function openMap(focus) {
   if (!hub.ready) { renderTour(); showMenuPage('menuTour'); return; }
-  $('lobby').hidden = true; hub.setActive(true);
+  showRoof(false); $('lobby').hidden = true; hub.setActive(true);
   if (typeof focus === 'number' && focus >= 0) hub.focus(focus);
 }
 function closeMap() { hub.setActive(false); $('lobby').hidden = false; showMenuPage('menuMain'); }
@@ -107,7 +111,7 @@ let msgQueue = [];
 
 const myName = () => (settings.name || '').trim() || 'Giocatore';
 let opInfo = { name: 'Avversario', pid: '', rating: 1000 };
-let watching = null, lobbyW = null, netTimer = null, waitingPeer = false;
+let watching = null, lobbyW = null, netTimer = null, waitingPeer = false, online0 = false;   // online0: si torna alla pagina Online
 settlePending();
 const opLabel = () => (game && game.mode === 'cpu' ? 'la CPU' : opName);
 
@@ -127,7 +131,7 @@ window.addEventListener('keydown', audioOn, { once: true });
 const audioWake = () => A.resumeAudio();
 window.addEventListener('pointerdown', audioWake);
 window.addEventListener('keydown', audioWake);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) audioWake(); else if (!game || game.mode !== 'online') A.sleepAudio(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) audioWake(); else if ((!game || game.mode !== 'online') && !Ro.active()) A.sleepAudio(); });
 // atmosfera della musica: menu e mappa, partita, tetto, finale
 function moodNow() {
   if (!game) return 'menu';
@@ -200,6 +204,7 @@ function showMenuPage(id) {
   for (const el of document.querySelectorAll('#lobby .menu-panel')) el.hidden = el.id !== id;
   if (id === 'menuOnline') { if (!lobbyW) lobbyW = watchLobby(renderRooms); }
   else if (lobbyW) { lobbyW.stop(); lobbyW = null; }
+  showRoof(id === 'menuRoof'); if (id === 'menuRoof') Roof.render();
   if (id === 'menuRank') renderRank();
   if (id === 'menuTour') renderTour();
   if (id === 'menuMain') { showRank(); showTourProg(); }
@@ -210,6 +215,9 @@ function showRank() { $('rankChip').innerHTML = `${tierHtml(profile.rating)}${pr
 function renderRank() {
   const t = tierOf(profile.rating);
   $('rankMe').innerHTML = `${tierHtml(profile.rating)}<div><div class="big">${profile.rating}</div><small>${t.name} · ${profile.w} vinte, ${profile.l} perse · record ${profile.best || profile.rating}</small></div>`;
+  $('rankAll').hidden = !Ladder.online;
+  if (Ladder.online) Ladder.top().then((t) => { $('rankAllList').innerHTML = !t ? '<p class="empty">La classifica non risponde. Riprova tra poco.</p>' : !t.top.length ? '<p class="empty">Ancora nessuno: la prima partita classificata può essere la tua.</p>'
+    : t.top.map((r, i) => `<div class="rank-row${r.me ? ' me' : ''}"><span class="n">${i + 1}</span><span>${tierHtml(r.rating)} ${esc(r.name)}${r.me ? ' (tu)' : ''}</span><span class="wl">${r.w}-${r.l}</span><span class="r">${r.rating}</span></div>`).join('') + (t.me && t.me.pos > 50 ? `<p class="small-t">Tu sei al posto ${t.me.pos} con ${t.me.rating} punti.</p>` : ''); });
   const rows = board(myName());
   $('rankList').innerHTML = rows.map((r, i) => `<div class="rank-row${r.me ? ' me' : ''}"><span class="n">${i + 1}</span><span>${tierHtml(r.rating)} ${esc(r.name)}${r.me ? ' (tu)' : ''}</span><span class="wl">${r.me ? '' : `${r.w}-${r.l} con te`}</span><span class="r">${r.rating}</span></div>`).join('')
     || '<p class="empty">Gioca una partita online per entrare in classifica.</p>';
@@ -223,7 +231,7 @@ function renderRooms({ open, live }) {
     return `<div class="room"><span class="who">${n[0] || '?'} <b>${sc[0] | 0}-${sc[1] | 0}</b> ${n[1] || '?'}<small>${r.w ? '👁 ' + (r.w | 0) : ''}</small></span><button class="line" data-watch="${esc(r.code)}">Guarda</button></div>`; }).join('')
     : '<p class="empty">Nessuna partita in corso.</p>';
 }
-$('openList').addEventListener('click', (e) => { const b = e.target.closest('[data-join]'); if (b) { showMenuPage('menuMain'); join(b.dataset.join); } });
+$('openList').addEventListener('click', (e) => { const b = e.target.closest('[data-join]'); if (b) join(b.dataset.join); });
 $('liveList').addEventListener('click', (e) => { const b = e.target.closest('[data-watch]'); if (b) startWatch(b.dataset.watch); });
 $('btnOnline').addEventListener('click', () => showMenuPage('menuOnline'));
 $('btnTour').addEventListener('click', () => openMap(Pr.nextPlace()));
@@ -265,13 +273,40 @@ initMenu({
   toSignals: () => { leave(); if (!hub.active) openMap(); hub.select(null); hub.radar(); },
 });
 // campo del luogo e quartiere attorno (se la mappa è pronta)
-const courtPlace = () => (game.pal ? game.roof && (game.roof.court.y !== undefined || !hub.ready) ? game.roof : (game.roof = roofPlace(hub.world, game.pal)) : PLACES[game.court]);
-function dressCourt() { renderer.setCourt(hub.world, courtPlace()); }
+const courtPlace = () => (game.pal ? game.roof && (game.roof.court.y !== undefined || !hub.ready) ? game.roof : (game.roof = { ...roofPlace(hub.world, game.pal), law: game.law }) : PLACES[game.court]);
+// campo di una partita online: { p: luogo } o { b: palazzo, law }. Se non è
+// indicato si ricava dal codice della partita, uguale per tutti.
+function okCourt(c, code = '') {
+  const pal = c && typeof c.b === 'string' ? palazzoById(c.b) : null;
+  if (pal && pal.play) return { b: pal.id, law: c.law, dec: cleanDecor(c.dec).join(','), own: String(c.own || '').slice(0, 14), rule: c.law === '*' ? pal.law : Object.hasOwn(LAWS, c.law) ? LAWS[c.law] : null };
+  if (c && Number.isInteger(c.p) && PLACES[c.p]) return { p: c.p };
+  return { p: hashId(code) % PLACES.length };
+}
+const courtRef = (a) => (!a ? null : a.b ? { b: a.b, law: a.law || '', ...(a.dec ? { dec: a.dec, own: a.own } : {}) } : { p: a.p });
+const AURAS = new Set(Pr.ITEMS.filter((i) => i.id.startsWith('aura:') && i.v !== 'base').map((i) => i.v));
+// arredi: i miei se si gioca a casa mia, quelli di chi ospita se sono a casa sua
+const myRoof = () => ({ list: Pr.decorOn(), who: myName(), pal: palazzoById(Pr.state.base) });
+function roofDecor() { const a = game.arena; if (a && a.dec) return { list: cleanDecor(a.dec), who: a.own, pal: palazzoById(a.b) }; return game.mode === 'cpu' && game.pal && game.pal.id === Pr.state.base ? myRoof() : null; }
+function dressCourt() { renderer.setCourt(hub.world, courtPlace()); renderer.setDecor(roofDecor()); }
+// pagina del tetto: dietro si vede il campo di casa, che si gira col dito
+function showRoof(on) {
+  const p = palazzoById(Pr.state.base), live = on && !!p && hub.ready;
+  document.body.classList.toggle('roofing', live);
+  if (live) { const q = roofPlace(hub.world, p); renderer.setCourt(hub.world, { ...q, law: null }); renderer.setDecor(myRoof()); renderer.setView(0, true); if (!renderer.show) wipe(); }
+  renderer.showCourt(live);
+}
+Roof.initRoof({ toast: (t) => toast(t), coin: '<i class="coin"></i>', changed: () => showRoof(true), map: () => { openMap(); if (hub.active) { hub.select(null); if (Pr.state.base) hub.focusPalazzo(Pr.state.base); else hub.nextPalazzo(); } },
+  night: () => startGame('cpu', { gesture: true, night: 0 }), invite: () => { audioOn(); online0 = true; Ro.openRoom('', { court: 'tetto' }); } });
+{
+  let gx = null; const L = $('lobby');
+  L.addEventListener('pointerdown', (e) => { if (renderer.show && !e.target.closest('.menu-panel')) gx = e.clientX; });
+  window.addEventListener('pointermove', (e) => { if (gx !== null && renderer.show) { const d = (e.clientX - gx) / innerWidth; renderer.show.a -= d * 3.2; renderer.show.v = -d * 40; gx = e.clientX; } });
+  for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, () => { gx = null; });
+}
+$('btnRoof').addEventListener('click', () => showMenuPage('menuRoof'));
 $('btnPal').addEventListener('click', () => { openMap(); if (hub.active) { hub.select(null); hub.nextPalazzo(); } });
 
 $('rankChip').addEventListener('click', (e) => { e.preventDefault(); showMenuPage('menuRank'); });
-$('btnWatch').addEventListener('click', () => { const c = normCode($('watchInput').value); if (c.length === 5) startWatch(c); });
-$('watchInput').addEventListener('input', (e) => { e.target.value = normCode(e.target.value); });
 $('btnSettings').addEventListener('click', () => showMenuPage('menuSettings'));
 $('btnHelp').addEventListener('click', () => showMenuPage('menuHelp'));
 $('btnInfo').addEventListener('click', () => showMenuPage('menuInfo'));
@@ -306,6 +341,7 @@ function showEmote(p, k) {
 }
 let lastEmote = 0;
 function sendEmote(k) {
+  if (game && game.mode === 'watch') { if (game.room) Ro.cheer(k); return; }
   if (!game || game.mode === 'training' || performance.now() - lastEmote < 1000) return;
   lastEmote = performance.now();
   showEmote(game.me, k);
@@ -409,6 +445,7 @@ const hooks = {
     input.unlock();
     document.body.classList.remove('playing');
     if (game.mode === 'training') return trainingOver();
+    if (game.room) { roomOver(w); return; }
     if (game.mode === 'watch') {
       $('endTitle').textContent = `Vince ${game.names[w]}`;
       $('endText').textContent = `${game.score[0]} - ${game.score[1]}`;
@@ -426,7 +463,8 @@ const hooks = {
     if (game.mode === 'cpu') {
       const st = game.stats[game.me], base = { won: mine, lvl: game.lvl, stats: st, longest: game.longest, spins: game.spins || 0,
         back: game.low || 0, perfRow: game.perfBest || 0, kmh: game.kmh || 0, opp: game.score[1 - game.me], win: game.win };
-      if (game.pal) palOver(mine, base);
+      if (game.night) nightOver(mine, base);
+      else if (game.pal) palOver(mine, base);
       else if (game.cup) cupOver(mine, base);
       else if (game.tour >= 0) {
         const t = TOUR[game.tour], was = profile.tour[t.id] || 0;
@@ -441,7 +479,7 @@ const hooks = {
         showTourProg();
       } else showRewards(Pr.matchDone(base));
     }
-    if (game.mode === 'online') clearResume();
+    if (game.mode === 'online') { clearResume(); showRewards(onlineRewards(mine, 'rank')); }
     $('end').hidden = false;
     A.play(mine ? 'win' : 'lose');
     presentLater();
@@ -464,12 +502,26 @@ function statsHtml(g) {
     `</table><p class="note">Scambio più lungo: <b>${g.longest}</b> colpi</p>`;
 }
 
-// partita sul tetto di un palazzo
-function palOver(mine, base) {
-  const p = game.pal, r = {}, d = Pr.palDone(p.id, mine, base.opp, r), m = Pr.matchDone({ ...base, short: true });
+// serata sul tetto: chi vince resta e aspetta il prossimo ospite
+function nightOver(mine, base) {
+  const N = game.night, r = {}, d = Pr.nightDone(N.k, mine, r), m = Pr.matchDone({ ...base, short: true });
+  mergeRewards(r, m);
+  $('endTitle').textContent = mine ? 'Avanti il prossimo' : d.n ? 'Serata finita' : 'Per stavolta niente';
+  $('endNote').innerHTML = mine ? `${d.n === 1 ? 'Un ospite battuto' : d.n + ' ospiti battuti'}.${d.record && d.n > 1 ? ' <b class="v">È il tuo record.</b>' : ''}` : `${d.n === 0 ? 'Il primo ospite ha vinto lui.' : d.n === 1 ? 'Hai battuto un ospite.' : `Hai battuto ${d.n} ospiti di fila.`} Record: <b>${Pr.state.dif.best}</b>.`;
+  $('btnAgain').textContent = mine ? `Ospite ${d.n + 1}` : 'Un\'altra serata'; game.toNight = mine ? { night: d.n, met: N.met } : { night: 0 };
+  if (mine && d.record && d.n % 5 === 0) renderer.joy('coppa');
+  showRewards(r);
+}
+function mergeRewards(r, m) {
   for (const k of ['xp', 'tokens']) r[k] = (r[k] || 0) + (m[k] || 0);
   r.level = m.level || r.level; r.opens = m.opens || r.opens; r.form = m.form; r.signals = m.signals; r.feats = [...(r.feats || []), ...(m.feats || [])]; r.missions = [...(r.missions || []), ...(m.missions || [])];
   if (!r.feats.length) delete r.feats; if (!r.missions.length) delete r.missions;
+}
+
+// partita sul tetto di un palazzo
+function palOver(mine, base) {
+  const p = game.pal, r = {}, d = Pr.palDone(p.id, mine, base.opp, r), m = Pr.matchDone({ ...base, short: true });
+  mergeRewards(r, m);
   $('endTitle').textContent = !mine ? 'Per stavolta niente' : d.first ? 'Palazzo conquistato!' : 'Hai vinto!';
   const next = Pr.palOpen().length;
   $('endNote').innerHTML = mine ? `<div class="end-rank">${stars(d.stars)}<span>${esc(p.name)}</span></div>${d.street ? `<div class="end-rank"><b class="v">${esc(d.street)} è tutta tua: +${d.streetTok} gettoni</b></div>` : ''}<div class="small-t">${Pr.palCount()} palazzi su ${PLAY.length}${next ? ` · ${next} attaccabili` : ''}</div>`
@@ -494,6 +546,7 @@ function cupOver(mine, base) {
 
 // allenamento, sfida di un luogo, sfida del giorno o sfida via link
 function trainingOver() {
+  if (game.room) { raceOver(); return; }
   const tr = game.tr, c = game.challenge, duel = game.duel;
   $('btnShare').hidden = c < 0; setStats(''); $('endNote').innerHTML = ''; showRewards(null);
   $('btnAgain').textContent = 'Riprova'; $('btnAgain').hidden = false; $('btnAgain').disabled = false;
@@ -603,6 +656,14 @@ function updateHud(dt) {
     $('pts1').classList.toggle('low', game.tr.unit === 'time' ? game.tr.time < 10 : game.tr.unit !== 'steps' && game.tr.left <= 1);
   }
   if (link) game.p2p = link.kind === 'p2p';
+  // si comincia quando sono pronti tutti e due (chi usa il mouse deve cliccare)
+  if (game.hold) {
+    if (!game.rdyMe && link && $('pause').hidden) { game.rdyMe = true; link.send({ t: 'rdy' }); }
+    if ((game.rdyMe && game.rdyOp) || performance.now() - game.holdT > 20000) { game.hold = false; hint(''); hooks.serve(game.server); }
+    else if (game.rdyMe) hint(`Aspetto che ${opName} sia pronto`);
+  }
+  if (game.until && game.phase !== 'over') { const s = Math.ceil((game.until - performance.now()) / 1000); if (s <= 0) { game.finish(); return; } if (s <= 15) hint(`Si chiude tra ${s}`); }
+  if (game.room && game.mode === 'training' && Ro.current()) Ro.current().progress(game.room, game.tr.score, false);
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').className = ''; }
   if (labelT > 0) {
     labelT -= dt;
@@ -628,7 +689,7 @@ function updateHud(dt) {
       // senza nessuna connessione il problema è la mia rete, non l'avversario
       setHtml('netWaitText', link.connected ? `Attendo che ${esc(opName)} rientri… ${left} s` : `Connessione persa: mi ricollego… ${left} s`);
     } else if (waitingPeer) { waitingPeer = false; setHidden('netWait', true); }
-    if (silence > 60000) { if (link.connected) opponentLeft(); else connectionLost(); }
+    if (silence > 60000 && !game.room) { if (link.connected) opponentLeft(); else connectionLost(); }
   } else setHtml('conn', '');
 }
 const htmlCache = {};
@@ -695,22 +756,29 @@ function startGame(mode, opts = {}) {
   const arcade = mode === 'online' ? (opts.arcade ?? settings.rules === 'arcade') : settings.rules === 'arcade';
   const send = link ? (m) => link.send(m) : null;
   const cup = !!opts.cup && Pr.state.cup.run, tour = cup ? Pr.cupOpponent() : opts.tour;
-  const pal = opts.palazzo ? palazzoById(opts.palazzo) : null;
-  setEnv(pal && pal.law ? pal.law.env : null);
+  // online il campo è deciso prima: un luogo, oppure un tetto con la sua regola
+  const on = mode === 'online' ? okCourt(opts.court, link ? link.code : '') : null;
+  const night = mode === 'cpu' && opts.night >= 0, guest = night ? Roof.guestAt(opts.night, opts.met) : null; if (night) opts = { ...opts, palazzo: Pr.state.base };
+  const pal = opts.palazzo ? palazzoById(opts.palazzo) : on && on.b ? palazzoById(on.b) : null, law = on ? on.rule : night ? LAWS[Pr.state.roofLaw] || null : pal ? pal.law : null, foe = guest ? { ...guest.p, cpu: { ...guest.p.cpu, base: guest.base, style: guest.style, win: 3 } } : pal;
+  setEnv(law ? law.env : null);
   const opp = tour !== undefined ? TOUR[tour] : null;
   const day = opts.daily ? Pr.daily() : null, duel = opts.duel || null, ch = day ? day.i : duel ? duel.i : opts.challenge ?? -1;
-  game = mode === 'training' ? new Training({ me, hooks, game: opts.school ? 'scuola' : ch >= 0 ? PLACES[ch].game.type : 'allenamento', seed: day ? day.seed : duel ? duel.seed : undefined })
-    : new Game({ mode, me, level: pal ? pal.cpu.base : opp ? opp.base : settings.level, style: pal ? pal.cpu.style : opp ? opp.style : null, send, hooks, arcade: arcade && !cup && !pal, win: pal ? pal.cpu.win : cup ? 7 : 11 });
+  game = mode === 'training' ? new Training({ me, hooks, game: opts.school ? 'scuola' : ch >= 0 ? PLACES[ch].game.type : 'allenamento', seed: day ? day.seed : duel ? duel.seed : opts.seed })
+    : new Game({ mode, me, level: foe ? foe.cpu.base : opp ? opp.base : settings.level, style: foe ? foe.cpu.style : opp ? opp.style : null, send, hooks, arcade: arcade && !cup && (!pal || !!on), win: opts.win || (on ? 11 : foe ? foe.cpu.win : cup ? 7 : 11) });
+  game.night = night ? { k: opts.night, p: guest.p, met: [...(opts.met || []), guest.p.id] } : null; if (night && opts.night % 2) game.reset(1);
   // nella rivincita serve per primo l'altro
-  if (opts.again && mode === 'cpu') { opts.turn = opts.turn ? 0 : 1; if (opts.turn) game.reset(1); }
-  game.lvl = pal ? pal.cpu.base : opp ? opp.base : settings.level; game.pal = pal;
+  if (opts.again && mode === 'cpu' && !night) { opts.turn = opts.turn ? 0 : 1; if (opts.turn) game.reset(1); }
+  game.lvl = foe ? foe.cpu.base : opp ? opp.base : settings.level; game.pal = pal; game.law = law; game.room = opts.room || 0; game.arena = on;
+  if (game.room && mode === 'training') game.until = performance.now() + 100000;   // in gara nessuno deve aspettare troppo
+  if (opts.s0) game.score = opts.s0.slice();
+  if (mode === 'online') { game.hold = !opts.resume; game.holdT = performance.now(); game.rdyMe = game.rdyOp = false; }
   game.low = 0; game.perfRow = game.perfBest = 0; game.kmh = 0;
   game.tour = opp && !cup ? tour : -1; game.cup = !!cup;
   game.challenge = ch; game.daily = !!day; game.duel = duel; game.opts = opts;
-  game.court = opts.school ? 0 : cup ? Pr.cupCourt() : opp ? tour : ch >= 0 ? ch : courtIndex();
-  dressCourt();
+  game.court = on ? (on.p === undefined ? 0 : on.p) : opts.school ? 0 : cup ? Pr.cupCourt() : opp ? tour : ch >= 0 ? ch : courtIndex();
+  showRoof(false); dressCourt();
   if (!reduceMotion && !opts.again) { renderer.startIntro(); if (game.tr && renderer.intro) game.tr.feedT = 3; }
-  game.ranked = !!opts.ranked;
+  game.ranked = !!opts.ranked; game.code = link ? link.code : '';
   waitingPeer = false; setHidden('netWait', true); setHidden('watchers', true);
   if (opts.resume) {
     // rientro: si riparte dal punteggio salvato (l'altro poi conferma con "sync")
@@ -726,14 +794,16 @@ function startGame(mode, opts = {}) {
   document.body.classList.remove('watching');
   renderer.setView(me);
   applyLook();
-  if (pal) renderer.setSkin(1 - me, pal.zona === 'S1' ? 's1' : 's2', pal.grado === 5 ? 'fiamme' : pal.grado === 4 ? 'scintille' : pal.grado === 3 ? 'anello' : '', Math.min(3, Math.ceil(pal.grado / 2)));
+  if (foe && mode === 'cpu') renderer.setSkin(1 - me, foe.zona === 'S1' ? 's1' : 's2', foe.grado === 5 ? 'fiamme' : foe.grado === 4 ? 'scintille' : foe.grado === 3 ? 'anello' : '', Math.min(3, Math.ceil(foe.grado / 2)));
   else renderer.setSkin(1 - me, mode === 'cpu' && opp ? champSkin(opp.id) : '#ff3dcb', mode === 'cpu' && opp ? champAura(tour) : '', mode === 'cpu' && opp ? (tour < 2 ? 1 : tour < 5 ? 2 : 3) : 2);
   $('name0').textContent = myName();
-  $('name1').textContent = mode === 'cpu' ? (pal ? `${pal.cpu.name} ${GRADES[pal.grado]}` : opp ? opp.name : 'CPU ' + settings.level) : mode === 'training' ? COUNTER[game.tr.unit] : opName;
+  $('name1').textContent = mode === 'cpu' ? (night ? `Ospite ${opts.night + 1}` : pal ? `${pal.cpu.name} ${GRADES[pal.grado]}` : opp ? opp.name : 'CPU ' + settings.level) : mode === 'training' ? COUNTER[game.tr.unit] : opName;
   const pl = courtPlace();
-  setHtml('placeTag', `<b>${esc(pl.name)}</b><small>${pal ? `sul tetto, ${pal.piani}° piano${pal.law ? ' · ' + esc(pal.law.name) : ''}` : cup ? 'Torneo · ' + Pr.ROUNDS[Pr.state.cup.run.round] : opts.school ? 'Primi passi' : ch >= 0 ? esc(pl.game.name) + (day ? ' · sfida del giorno' : '') : pl.zona === 'S1' ? 'Serpentara 1' : pl.zona === 'S2' ? 'Serpentara 2' : 'Confine ovest'}</small>`);
-  $('placeTag').classList.remove('show'); void $('placeTag').offsetWidth; if (mode !== 'online') $('placeTag').classList.add('show');
-  if (pal) banner(pal.law ? pal.law.name : `Grado ${GRADES[pal.grado]}`, pal.law ? pal.law.text : pal.cpu.desc, 2.8);
+  setHtml('placeTag', `<b>${esc(pl.name)}</b><small>${pal ? `sul tetto, ${pal.piani}° piano${law ? ' · ' + esc(law.name) : ''}` : cup ? 'Torneo · ' + Pr.ROUNDS[Pr.state.cup.run.round] : opts.school ? 'Primi passi' : ch >= 0 ? esc(pl.game.name) + (day ? ' · sfida del giorno' : '') : pl.zona === 'S1' ? 'Serpentara 1' : pl.zona === 'S2' ? 'Serpentara 2' : 'Confine ovest'}</small>`);
+  $('placeTag').classList.remove('show'); void $('placeTag').offsetWidth; $('placeTag').classList.add('show');
+  if (on) { if (law) banner(law.name, law.text, 2.8); }
+  else if (night) banner(`Ospite ${opts.night + 1}`, `${foe.cpu.name}, sale da ${foe.name}. Si vince a 3.${law ? ' ' + law.name + '.' : ''}`, 2.8);
+  else if (pal) banner(pal.law ? pal.law.name : `Grado ${GRADES[pal.grado]}`, pal.law ? pal.law.text : pal.cpu.desc, 2.8);
   else if (opp) banner(`${opp.name} · ${opp.title}`, opp.desc, 2.6);
   prevAim = null; lastLabel = null; replay = null; replayAt = 0; readyMe = readyOp = -1;
   $('lobby').hidden = true; $('end').hidden = true; $('pause').hidden = true;
@@ -747,7 +817,7 @@ function startGame(mode, opts = {}) {
   updateScore();
   hooks.serve(game.server);
   if (mode === 'online') {
-    link.send({ t: 'hi', name: myName(), arcade: game.arcade, v: VERSION, pid: profile.pid, r: profile.rating, ranked: game.ranked, resume: !!opts.resume, skin: mySkin() });
+    link.send({ t: 'hi', name: myName(), arcade: game.arcade, v: VERSION, pid: profile.pid, r: profile.rating, ranked: game.ranked, resume: !!opts.resume, skin: mySkin(), aura: myAura(), form: Pr.formOf(Pr.equipped('skin').id) });
     saveResume();
     const q = msgQueue; msgQueue = [];
     q.forEach(onLinkMessage);
@@ -765,7 +835,15 @@ function lockOrAsk() {
   else showPause('Pronto?', 'Clicca su Riprendi per iniziare: il cursore verrà nascosto.');
 }
 
-function leave() {
+// Abbandona solo la partita in corso (la stanza resta aperta)
+function dropMatch() {
+  roomTok = null; if (hosting) { hosting.link.close(); hosting = null; }
+  if (game && game.room) leave(true);
+}
+
+function leave(toRoom) {
+  // chi esce da una partita della stanza esce dalla stanza; chi guardava torna alla stanza
+  if (toRoom !== true && game && game.room) { if (game.mode === 'watch') toRoom = true; else { Ro.leaveRoom(); return; } }
   // uscire da una classificata a metà vale come sconfitta
   if (game && game.mode === 'online' && game.ranked && game.rankStarted && game.phase !== 'over') rankResult(false);
   clearResume();
@@ -773,7 +851,7 @@ function leave() {
   clearInterval(netTimer); netTimer = null;
   setHidden('netWait', true); setHidden('watchers', true);
   if (link) { link.close(); link = null; }
-  game = null;
+  const was = game; game = null;
   replay = null; renderer.cine = false; $('replayTag').hidden = true;
   input.enabled = false;
   input.unlock();
@@ -783,11 +861,13 @@ function leave() {
   updateScore();
   document.body.classList.remove('playing');
   $('hud').hidden = true; $('pause').hidden = true; $('end').hidden = true;
-  $('lobby').hidden = false; showMenuPage('menuMain');
+  const wasOnline = online0; online0 = false; const roof = !!was && !!was.night; $('raceBoard').hidden = true;
+  $('lobby').hidden = false; showMenuPage(toRoom === true ? 'menuRoom' : wasOnline ? 'menuOnline' : roof ? 'menuRoof' : 'menuMain');
   A.setMood('menu'); A.setTense(false);
   resetOnlineUi();
+  setEnv(null); if (toRoom === true) return;
   // dopo una sfida della mappa si torna sulla mappa
-  setEnv(null); presentNew();
+  presentNew();
   const pb = fromPal; fromPal = ''; if (pb && hub.ready) { openMap(); hub.focusPalazzo(pb); return; }
   const back = fromMap; fromMap = -1;
   if (back >= 0 && hub.ready) openMap(back);
@@ -795,6 +875,7 @@ function leave() {
 
 function opponentLeft() {
   if (!game || game.mode !== 'online') return;
+  if (game.room) { if (game.phase !== 'over') { Ro.current().report(game.room, Ro.current().id, game.score); banner(`${opName} è uscito`, 'Il punto va a te', 1.6); } return; }
   const ranked = game.ranked && game.rankStarted && game.phase !== 'over';
   clearResume();
   clearInterval(netTimer); netTimer = null;
@@ -816,6 +897,7 @@ function opponentLeft() {
 // vittoria: in classificata resta la sconfitta prenotata).
 function connectionLost() {
   if (!game || game.mode !== 'online') return;
+  if (game.room) { dropMatch(); return; }
   clearResume();
   clearInterval(netTimer); netTimer = null;
   setHidden('netWait', true);
@@ -835,7 +917,7 @@ function connectionLost() {
 function rematch(g) {
   game.gameNo = g;
   game.reset(g % 2);
-  if (game.mode === 'online' && game.ranked) { startRanked(opInfo); game.rankStarted = true; }
+  if (game.mode === 'online' && game.ranked) { startRanked(opInfo); game.rankStarted = true; Ladder.start(gameKey(), myName()); }
   saveResume();
   readyMe = readyOp = -1;
   $('end').hidden = true;
@@ -850,7 +932,8 @@ function showPause(title, text) {
   $('pauseTitle').textContent = title;
   $('pauseText').textContent = text || PAUSE_TXT();
   $('pause').hidden = false;
-  if (game && game.mode !== 'online') game.paused = true;
+  $('btnLeave').textContent = game && game.room ? (game.mode === 'watch' ? 'Torna alla stanza' : 'Esci dalla stanza') : 'Torna al menu';
+  if (game && game.mode !== 'online' && !(game.room && game.mode === 'training')) game.paused = true;
 }
 function resume() {
   audioOn();
@@ -943,7 +1026,8 @@ $('btnAgain').addEventListener('click', () => {
     link && link.send({ t: 'ready', g });
     if (readyOp === g) rematch(g);
     else { $('endNote').textContent = `In attesa di ${opName}…`; $('btnAgain').disabled = true; return; }
-  } else if (game.toPal) { leave(); return; }
+  } else if (game.toNight) { startGame('cpu', { ...game.toNight, gesture: true, again: true, turn: 0 }); return; }
+  else if (game.toPal) { leave(); return; }
   else if (game.toCup) { leave(); showMenuPage('menuCup'); return; }
   else if (game.toMap) { leave(); openMap(Pr.nextPlace()); return; }
   else { startGame(game.mode, { ...game.opts, again: true, gesture: true }); return; }
@@ -968,11 +1052,11 @@ function onLinkMessage(m) {
     case 'hi':
       opName = String(m.name || 'Avversario').slice(0, 14);
       opInfo = { name: opName, pid: typeof m.pid === 'string' ? m.pid : '', rating: Number.isFinite(+m.r) ? +m.r : 1000 };
-      if (typeof m.skin === 'string' && (SKINS[m.skin] || /^#[0-9a-f]{6}$/i.test(m.skin))) renderer.setSkin(game.other, m.skin);
+      if (typeof m.skin === 'string' && (SKINS[m.skin] || /^#[0-9a-f]{6}$/i.test(m.skin))) renderer.setSkin(game.other, m.skin, AURAS.has(m.aura) ? m.aura : '', clamp(m.form | 0, 1, 3));
       noteOpponent(opInfo);
       $('name1').textContent = opName;
       if (game.me === 1) { game.arcade = !!m.arcade; game.ranked = !!m.ranked; }   // vale la scelta di chi ha creato la partita
-      if (game.ranked && !game.rankStarted) { startRanked(opInfo); game.rankStarted = true; }
+      if (game.ranked && !game.rankStarted) { startRanked(opInfo); game.rankStarted = true; Ladder.start(gameKey(), myName()); }
       updateScore();
       if (m.resume && !game.resumed) sendSync();
       else banner(`${opName} è in partita`, `${game.ranked ? 'Classificata · ' + Math.round(opInfo.rating) + ' punti · ' : ''}${game.arcade ? 'regole Arcade' : 'regole classiche'}`, 1.8);
@@ -992,6 +1076,7 @@ function onLinkMessage(m) {
       return;
     case 'aud': game.lastRecv = performance.now(); showWatchers(m.n | 0); return;
     case 'emo': game.lastRecv = performance.now(); showEmote(game.other, m.k | 0); return;
+    case 'rdy': game.lastRecv = performance.now(); game.rdyOp = true; return;
     case 'ready':
       if (!Number.isInteger(m.g)) return;
       readyOp = m.g;
@@ -1016,8 +1101,8 @@ function attachLink(l) {
     saveResume();
     if (link.role !== 'host') return;
     const names = [myName(), opName];
-    if (link.info) link.info = { k: 'live', names, score: game.score.slice(), arcade: game.arcade };
-    link.stream({ t: 'st', names, score: game.score.slice(), first: game.first, arcade: game.arcade, over: game.phase === 'over' });
+    if (link.info) link.info = { k: 'live', names, score: game.score.slice(), arcade: game.arcade, name: myName() };
+    link.stream({ t: 'st', names, score: game.score.slice(), first: game.first, arcade: game.arcade, win: game.win, c: courtRef(game.arena), over: game.phase === 'over' });
     const n = link.watchers.size;
     showWatchers(n);
     if (n !== lastAud) { lastAud = n; link.send({ t: 'aud', n }); }
@@ -1043,6 +1128,7 @@ function showWatchers(n) {
 const RESUME_KEY = 'pingboyne-resume';
 function saveResume() {
   if (!game || game.mode !== 'online' || !link || game.phase === 'over') return;
+  if (game.room) { try { sessionStorage.setItem('ss-match', JSON.stringify({ n: game.room, code: Ro.active() ? Ro.current().code : '', score: game.score, first: game.first })); } catch (e) { /* */ } return; }
   try {
     localStorage.setItem(RESUME_KEY, JSON.stringify({ code: link.code, role: link.role, score: game.score, first: game.first, gameNo: game.gameNo,
       arcade: game.arcade, ranked: !!game.ranked, opName, pub: !!link.info, ts: Date.now() }));
@@ -1083,10 +1169,12 @@ async function resumeMatch(r) {
 }
 
 // ------------------------------------------------------------ classificata
+const gameKey = () => `${link ? link.code : game.code || ''}-${game.gameNo}`;
 function rankResult(won) {
   if (!game || !game.rankStarted) return null;
   game.rankStarted = false;
   const res = finishRanked(opInfo, won, [game.score[game.me], game.score[game.other]]);
+  Ladder.end(gameKey(), myName(), won, `${game.score[0]}-${game.score[1]}`);
   showRank();
   return res;
 }
@@ -1098,28 +1186,30 @@ function rankNote(res) {
 }
 
 // ------------------------------------------------------------ spettatore
-function startWatch(code) {
-  audioOn();
+function startWatch(code, o = {}) {
+  audioOn(); wipe();
   if (link) { link.close(); link = null; }
-  stopWatching();
-  showMenuPage('menuMain');
-  const w = new Watch({ hooks });
-  game = w;
-  input.enabled = false;
+  stopWatching(); if (!o.room) online0 = true;
+  const w = new Watch({ hooks, win: o.win || 11 });
+  game = w; game.room = o.room || 0; if (o.names) w.names = o.names;
+  const seat = (c) => { const k = okCourt(c, code); if (w.arena && JSON.stringify(courtRef(w.arena)) === JSON.stringify(courtRef(k))) return; w.arena = k; w.pal = k.b ? palazzoById(k.b) : null; w.roof = null; w.law = k.rule; w.court = k.p || 0; setEnv(k.rule ? k.rule.env : null); dressCourt(); };
+  seat(o.court); w.onCourt = (c) => { if (!o.room) seat(c); };
+  input.enabled = false; input.unlock();
   renderer.setView(0, true);
   renderer.tv = true;
-  $('name0').textContent = '…'; $('name1').textContent = '…';
+  (o.looks || [{ skin: 's2' }, { skin: 's1' }]).forEach((p, i) => renderer.setSkin(i, SKINS[p.skin] ? p.skin : 'base', AURAS.has(p.aura) ? p.aura : '', p.form || 1));
+  $('name0').textContent = w.names[0]; $('name1').textContent = w.names[1];
   $('lobby').hidden = true; $('end').hidden = true; $('pause').hidden = true;
-  $('hud').hidden = false; $('hud').classList.remove('training');
-  $('emoteBar').hidden = true;
+  $('hud').hidden = false; $('hud').classList.remove('training'); hint('');
+  $('emoteBar').hidden = !o.room; $('emoteList').hidden = true;
   document.body.classList.add('watching');
-  updateScore();
-  banner('Spettatore', `Partita ${code}: in attesa della trasmissione…`, 2.5);
+  A.setMood(moodNow()); updateScore();
+  banner(o.room ? `${w.names[0]} contro ${w.names[1]}` : 'Spettatore', o.room ? 'Sei in tribuna: fatti sentire' : 'Aspetto la trasmissione…', 2.5);
   watching = watchRoom(code, (m) => { if (game === w) w.onStream(m); });
   const t0 = performance.now();
   w.watchTimer = setInterval(() => {
     if (game !== w) return;
-    if (!w.synced && performance.now() - t0 > 12000) { banner('Nessuna trasmissione', 'La partita è finita o il codice è sbagliato.', 3); }
+    if (!w.synced && !o.room && performance.now() - t0 > 12000) { banner('Nessuna trasmissione', 'La partita è finita o il codice è sbagliato.', 3); }
   }, 4000);
 }
 function stopWatching() {
@@ -1130,7 +1220,7 @@ function stopWatching() {
 }
 
 async function hostGame(pub) {
-  audioOn();
+  audioOn(); online0 = true;
   $('onlineBtns').hidden = true;
   status('Connessione ai server…');
   try {
@@ -1144,14 +1234,12 @@ async function hostGame(pub) {
     hosting = null;
     attachLink(l);
     startGame('online', { me: 0, ranked: !!h.link.info });
-    banner('Avversario collegato!', '', 1.6);
   } catch (e) {
     $('onlineBtns').hidden = false;
     status(e.message, true);
   }
 }
-$('btnHost').addEventListener('click', () => hostGame(false));
-$('btnHostPublic').addEventListener('click', () => { showMenuPage('menuMain'); hostGame(true); });
+$('btnHostPublic').addEventListener('click', () => hostGame(true));
 $('btnCancel').addEventListener('click', () => {
   if (hosting) { hosting.link.close(); hosting = null; }
   resetOnlineUi();
@@ -1173,7 +1261,7 @@ $('btnCopy').addEventListener('click', async () => {
 });
 
 $('btnQuick').addEventListener('click', () => {
-  audioOn();
+  audioOn(); online0 = true;
   $('onlineBtns').hidden = true; $('quickBox').hidden = false;
   status('Connessione ai server…');
   const q = quick = quickMatch((t) => status(t), { pid: profile.pid, info: { k: 'live', names: [myName(), '…'], score: [0, 0], arcade: settings.rules === 'arcade' } });
@@ -1182,7 +1270,6 @@ $('btnQuick').addEventListener('click', () => {
     quick = null;
     attachLink(l);
     startGame('online', { me: l.role === 'host' ? 0 : 1, ranked: true });
-    banner('Avversario trovato!', 'Partita classificata', 1.6);
   }).catch((e) => {
     if (quick === q) quick = null;
     resetOnlineUi();
@@ -1194,34 +1281,83 @@ $('btnQuickCancel').addEventListener('click', () => { if (quick) { const q = qui
 async function join(code) {
   code = normCode(code);
   if (code.length !== 5) { status('Il codice ha 5 caratteri.', true); return; }
-  audioOn();
+  audioOn(); online0 = true;
   $('onlineBtns').hidden = true;
   status('Ricerca della partita…');
   try {
     const l = await joinRoom(code, { pid: profile.pid });
     attachLink(l);
     startGame('online', { me: 1, gesture: true });
-    banner('Collegato!', '', 1.6);
   } catch (e) {
     $('onlineBtns').hidden = false;
     status(e.message, true);
   }
 }
-$('btnJoin').addEventListener('click', () => join($('codeInput').value));
-$('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(e.target.value); });
+// ------------------------------------------------------------ stanza di amici
+// La scheda ha un codice suo: due schede dello stesso dispositivo sono due persone.
+const roomId = (() => { let t = ''; try { t = sessionStorage.getItem('ss-tab') || ''; if (!t) { t = Math.random().toString(36).slice(2, 6); sessionStorage.setItem('ss-tab', t); } } catch (e) { t = Math.random().toString(36).slice(2, 6); } return `${profile.pid}-${t}`; })();
+let roomTok = null;
+Ro.initRoom({
+  touch: isTouch, id: () => roomId, toast, show: (p) => showMenuPage(p), status: (t, e) => { resetOnlineUi(); status(t, e); }, done: () => { online0 = false; presentNew(); },
+  me: () => { const b = Pr.state.base ? palazzoById(Pr.state.base) : null, l = Pr.level(); return { name: myName(), skin: mySkin(), aura: myAura(), form: Pr.formOf(Pr.equipped('skin').id), lv: l.l, title: Pr.equipped('title').v || l.title, zona: b ? b.zona : '', base: b ? b.id : '', law: Pr.state.roofLaw || '', dec: Pr.decorOn().join(',') }; },
+  play: roomPlay, watch: roomWatch, race: (m) => startGame('training', { challenge: m.i, seed: m.seed, room: m.n }), stop: dropMatch, racing: () => !!game && game.mode === 'training' && !!game.room,
+  finished: (mode, won, n) => { const r = Pr.partyDone(mode, won, n); Ro.note(prizeText(r)); if (won) renderer.joy('coppa'); },
+});
+// tocca a me: collegamento diretto con l'altro, con il codice di questa partita
+async function roomPlay(m, side, opp) {
+  dropMatch();
+  const tok = roomTok = {}, saved = roomSaved(m.n);
+  while (roomTok === tok) {
+    try {
+      let l;
+      if (side === 0) { const h = hosting = await hostRoom(m.code, { pid: roomId }); if (roomTok !== tok) { h.link.close(); return; } l = await h.ready; if (hosting === h) hosting = null; } else l = await joinRoom(m.code, { pid: roomId });
+      if (roomTok !== tok) { l.close(true); return; }
+      attachLink(l); opName = opp.name;
+      startGame('online', { me: side, court: m.court, win: m.win, arcade: m.arcade, s0: m.s0, room: m.n, resume: saved });
+      renderer.setSkin(1 - side, SKINS[opp.skin] ? opp.skin : 'base', AURAS.has(opp.aura) ? opp.aura : '', opp.form); $('name1').textContent = opName;
+      return;
+    } catch (e) { await new Promise((r) => setTimeout(r, 1200)); }
+  }
+}
+function roomWatch(m, who) { dropMatch(); startWatch(m.code, { room: m.n, court: m.court, win: m.win, names: who.map((p) => p.name), looks: who }); }
+// punteggio della partita in corso: se la pagina si ricarica si riprende da qui
+function roomSaved(n) { try { const r = JSON.parse(sessionStorage.getItem('ss-match') || 'null'); return r && r.n === n && r.code === Ro.current().code && Array.isArray(r.score) ? { score: r.score.map((v) => v | 0), first: r.first | 0, gameNo: 0 } : null; } catch (e) { return null; } }
+function roomOver(w) {
+  const g = game, R = Ro.current(); input.unlock();
+  if (g.mode === 'watch') { banner(`Vince ${g.names[w]}`, `${g.score[0]} - ${g.score[1]}`, 3); A.play('point'); return; }
+  const mine = w === g.me; try { sessionStorage.removeItem('ss-match'); } catch (e) { /* */ }
+  banner(mine ? 'Hai vinto!' : 'Hai perso', `${g.score[g.me]} - ${g.score[1 - g.me]}`, 3, mine ? 'gold' : ''); A.play(mine ? 'win' : 'lose'); if (mine) renderer.joy(Pr.equipped('joy').v);
+  Ro.note(prizeText(onlineRewards(mine, 'room')));
+  // un attimo per godersela, poi si torna tutti nella stanza
+  setTimeout(() => { if (R && Ro.current() === R) { const m = R.match; if (m && m.n === g.room) R.report(g.room, mine ? R.id : m.a === R.id ? m.b : m.a, g.score.slice()); } }, 2600);
+}
+function raceOver() {
+  const g = game, R = Ro.current(), v = g.tr.score; banner('Finito!', String(v), 2.4, 'gold'); A.play('point');
+  if (R) R.progress(g.room, v, true);
+  const r = Pr.unlocked(g.challenge) ? Pr.challengeDone(g.challenge, v, g.tr.hits) : {}; Ro.note(r.xp ? prizeText(r) : '');
+  setTimeout(() => { if (game === g && Ro.active()) dropMatch(); }, 2400);
+}
+const prizeText = (r) => (!r ? '' : [r.xp ? `+${Math.round(r.xp)} esperienza` : '', r.tokens ? `+${Math.round(r.tokens)} gettoni` : '', r.level ? `Livello ${r.level}!` : ''].filter(Boolean).join(' · '));
+function onlineRewards(mine, kind) {
+  const g = game, base = { won: mine, stats: g.stats[g.me], longest: g.longest, spins: g.spins || 0, perfRow: g.perfBest || 0, kmh: g.kmh || 0, opp: g.score[1 - g.me], win: g.win, short: g.win < 11 };
+  return Pr.onlineDone(mine, kind, base);
+}
+$('btnRoom').addEventListener('click', () => { audioOn(); online0 = true; Ro.openRoom(); });
+function enterRoom(code) { code = normCode(code); if (code.length !== 5) { status('Il codice ha 5 caratteri.', true); return; } audioOn(); online0 = true; Ro.openRoom(code); }
+$('btnJoin').addEventListener('click', () => enterRoom($('codeInput').value));
+$('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') enterRoom(e.target.value); });
 $('codeInput').addEventListener('input', (e) => { e.target.value = normCode(e.target.value); });
 
-// L'online è spento finché non c'è il server del gioco: i link d'invito e il
-// rientro nelle partite online non partono, il codice resta pronto.
-const ONLINE = false;
-const qJoin = ONLINE ? new URLSearchParams(location.search).get('join') : null;
-if (qJoin) { $('codeInput').value = normCode(qJoin); join(qJoin); }
-
-// chiudendo o ricaricando la pagina non si saluta: l'avversario aspetta il rientro
-window.addEventListener('beforeunload', () => { if (link) link.close(true); if (hosting) hosting.link.close(true); if (quick) quick.cancel(); stopWatching(); });
-const qWatch = ONLINE ? new URLSearchParams(location.search).get('watch') : null;
-if (qWatch && !qJoin) startWatch(qWatch);
-else if (ONLINE && !qJoin) offerResume();
+// ------------------------------------------------------------ link ricevuti e rientro
+const query = new URLSearchParams(location.search), qRoom = normCode(query.get('stanza') || Ro.returning() || '');
+if (query.has('stanza') || query.has('join') || query.has('watch')) { const u = new URL(location.href); for (const k of ['stanza', 'join', 'watch']) u.searchParams.delete(k); try { history.replaceState(null, '', u); } catch (e) { /* pagina aperta da file */ } }
+if (qRoom.length === 5) enterRoom(qRoom);
+else if (query.get('join')) { showMenuPage('menuOnline'); join(query.get('join')); }
+else if (query.get('watch')) startWatch(normCode(query.get('watch')));
+else offerResume();
+// chiudendo o ricaricando la pagina non si saluta: gli altri aspettano il rientro
+window.addEventListener('pagehide', () => { if (link) link.close(true); if (hosting) hosting.link.close(true); if (quick) quick.cancel(); stopWatching(); Ro.closeRoom(true); });
+window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
 // app installabile e utilizzabile senza rete (contro il computer)
 // Le versioni nuove si scaricano in sottofondo: quando una è pronta compare
@@ -1326,4 +1462,4 @@ function reportError(e) {
 
 
 // per i test automatici
-window.PB = { get game() { return game; }, input, renderer, get link() { return link; }, rec, get replay() { return replay; }, get replayAt() { return replayAt; } };
+window.PB = { get room() { return Ro.current(); }, get game() { return game; }, input, renderer, get link() { return link; }, rec, get replay() { return replay; }, get replayAt() { return replayAt; } };
