@@ -503,7 +503,7 @@ const hooks = {
 
 // gli sblocchi arrivano un attimo dopo il risultato
 // dopo una partita con qualcuno: amicizia, blocco, segnalazione
-function whoButton() { const b = $('btnWho'), on = !!game && !!game.ref && !game.room && !!opInfo.pid; b.hidden = !on; if (on) { b.textContent = opName; b.onclick = () => AccUi.person(opInfo.pid, opName); } }
+function whoButton() { const b = $('btnWho'), on = !!game && !!game.ref && !game.room && !!opInfo.pid; b.hidden = !on; if (on) { b.textContent = `${opName} ⋯`; b.setAttribute('aria-label', `Amicizia, blocco e segnalazione: ${opName}`); b.onclick = () => AccUi.person(opInfo.pid, opName); } }
 function presentLater() { const g = game; setTimeout(() => { if (game === g && !$('end').hidden) presentNew(); }, 1300); }
 function setStats(html) { $('endStats').innerHTML = html; $('endMore').hidden = !html; $('endMore').open = innerHeight > 760 && !!html; }
 function statsHtml(g) {
