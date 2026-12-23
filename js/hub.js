@@ -10,7 +10,7 @@ import { World, Traffic, ZONES, ZCOL, FOG, hash } from './world.js';
 import { screen, toScreen } from './tone.js';
 import { PLACES } from './places.js';
 import { cardById, cardPos } from './album.js';
-import { PLAY, SEMICERCHIO, PALAZZI, GRADES, palazzoById, onStreet } from './palazzi.js';
+import { PLAY, PALAZZI, GRADES, palazzoById, onStreet } from './palazzi.js';
 import * as Pr from './progress.js';
 
 const BOUNDS = { x0: -760, x1: 860, z0: -760, z1: 760 };
@@ -96,13 +96,13 @@ export class Hub {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('a', new THREE.BufferAttribute(a, 4));
     const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { time: this.U.time },
       vertexShader: `attribute vec4 a; uniform float time; varying float e; varying vec3 c; void main(){ e = a.w; vec2 d = a.xy - position.xz; float len = length(d), s = fract(a.z + time * (0.018 + 0.010 * fract(a.z * 7.0)));
-        vec2 p = position.xz + d * s - d / len * a.w * 26.0; float k = smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.92, 1.0, s)); float h = fract(a.z * 13.0); c = (h < 0.4 ? vec3(0.2, 0.95, 1.0) : (h < 0.75 ? vec3(1.0, 0.25, 0.8) : vec3(1.0, 0.75, 0.35))) * k * 1.8;
+        vec2 p = position.xz + d * s - d / len * a.w * 11.0; float k = smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.92, 1.0, s)); float h = fract(a.z * 13.0); c = (h < 0.4 ? vec3(0.2, 0.95, 1.0) : (h < 0.75 ? vec3(1.0, 0.25, 0.8) : vec3(1.0, 0.75, 0.35))) * k * 1.8;
         gl_Position = projectionMatrix * viewMatrix * vec4(p.x, position.y + sin(time * 0.7 + a.z * 40.0) * 1.2, p.y, 1.0); }`,
       fragmentShader: 'varying float e; varying vec3 c; void main(){ gl_FragColor = vec4(c * pow(1.0 - e, 1.6), 1.0); }' }));
     m.frustumCulled = false; this.scene.add(m);
     // fari
     const cone = new THREE.CylinderGeometry(26, 1.2, 520, 14, 1, true); cone.translate(0, 260, 0);
-    this.beams = [[398, -192, 0xffb52e], [-420, -250, 0x8a5cff], [90, -420, 0x2ef2ff]].map(([x, z, c], i) => {
+    this.beams = [[560, -330, 0xff3dcb], [-420, -250, 0x8a5cff], [90, -420, 0x2ef2ff]].map(([x, z, c], i) => {
       const o = new THREE.Mesh(cone, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(c) } },
         vertexShader: 'varying float v; varying vec3 n, e; void main(){ v = uv.y; vec4 m = modelViewMatrix * vec4(position, 1.0); n = normalMatrix * normal; e = m.xyz; gl_Position = projectionMatrix * m; }',
         fragmentShader: 'uniform vec3 c; varying float v; varying vec3 n, e; void main(){ float f = abs(dot(normalize(n), normalize(e))); gl_FragColor = vec4(c * f * f * pow(1.0 - v, 1.8) * 0.16, 1.0); }' }));
@@ -113,7 +113,7 @@ export class Hub {
   // confini di Serpentara 1 (magenta) e 2 (ciano), tratteggiati
   buildZones() {
     const pos = [], col = [];
-    [...this.zones, { id: 'SC', contorno: this.world.semi }].forEach((z) => {
+    this.zones.forEach((z) => {
       const c = new THREE.Color(ZCOL[ZONES[z.id] ?? 2]).multiplyScalar(1.3), lift = z.id === 'S1' ? 3 : 4;
       const P = z.contorno, pts = [];
       for (let i = 0; i < P.length; i++) {
@@ -133,15 +133,17 @@ export class Hub {
   beamMat() {
     return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       uniforms: { c: { value: new THREE.Color() } },
-      vertexShader: 'varying float v; void main(){ v = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 c; varying float v; void main(){ gl_FragColor = vec4(c * pow(clamp(1.0 - v, 0.0, 1.0), 2.2) * 0.75, 1.0); }' });
+      vertexShader: 'varying float v; varying vec3 n, e; void main(){ v = uv.y; vec4 m = modelViewMatrix * vec4(position, 1.0); n = normalMatrix * normal; e = m.xyz; gl_Position = projectionMatrix * m; }',
+      // luce piena al centro, che sfuma verso i bordi: un fascio, non un tubo
+      fragmentShader: 'uniform vec3 c; varying float v; varying vec3 n, e; void main(){ float f = abs(dot(normalize(n), normalize(e))); f *= f; gl_FragColor = vec4(c * pow(clamp(1.0 - v, 0.0, 1.0), 1.8) * f * (0.5 + 0.7 * f), 1.0); }' });
   }
 
   // ------------------------------------------------------------ luoghi
   buildPlaces() {
-    this.places = PLACES.map((p, i) => ({ i, p, x: p.court.x, z: p.court.z, y: this.heightAt(p.court.x, p.court.z) }));
-    const ringG = new THREE.RingGeometry(15, 18, 64), ring2G = new THREE.RingGeometry(27, 28.2, 64);
-    const beamG = new THREE.CylinderGeometry(4.5, 4.5, 1, 24, 1, true), gemG = new THREE.OctahedronGeometry(8, 0);
+    // il faro sta sul luogo vero (p.at), non sul campo da gioco che gli sta accanto
+    this.places = PLACES.map((p, i) => { const { x, z, b } = p.at, e = b && this.world.byId(b); return { i, p, x, z, b: e || null, y: e ? (e.roof || e.top) + 0.6 : this.heightAt(x, z) }; });
+    const ringG = new THREE.RingGeometry(13, 14.6, 72), ring2G = new THREE.RingGeometry(21, 21.7, 72);
+    const beamG = new THREE.CylinderGeometry(3.6, 3.6, 1, 32, 1, true), gemG = new THREE.OctahedronGeometry(8, 0);
     for (const pl of this.places) {
       const g = new THREE.Group(); g.position.set(pl.x, pl.y, pl.z);
       const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); g.add(m); return m; };
@@ -200,7 +202,7 @@ export class Hub {
       pl.ring.material.color.copy(col); pl.ring2.material.color.copy(col).multiplyScalar(0.6);
       pl.beam.material.uniforms.c.value.copy(col);
       pl.gem.material.color.copy(col).multiplyScalar(1.3);
-      const h = pl.state === 'locked' ? 55 : pl.i === PLACES.length - 1 ? 170 : 110;
+      const h = pl.state === 'locked' ? 55 : 110;
       pl.beam.scale.y = h; pl.beam.position.y = h / 2; pl.gem.position.y = h + 12; pl.top = h + 30;
     }
     this.syncSignals();
@@ -362,7 +364,7 @@ export class Hub {
 
   select(s) {
     this.sel = s;
-    this.world.mark(1, s && s.b ? [s.b.b.n] : []);
+    this.world.mark(1, s && s.b ? [s.b.b.n] : s && s.pl && s.pl.b ? [s.pl.b.n] : []);
     if (!s) { this.ui.card.hidden = true; return; }
     this.showCard(s); $('hubHint').hidden = true;   // l'aiuto non copre la scheda
     // la camera va verso il luogo scelto
@@ -392,15 +394,14 @@ export class Hub {
   cardPalazzo(card, p) {
     const st = Pr.palState(p), n = p.play ? onStreet(p.via).length : 0, r = p.piani === 1 ? '1 piano' : p.piani + ' piani', stars = Pr.palStars(p.id);
     card.className = 'hcard pal ' + st;
-    $('hubKicker').textContent = `${p.semi ? 'IL SEMICERCHIO' : ZNAME[p.zona] || 'FUORI DAL QUARTIERE'} · ${r}${p.grado ? ' · GRADO ' + GRADES[p.grado] : ''}`;
+    $('hubKicker').textContent = `${ZNAME[p.zona] || 'FUORI DAL QUARTIERE'} · ${r}${p.grado ? ' · GRADO ' + GRADES[p.grado] : ''}`;
     $('hubTitle').textContent = p.nome ? p.nome : p.via;
     const sub = p.nome ? `${p.via} ${p.civ}`.trim() : p.civ ? (p.civ.includes('-') ? `Civici dal ${p.civ.replace('-', ' al ')}` : `Civico ${p.civ}`) : p.num ? `Palazzo ${p.num} di ${n}` : p.play ? (n > 1 ? `Uno dei ${n} palazzi della via` : "L'unico palazzo della via") : '';
     let h = `<span class="addr">${esc(sub)}${st === 'mine' ? `<em class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></em>` : ''}</span>`;
     if (p.play) {
       h += `<span class="duo"><span><b>${esc(p.cpu.name)} ${GRADES[p.grado]}</b><small>${esc(p.cpu.desc)} Si vince a ${p.cpu.win}.</small></span>`
         + (p.law ? `<span style="--lc:${p.law.col}"><b class="law">${esc(p.law.name)}</b><small>${esc(p.law.text)}</small></span>` : '<span><b>Nessuna regola</b><small>Si gioca come sempre, solo più in alto.</small></span>') + '</span>';
-      if (p.semi) { const c = Pr.semiCount(), t = SEMICERCHIO.length; h += `<span class="via gold"><i style="width:${Math.round(c / t * 100)}%"></i><small>Il Semicerchio: ${c} su ${t}${c === t ? ', è tutto tuo' : ` · completa la zona: +${Pr.SEMI_TOK} gettoni`}</small></span>`; }
-      else if (n > 1) h += `<span class="via"><i style="width:${Math.round(Pr.streetCount(p.via) / n * 100)}%"></i><small>${esc(p.via)}: ${Pr.streetCount(p.via)} su ${n}${Pr.streetCount(p.via) === n ? ', via completata' : ` · completa la via: +${20 + n * 10} gettoni`}</small></span>`;
+      if (n > 1) h += `<span class="via"><i style="width:${Math.round(Pr.streetCount(p.via) / n * 100)}%"></i><small>${esc(p.via)}: ${Pr.streetCount(p.via)} su ${n}${Pr.streetCount(p.via) === n ? ', via completata' : ` · completa la via: +${20 + n * 10} gettoni`}</small></span>`;
       if (st === 'far') h += '<em class="lock">Ancora lontano: conquista prima un palazzo qui vicino.</em>';
       if (st === 'home') h += '<em class="lock ok">Il primo palazzo è gratis: scegli da dove comincia la tua Serpentara.</em>';
     } else h += `<span class="fact">${st === 'off' && p.zona === 'bordo' ? 'È fuori dalla Serpentara: qui non si gioca.' : 'È un luogo pubblico: non si conquista.'}</span>`;
@@ -649,10 +650,11 @@ export class Hub {
     this.traffic.move(dt);
     const t = this.U.time.value;
     for (const pl of this.places) {
-      pl.gem.rotation.y = t * 1.2 + pl.i; pl.gem.scale.setScalar(clamp(C.dist / 700, 0.35, 1.2));
+      pl.gem.rotation.y = t * 1.2 + pl.i; pl.gem.scale.setScalar(clamp(C.dist / 700, 0.35, 1.2) * clamp((this.camera.position.distanceTo(this.tmp.set(pl.x, pl.y + pl.gem.position.y, pl.z)) - 40) / 120, 0, 1));
       const seld = this.sel && this.sel.pl === pl;
-      pl.ring.scale.setScalar((seld ? 1.3 : 1) * (1 + 0.05 * Math.sin(t * 3 + pl.i)));
-      pl.ring2.scale.setScalar(seld ? 1.2 + 0.15 * Math.sin(t * 4) : 1);
+      const near = clamp(C.dist / 480, 0.5, 1.5); pl.beam.scale.x = pl.beam.scale.z = near;
+      pl.ring.scale.setScalar(near * (seld ? 1.3 : 1) * (1 + 0.05 * Math.sin(t * 3 + pl.i)));
+      pl.ring2.scale.setScalar(near * (seld ? 1.2 + 0.15 * Math.sin(t * 4) : 1));
     }
     // i segnali mantengono una dimensione leggibile anche da lontano
     const k = clamp(C.dist / 420, 0.55, 2.6);

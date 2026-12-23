@@ -362,12 +362,17 @@ export class Renderer {
           col += (vec3(0.22, 0.10, 0.95) * 0.13 * g1 + mix(vec3(0.22, 0.10, 0.95), neon, 0.6) * 0.42 * g4) * (1.0 + heat * 1.6);
           col += neon * 0.10 * exp(-d * 1.25) * smoothstep(0.0, 0.25, d) + vec3(0.09, 0.035, 0.26) * 0.55 * gl * gl * gl;
           if (abs(p.x) < 4.0 && abs(p.y) < 7.0) {                // riflesso delle transenne luminose
-            vec3 R = vec3(V.x, -V.y, V.z); float tz = ((R.z < 0.0 ? -7.0 : 7.0) - p.y) / (abs(R.z) < 0.0001 ? 0.0001 : R.z), tx = ((R.x < 0.0 ? -4.0 : 4.0) - p.x) / (abs(R.x) < 0.0001 ? 0.0001 : R.x), t = min(tz, tx), h = R.y * t;
+            vec3 R = vec3(V.x, -V.y, V.z); float tz = (7.0 - (R.z < 0.0 ? -p.y : p.y)) / max(abs(R.z), 0.0005), tx = (4.0 - (R.x < 0.0 ? -p.x : p.x)) / max(abs(R.x), 0.0005), t = clamp(min(tz, tx), 0.0, 40.0), h = R.y * t;
             vec3 e = vec3(p.x, 0.0, p.y) + R * t; float u = tz < tx ? e.x : e.z, b = 0.03 + 0.035 * t, s = (h - 0.63) / b;
             col += mix(c1, c0, step(0.0, e.z)) * (0.55 * exp(-s * s) + 0.10 * smoothstep(0.08, 0.2, h) * (1.0 - smoothstep(0.42, 0.56, h)) * (0.4 + rnd(vec2(floor(u * 5.0 - time * 1.7), 3.0)))) * (0.22 + 0.78 * gl * gl) * exp(-t * 0.10);
           }
+          // campo di gara: bordo luminoso e metà campo, disegnati qui per restare netti a ogni distanza
+          vec2 q = abs(p) - vec2(3.88, 6.88), fw = fwidth(p) + 0.0005; float e0 = max(q.x, q.y), aw = q.x > q.y ? fw.x : fw.y;
+          vec3 cc = p.y < 0.0 ? mix(vec3(0.25, 0.10, 1.0), c1, -p.y / 7.0) : mix(vec3(0.25, 0.10, 1.0), c0, p.y / 7.0);
+          col += cc * (0.62 * (1.0 - smoothstep(0.03, 0.03 + aw * 1.4, abs(e0))) + 0.10 * exp(-abs(e0) * 7.0)) + step(e0, 0.0) * vec3(0.012, 0.004, 0.05);
+          col += vec3(0.48, 1.0, 0.045) * 0.20 * step(q.x, 0.0) * (1.0 - smoothstep(0.012, 0.012 + fw.y * 1.4, abs(p.y)));
           float r = (length(p) - wave * 11.0) / 0.45; col += wc * exp(-r * r) * (1.0 - wave) * (0.25 + g1 + g4);
-          float f = length(w - cameraPosition) * fogD; gl_FragColor = vec4(mix(fogC, col * k, exp(-f * f)), alpha); }` }));
+          float f = length(w - cameraPosition) * fogD; gl_FragColor = vec4(clamp(mix(fogC, col * k, exp(-f * f)), 0.0, 8.0), alpha); }` }));
     this.floorTop.rotation.x = -Math.PI / 2; this.floorTop.position.y = F;
     this.floorTop.userData.keep = this.floorTop.userData.noRefl = true;
     s.add(this.floorTop);
@@ -380,22 +385,6 @@ export class Renderer {
     far.rotation.x = -Math.PI / 2; far.position.y = F - 0.004; far.userData.noRefl = far.userData.keep = true;
     s.add(far);
     this.generic = [far];      // fondale provvisorio, finché la mappa non è pronta
-
-    // campo di gara: bordo luminoso, metà ciano e metà magenta
-    const court = new THREE.Mesh(new THREE.PlaneGeometry(8, 14), new THREE.MeshBasicMaterial({
-      map: canvasTex(400, 700, (g, w, h) => {
-        g.clearRect(0, 0, w, h);
-        g.fillStyle = 'rgba(60,30,140,0.12)'; g.fillRect(0, 0, w, h);
-        const gr = g.createLinearGradient(0, 0, 0, h);
-        gr.addColorStop(0, 'rgba(255,61,203,0.95)'); gr.addColorStop(0.5, 'rgba(138,92,255,0.95)'); gr.addColorStop(1, 'rgba(46,242,255,0.95)');
-        g.strokeStyle = gr; g.lineWidth = 5; g.strokeRect(6, 6, w - 12, h - 12);
-        g.strokeStyle = 'rgba(184,255,60,0.45)'; g.lineWidth = 2;
-        g.beginPath(); g.moveTo(6, h / 2); g.lineTo(w - 6, h / 2); g.stroke();
-      }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.75,
-    }));
-    court.rotation.x = -Math.PI / 2; court.position.y = F + 0.003;
-    court.userData.noRefl = true;
-    s.add(court);
 
     // transenne con striscia LED e scritta che scorre
     this.leds = [[], []];
@@ -538,7 +527,7 @@ export class Renderer {
       m.position.set(x, F + FH / 2, z); m.rotation.y = rot; m.userData.noRefl = true; s.add(m);
       const railM = emissive(rail, 1.8); this.rails.push(railM);
       const tube = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.05), railM);
-      tube.position.set(x, F + FH, z); tube.rotation.y = rot; s.add(tube);
+      tube.position.set(x, F + FH, z); tube.rotation.y = rot; tube.userData.noRefl = true; s.add(tube);   // nel riflesso i pali lo spezzavano in tanti trattini
       const n = Math.round(len / 2.6);
       for (let i = 0; i <= n; i++) {
         const k = -len / 2 + (i / n) * len;
@@ -1375,7 +1364,7 @@ export class Renderer {
       this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.5, 0.5, 1.0);
       // un solo pixel non valido, sfocato dal bagliore, diventa un quadrato nero: qui si ferma
       const hp = this.bloom.materialHighPassFilter;
-      if (!/clamp\(texel/.test(hp.fragmentShader)) { hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv ); texel = clamp(texel, vec4(0.0), vec4(24.0)); if (!(texel.r + texel.g + texel.b >= 0.0)) texel = vec4(0.0, 0.0, 0.0, 1.0);'); hp.needsUpdate = true; }
+      if (!/float tm =/.test(hp.fragmentShader)) { hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv ); float tm = texel.r + texel.g + texel.b; if (!(tm >= 0.0 && tm < 90.0)) texel = vec4(0.0, 0.0, 0.0, 1.0); texel = clamp(texel, vec4(0.0), vec4(24.0));'); hp.needsUpdate = true; }
       // il bagliore è sfocato per natura: si calcola a risoluzione ridotta (q.bloom)
       const full = this.bloom.setSize.bind(this.bloom); this.bloom.setSize = (a, c) => full(Math.max(64, a * (this.q.bloom || 0.5)), Math.max(64, c * (this.q.bloom || 0.5)));
       this.composer.addPass(this.bloom);

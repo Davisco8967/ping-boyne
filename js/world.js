@@ -14,15 +14,12 @@ import { MeshoptDecoder } from './vendor/addons/libs/meshopt_decoder.module.js';
 import { screen } from './tone.js';
 
 const BASE = 'map/';
-export const ZONES = { S1: 0, S2: 1, SC: 3 };     // SC = il Semicerchio con il suo parco
-const SEMI = 'semicerchio-musco';
-// il lato del Parco Angelo Musco che resta fuori dall'arco dei palazzi (x, z)
-const PARCO = [[322, -200], [371, -206], [405, -233], [441, -261], [463, -236]];
+export const ZONES = { S1: 0, S2: 1 };
 // Correzioni al modello di partenza. GONE: edifici che nella realtà non esistono (il
 // pezzo a V tra le due stecche di Via Lablache). LOW: la galleria commerciale fuori dal
 // Semicerchio, che è alta un piano e non nove (LOW_H parte dalle fondamenta, 1,9 m sotto).
 const GONE = new Set(['way/1544781507']), LOW = new Set(['way/336024650', 'way/336024666', 'way/336024667']), LOW_H = 6.3;
-export const ZCOL = ['#ff3dcb', '#2ef2ff', '#8a5cff', 0xffb52e];
+export const ZCOL = ['#ff3dcb', '#2ef2ff', '#8a5cff'];
 
 // Tinte del suolo, come si vedono sullo schermo: notte, asfalto bagnato. La
 // luce non sta nelle tinte: arriva dai palazzi e dai lampioni (vedi `area`).
@@ -34,10 +31,10 @@ const FLAT = {
 const GLOSS = { strade_parcheggi: 0.9, strade_piazze: 1.1, strade_ponti: 1.1, verde_parchi: 0.45, verde_campi: 0.4, ferrovia_massicciata: 0.4, acqua: 1.3 };
 const LINES = {
   linee_ponti: [0x2ef2ff, 1],
-  linee_campi: [0xb8ff3c, 0.95], ferrovia_binari: [0x2ef2ff, 0.42], acqua: [0x2ef2ff, 0.8],
+  linee_campi: [0xb8ff3c, 0.95], bordo_parchi: [0x1f8f6a, 0.55], bordo_giochi: [0xff3dcb, 0.5], ferrovia_binari: [0x2ef2ff, 0.42], acqua: [0x2ef2ff, 0.8],
 };
 // muri e tetti: Serpentara 1 (magenta), Serpentara 2 (ciano), il resto di Roma
-const WALL = [0x1c1033, 0x0d1c36, 0x0f0c26, 0x2b1c10], ROOF = [0x241443, 0x0c2140, 0x131030, 0x35220f];
+const WALL = [0x1c1033, 0x0d1c36, 0x0f0c26], ROOF = [0x241443, 0x0c2140, 0x131030];
 export const FOG = 0x080516;
 // Pulizia: quello che non serve al gioco non si carica. Le superfici delle
 // strade del modello sono piene di buchi e spigoli sbagliati: al loro posto ci
@@ -52,8 +49,8 @@ const LAYER = { verde_parchi: 1, verde_campi: 2, verde_aree_gioco: 2, acqua: 2, 
 // La mappa si disegna a strati, dal basso verso l'alto, prima di tutto il resto
 // della scena. Gli strati a terra non scrivono la profondità: fra loro vince
 // sempre l'ultimo, su qualunque scheda video.
-const ORDER = { terreno: -40, strade_ponti: -30, linee_ponti: -29, edifici_volumi: -28, fondale_edifici: -28, edifici_finestre: -27, edifici_linee: -26, alberi: -25 };
-const SOLID = new Set(['terreno', 'strade_ponti', 'edifici_volumi', 'fondale_edifici', 'edifici_finestre', 'edifici_linee', 'linee_ponti']);
+const ORDER = { terreno: -40, strade_ponti: -30, linee_ponti: -29, edifici_volumi: -28, fondale_edifici: -28, edifici_finestre: -27, edifici_linee: -26, croce: -26, alberi: -25 };
+const SOLID = new Set(['terreno', 'strade_ponti', 'edifici_volumi', 'fondale_edifici', 'edifici_finestre', 'edifici_linee', 'linee_ponti', 'croce']);
 const AREA = 500, APX = 4;                                    // luce al suolo: 500 x 500 punti da 4 m
 const CELL = { x0: -650, z0: -600, W: 1300, H: 1200 };      // griglia di 2 m
 const SERVICE = /^(bordo|s1|s2)-altri/;
@@ -68,13 +65,12 @@ export const hash = (i) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.54
 // PAD: rettangolo del campo dove il quartiere non si disegna.
 const COMMON = `uniform vec3 fogC; uniform float fogD, time, lod, glow; uniform vec2 pad; uniform sampler2D area;
   vec3 fogMix(vec3 c, vec3 w){ float d = length(w - cameraPosition); return mix(c, fogC, 1.0 - exp(-fogD * fogD * d * d)); }
-  const vec3 MINE = vec3(0.42, 1.0, 0.04), CS1 = vec3(1.0, 0.045, 0.58), CS2 = vec3(0.02, 0.78, 1.0), CSC = vec3(1.0, 0.44, 0.035);
-  vec3 tint(float z){ return z < 0.5 ? CS1 : (z < 1.5 ? CS2 : (z < 2.5 ? vec3(0.22, 0.10, 0.95) : CSC)); }
+  const vec3 MINE = vec3(0.42, 1.0, 0.04), CS1 = vec3(1.0, 0.045, 0.58), CS2 = vec3(0.02, 0.78, 1.0);
+  vec3 tint(float z){ return z < 0.5 ? CS1 : (z < 1.5 ? CS2 : vec3(0.22, 0.10, 0.95)); }
   // luce al suolo (r = neon della S1, g = neon della S2, a = lampioni) e
   // quartiere (b = 1 dentro la Serpentara, 0 fuori), in un'unica texture
   vec4 areaAt(vec2 p){ return texture2D(area, p / 2000.0 + 0.5); }
-  // r e g insieme = oro del Semicerchio
-  vec3 spill(vec4 a){ float s = min(a.r, a.g); s *= smoothstep(0.25, 0.42, s); return CS1 * (a.r - s) * 0.30 + CS2 * (a.g - s) * 0.22 + CSC * s * 0.24 + vec3(1.0, 0.42, 0.12) * a.a * 0.22; }
+  vec3 spill(vec4 a){ return CS1 * a.r * 0.24 + CS2 * a.g * 0.22 + vec3(1.0, 0.42, 0.12) * a.a * 0.22; }
   float inside(vec4 a){
     #ifdef PAD
       return 1.0;
@@ -97,12 +93,17 @@ const COMMON = `uniform vec3 fogC; uniform float fogD, time, lod, glow; uniform 
     #endif
   }`;
 const VERT = `attribute vec4 aData; uniform vec2 near; uniform sampler2D own;
-  varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; varying float vWin;
+  varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; varying float vWin; flat varying vec2 vPal;
   #ifdef NORMALS
-    attribute vec3 aNor; varying vec3 vNor;
+    attribute vec3 aNor;
+    #ifdef FACES
+      flat varying vec3 vNor;      // una sola direzione per triangolo: niente puntini tra un pixel e l'altro
+    #else
+      varying vec3 vNor;
+    #endif
   #endif
   void main(){ vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; q = position; vWin = step(3.5, aData.x); vZone = aData.x - 4.0 * vWin; vRnd = aData.z / 255.0;
-    vec4 st = texelFetch(own, ivec2(int(aData.y + aData.w * 256.0 + 0.5), 0), 0); vOwn = st.r; vSel = st.g;
+    vec4 st = texelFetch(own, ivec2(int(aData.y + aData.w * 256.0 + 0.5), 0), 0); vOwn = st.r; vSel = st.g; vPal = vec2(st.b * 1.5707963, floor(st.a * 255.0 + 0.5));
     #ifdef NORMALS
       vNor = aNor;
     #endif
@@ -111,14 +112,21 @@ const VERT = `attribute vec4 aData; uniform vec2 near; uniform sampler2D own;
 const FRAG = {
   // volumi: corpi scuri. In basso li accendono i neon della strada, in alto la
   // notte. Dove il modello non ha finestre vere se ne disegnano di finte (vWin)
-  build: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; varying float vWin; varying vec3 vNor;
-    uniform vec3 mine; uniform vec3 wall[4]; uniform vec3 roof[4];
+  build: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; varying float vWin; flat varying vec2 vPal; flat varying vec3 vNor;
+    uniform vec3 mine; uniform vec3 wall[3]; uniform vec3 roof[3];
     float rnd(vec2 p){ vec3 k = fract(vec3(p.xyx) * 0.1031); k += dot(k, k.yzx + 33.33); return fract((k.x + k.y) * k.z); }
-    void main(){ int z = int(vZone + 0.5); vec3 a = z == 0 ? wall[0] : (z == 1 ? wall[1] : (z == 2 ? wall[2] : wall[3])), b = z == 0 ? roof[0] : (z == 1 ? roof[1] : (z == 2 ? roof[2] : roof[3]));
+    void main(){ int z = int(vZone + 0.5); vec3 a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]), b = z == 0 ? roof[0] : (z == 1 ? roof[1] : roof[2]);
       float o = step(0.5, vOwn), h = vRnd * 50.0; a = mix(a, mine * 0.34, o); b = mix(b, mine * 0.6, o);
       vec4 A = areaAt(q.xz); float in0 = inside(A); vec3 t = mix(tint(vZone), MINE, o), col;
-      if (vNor.y > 0.6) { vec2 g = abs(fract(q.xz / 12.0) - 0.5); float dd = length(w - cameraPosition) * lod, e = (1.0 - smoothstep(200.0, 900.0, dd));
-        col = b * (0.6 + 0.3 * rnd(floor(q.xz / 12.0))) + spill(A) * 0.035 + t * e * (0.10 * max(ln(q.x / 12.0), ln(q.z / 12.0)) + 0.16 * (1.0 - smoothstep(0.0, 0.035, max(g.x, g.y) - 0.0))); }
+      if (vNor.y > 0.6) {
+        // tetto: lastre dritte rispetto al palazzo, con qualche pannello solare e qualche lucernario
+        float cs = cos(vPal.x), sn = sin(vPal.x), dd = length(w - cameraPosition) * lod, e = 1.0 - smoothstep(200.0, 900.0, dd), e2 = 1.0 - smoothstep(110.0, 380.0, dd);
+        vec2 p = vec2(cs * q.x + sn * q.z, cs * q.z - sn * q.x), c4 = floor(p / 4.0), f4 = fract(p / 4.0); float r1 = rnd(floor(p / 8.0) + 11.0), r2 = rnd(c4 + 5.0);
+        col = b * (0.62 + 0.26 * r1) + spill(A) * 0.035 + t * e * 0.09 * max(ln(p.x / 8.0), ln(p.y / 8.0));
+        float in4 = step(0.1, f4.x) * step(f4.x, 0.9) * step(0.16, f4.y) * step(f4.y, 0.84);
+        if (r1 > 0.80 && r2 > 0.25) col = mix(col, vec3(0.006, 0.030, 0.085) + vec3(0.02, 0.16, 0.42) * (0.22 * step(0.86, fract(f4.x * 5.0)) + 0.22 * step(0.80, fract(f4.y * 2.94 - 0.47)) + 0.10 * f4.y), in4 * e2);
+        else if (r2 > 0.965) col = mix(col, mix(t, vec3(1.0, 0.62, 0.25), 0.6) * 0.34, step(0.32, f4.x) * step(f4.x, 0.68) * step(0.32, f4.y) * step(f4.y, 0.68) * e2);
+      }
       else {
         float l = max(dot(vNor, vec3(0.62, 0.45, 0.64)), 0.0);
         float foot = 0.26;
@@ -131,25 +139,34 @@ const FRAG = {
         if (vWin > 0.5) {
           vec2 u = vec2(dot(q.xz, normalize(vec2(-vNor.z, vNor.x) + 0.0001)) / 3.1, h / 3.1), f = fract(u), c = floor(u), fw = fwidth(u);
           float r = rnd(c + floor(vNor.xz * 5.0) * 17.0), k = step(0.24, f.x) * step(f.x, 0.72) * step(0.3, f.y) * step(f.y, 0.78) * (1.0 - smoothstep(0.35, 0.8, max(fw.x, fw.y))) * step(1.2, h);
-          vec3 lit = r > 0.93 ? tint(vZone) : vec3(1.0, 0.46, 0.13);
-          col = mix(col, step(0.74, r) * lit * (0.3 + 0.5 * fract(r * 17.0)) + a * 0.5, k * (0.35 + 0.65 * in0));
+          vec3 lit = r > 0.93 ? tint(vZone) : vec3(1.0, 0.46, 0.13); float on = step(0.74, r);
+          if (vPal.y > 0.5 && vPal.y < 1.5) {             // chiesa: vetrate alte e strette, a colori
+            vec2 v2 = vec2(u.x * 0.72, h); vec2 fv = vec2(fract(v2.x), (v2.y - 1.6) / 5.4); float rv = rnd(vec2(floor(v2.x), floor(v2.y / 0.9)) + 2.0);
+            k = step(0.32, fv.x) * step(fv.x, 0.68) * step(0.0, fv.y) * step(fv.y, 1.0) * (1.0 - smoothstep(0.35, 0.8, fw.x)); on = 1.0;
+            lit = (rv < 0.34 ? vec3(1.0, 0.30, 0.10) : (rv < 0.67 ? vec3(0.10, 0.45, 1.0) : vec3(1.0, 0.08, 0.45))) * (0.55 + 0.6 * step(0.12, fract(v2.y / 0.9)));
+          } else if (vPal.y > 1.5) {                       // un piano solo: vetrine larghe, quasi tutte accese
+            vec2 v2 = vec2(u.x / 1.7, h); float c2 = rnd(vec2(floor(v2.x), 7.0) + floor(vNor.xz * 5.0) * 13.0);
+            k = step(0.07, fract(v2.x)) * step(fract(v2.x), 0.93) * step(0.7, h) * step(h, 3.0) * (1.0 - smoothstep(0.35, 0.8, fw.x)); on = step(0.22, c2);
+            lit = (c2 > 0.82 ? tint(vZone) : (c2 > 0.6 ? vec3(0.55, 0.75, 1.0) : vec3(1.0, 0.55, 0.22))) * (0.55 + 0.45 * smoothstep(0.7, 2.8, h));
+          }
+          col = mix(col, on * lit * (0.3 + 0.5 * fract(r * 17.0)) + a * 0.5, k * (0.35 + 0.65 * in0));
         }
       }
       col += t * vSel * (0.20 + 0.08 * sin(time * 4.0)) + MINE * o * 0.09 * smoothstep(0.9, 1.0, sin(q.y * 0.35 - time * 1.6)) + t * sweep(q.xz) * 0.12;
       gl_FragColor = vec4(fogMix(mix(fogC, col, 0.06 + 0.94 * in0), w), 1.0); }`,
   // linee: vRnd = 1 bordi dei tetti e spigoli (tubi al neon), 0 dettagli delle
   // facciate, che da lontano si spengono
-  line: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; uniform vec3 wall[4];
-    void main(){ int z = int(vZone + 0.5); vec3 t = mix(tint(vZone), MINE, step(0.5, vOwn)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : (z == 2 ? wall[2] : wall[3])); float d = length(w - cameraPosition) * lod;
+  line: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; uniform vec3 wall[3];
+    void main(){ int z = int(vZone + 0.5); vec3 t = mix(tint(vZone), MINE, step(0.5, vOwn)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]); float d = length(w - cameraPosition) * lod;
       float k = vRnd > 0.5 ? mix(1.5, 0.62, smoothstep(250.0, 1500.0, d)) : mix(0.26, 0.0, smoothstep(90.0, 460.0, d));
       vec3 col = mix(a, t, min(k, 1.0)) * max(k, 1.0) * (1.0 + glow) + t * (vSel * (vRnd > 0.5 ? 1.4 : 0.3) + sweep(q.xz) * 1.2 * vRnd);
       gl_FragColor = vec4(fogMix(mix(fogC, col, inside(areaAt(q.xz))), w), 1.0); }`,
   // finestre: poco più di una su tre accesa (calda, ciano o magenta); da
   // lontano si confondono con la facciata invece di sfarfallare
-  win: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; uniform vec3 off; uniform vec3 wall[4];
+  win: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; uniform vec3 off; uniform vec3 wall[3];
     void main(){ float r = vRnd, on = step(0.62, fract(r * 7.31 + floor(time * 0.04 + r * 50.0) * 0.137)), c = fract(r * 3.7), d = length(w - cameraPosition) * lod; int z = int(vZone + 0.5);
-      vec3 lit = c < 0.70 ? vec3(1.0, 0.46, 0.13) : (c < 0.88 ? vec3(0.04, 0.75, 1.0) : vec3(1.0, 0.06, 0.6)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : (z == 2 ? wall[2] : wall[3]));
-      vec3 col = mix(off, lit * (0.45 + 1.05 * fract(r * 13.1)) * (1.0 + glow * 0.8), on) + tint(vZone) * vSel * 0.2;
+      vec3 lit = c < 0.70 ? vec3(1.0, 0.46, 0.13) : (c < 0.88 ? vec3(0.04, 0.75, 1.0) : vec3(1.0, 0.06, 0.6)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]);
+      vec3 col = mix(off * (0.8 + 0.7 * fract(r * 5.3)), lit * (0.45 + 1.05 * fract(r * 13.1)) * (1.0 + glow * 0.8), on) + tint(vZone) * vSel * 0.2;
       col = mix(col, a, smoothstep(520.0, 860.0, d));
       gl_FragColor = vec4(fogMix(mix(fogC, col, inside(areaAt(q.xz))), w), 1.0); }`,
   // terreno: curve di livello al neon ogni 4 m (la collina è quella vera)
@@ -164,7 +181,14 @@ const FRAG = {
       gl_FragColor = vec4(fogMix(mix(fogC, col, in0), w), 1.0); }`,
   // superfici piatte: strade, prati, piazze, con il riflesso dei neon
   flat: `varying vec3 w; varying vec3 q; uniform vec3 color; uniform float gloss;
+    #ifdef GRASS
+      float rn(vec2 p){ vec3 k = fract(vec3(p.xyx) * 0.1031); k += dot(k, k.yzx + 33.33); return fract((k.x + k.y) * k.z); }
+    #endif
     void main(){ cutPad(w); vec4 A = areaAt(q.xz); vec3 col = color + spill(A) * gloss;
+      #ifdef GRASS
+        float gd = length(w - cameraPosition); vec2 g1 = q.xz / 1.6, i1 = floor(g1), f1 = fract(g1) - 0.5; float h1 = rn(i1), n1 = rn(floor(q.xz / 14.0));
+        col *= 0.88 + 0.26 * n1; col += vec3(0.01, 0.20, 0.13) * step(0.55, h1) * (1.0 - smoothstep(0.05, 0.12, abs(f1.x))) * step(abs(f1.y), 0.14 + 0.26 * h1) * (0.4 + 0.6 * fract(h1 * 9.0)) * (1.0 - smoothstep(90.0, 330.0, gd));
+      #endif
       if (gloss > 0.0) col += vec3(0.10, 0.25, 1.0) * sweep(q.xz) * 0.14;
       gl_FragColor = vec4(fogMix(mix(fogC, col, inside(A)), w), 1.0); }`,
 };
@@ -189,7 +213,7 @@ const ROAD_FRAG = `uniform vec3 asphalt, walk; varying vec3 w; varying vec3 q; v
       col = cl < 0.5 ? vec3(0.34, 0.12, 1.0) * 1.15 + vec3(0.55, 0.75, 1.0) * run * 2.4 : (cl < 1.5 ? vec3(0.20, 0.09, 0.85) * 0.85 + vec3(0.3, 0.5, 1.0) * run * 1.1 : vec3(0.12, 0.07, 0.55) * 0.6);
     } else if (cl > 2.5) col = mix(walk * 1.5, vec3(0.05, 0.42, 0.42), 0.16 + 0.34 * step(0.5, fract(r.x / 5.0)) * (1.0 - smoothstep(0.5, 1.6, m1))) + spill(A) * 0.7;
     else {
-      col = asphalt * (1.0 + 0.25 * cos(v * 0.5)) + spill(A) * 1.2;
+      col = asphalt * 1.1 + spill(A) * 1.2;
       if (cl < 0.5) col += vec3(0.5, 0.55, 0.9) * 0.5 * step(0.45, fract(r.x / 9.0)) * (1.0 - smoothstep(0.10, 0.10 + m1, abs(v))) * (1.0 - smoothstep(0.25, 1.0, m1));
     }
     if (r.y > 1.5 || r.y < 0.5) col += vec3(0.10, 0.25, 1.0) * sweep(q.xz) * 0.14;
@@ -213,7 +237,7 @@ const TREE_VERT = `attribute vec3 iPos; attribute vec3 iSize; varying vec2 u; va
     vec4 mv = viewMatrix * c; mv.xy += position.xy * vec2(iSize.z > 0.5 ? max(iSize.y * 2.4, iSize.x * 0.8) : max(iSize.y * 2.6, iSize.x * 0.95), iSize.x); gl_Position = projectionMatrix * mv; }`;
 const TREE_FRAG = `uniform sampler2D map; uniform vec3 leafA, leafB; varying vec2 u; varying vec3 w; varying float r; varying vec2 q;
   void main(){ cutPad(w); vec4 t = texture2D(map, vec2(u.x * 0.5 + (r > 0.5 ? 0.5 : 0.0), u.y)); if (t.a < 0.5) discard;
-    vec4 A = areaAt(q); vec3 col = mix(leafA, leafB, r) * (0.45 + 1.2 * t.g) + spill(A) * (0.3 + t.g) * 0.5 + vec3(0.02, 0.62, 0.55) * t.r * 0.13; gl_FragColor = vec4(fogMix(mix(fogC, col, inside(A)), w), 1.0); }`;
+    vec4 A = areaAt(q); vec3 col = mix(leafA, leafB, r) * (0.45 + 1.2 * t.g) + spill(A) * vec3(0.42, 1.5, 0.75) * (0.3 + t.g) * 0.42 + vec3(0.02, 0.62, 0.55) * t.r * 0.13; gl_FragColor = vec4(fogMix(mix(fogC, col, inside(A)), w), 1.0); }`;
 
 export function glowTex() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -263,13 +287,6 @@ function triDist(t, x, z) {
   }
   return pos === 0 || pos === 3 ? 0 : m;
 }
-// contorno convesso di un gruppo di punti, allargato di qualche metro
-function hull(P, grow) {
-  P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const half = (L) => { const h = []; for (const p of L) { while (h.length > 1) { const [a, b] = h.slice(-2); if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break; h.pop(); } h.push(p); } h.pop(); return h; };
-  const h = [...half(P), ...half(P.reverse())], cx = h.reduce((a, p) => a + p[0], 0) / h.length, cz = h.reduce((a, p) => a + p[1], 0) / h.length;
-  return h.map(([x, z]) => { const d = Math.hypot(x - cx, z - cz) || 1; return [x + (x - cx) / d * grow, z + (z - cz) / d * grow]; });
-}
 
 export class World {
   constructor() {
@@ -311,7 +328,7 @@ export class World {
     this.layers.length = 0; this.palazzi.length = 0; this.cells = null;
     await this.build(gltf.scene, new Map(this.complexes.map((c) => [c.id, c])));
     this.byOsm = new Map(this.palazzi.map((p) => [p.id, p]));
-    this.buildArea(); this.buildRoads();
+    this.tidyLights(); this.buildArea(); this.buildRoads();
     this.ready = true;
   }
 
@@ -359,6 +376,51 @@ export class World {
       await breathe();
     }
     root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    this.finish();
+  }
+
+  // Rifiniture: orientamento di ogni palazzo (per i tetti), finestre a chi non ne
+  // ha, vetrine a chi è alto un piano, croce sul campanile, bordo dei parchi.
+  finish() {
+    const get = (n, k = 'm') => { const l = this.layers.find((q) => q.name === n && q.kind === k); return l && { l, P: l.geo.attributes.position.array, D: l.geo.attributes.aData.array, I: l.geo.index.array }; };
+    const V = get('edifici_volumi'), W = get('edifici_finestre'), N = this.palazzi.length + 1, id = (D, i) => D[i * 4 + 1] + D[i * 4 + 3] * 256;
+    // orientamento: media delle direzioni dei muri, pesata sulla lunghezza, a meno di 90 gradi
+    const sx = new Float32Array(N), sy = new Float32Array(N), nor = V.l.geo.attributes.aNor.array;
+    for (let i = 0; i < V.I.length; i += 3) {
+      const a = V.I[i], b = id(V.D, a); if (!b || Math.abs(nor[a * 4 + 1]) > 20) continue;
+      let bl = 0, bx = 0, bz = 0; for (const [p, q] of [[a, V.I[i + 1]], [V.I[i + 1], V.I[i + 2]], [V.I[i + 2], a]]) { const x = V.P[q * 3] - V.P[p * 3], z = V.P[q * 3 + 2] - V.P[p * 3 + 2], l = Math.hypot(x, z); if (Math.abs(V.P[q * 3 + 1] - V.P[p * 3 + 1]) < 0.2 && l > bl) { bl = l; bx = x; bz = z; } }
+      if (bl < 0.5) continue; const t = Math.atan2(bz, bx) * 4; sx[b] += Math.cos(t) * bl; sy[b] += Math.sin(t) * bl;
+    }
+    const win = new Uint32Array(N); if (W) for (let i = 0; i < W.I.length; i += 3) win[id(W.D, W.I[i])]++;
+    const d = this.own.image.data, kind = new Uint8Array(N);
+    this.palazzi.forEach((p, k) => {
+      const n = k + 1; let a = Math.atan2(sy[n], sx[n]) / 4; if (a < 0) a += Math.PI / 2; p.dir = a;
+      kind[n] = p.id === 'relation/5939082' ? 1 : LOW.has(p.id) || (!win[n] && p.top - p.y < 9) ? 2 : 0;
+      d[n * 4 + 2] = Math.round(a / (Math.PI / 2) * 255); d[n * 4 + 3] = kind[n];
+    });
+    this.own.needsUpdate = true;
+    for (let i = 0; i < V.P.length / 3; i++) { const b = id(V.D, i); if (b && V.D[i * 4] < 4 && (!win[b] || kind[b])) V.D[i * 4] += 4; }
+    if (W) { const keep = []; for (let i = 0; i < W.I.length; i += 3) if (!kind[id(W.D, W.I[i])]) keep.push(W.I[i], W.I[i + 1], W.I[i + 2]); W.l.geo.setIndex(new THREE.BufferAttribute(new Uint32Array(keep), 1)); }
+    // croce al neon in cima al campanile di Sant'Ugo
+    const ch = this.palazzi.find((p) => p.id === 'relation/5939082');
+    if (ch) {
+      let x = 0, z = 0, c = 0; for (let i = 0; i < V.P.length / 3; i++) if (id(V.D, i) === ch.n && V.P[i * 3 + 1] > ch.top - 1) { x += V.P[i * 3]; z += V.P[i * 3 + 2]; c++; }
+      x /= c; z /= c; const pos = [], idx = [], ca = Math.cos(ch.dir), sa = Math.sin(ch.dir);
+      const box = (u, y, a, b, t) => { const o = pos.length / 3; for (const dy of [-b, b]) for (const [i, j] of [[-a, -t], [a, -t], [a, t], [-a, t]]) pos.push(x + (u + i) * ca - j * sa, ch.top + y + dy, z + (u + i) * sa + j * ca); for (const [e, f] of [[0, 1], [1, 2], [2, 3], [3, 0]]) idx.push(o + e, o + f, o + f + 4, o + e, o + f + 4, o + e + 4); idx.push(o + 4, o + 5, o + 6, o + 4, o + 6, o + 7); };
+      box(0, 3.4, 0.28, 3.4, 0.28); box(0, 4.7, 1.9, 0.28, 0.27);
+      const g = new THREE.BufferGeometry(), D = new Uint8Array(pos.length / 3 * 4); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('aData', new THREE.BufferAttribute(D, 4)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+      this.layers.push({ name: 'croce', kind: 'm', geo: g });
+      // il tetto della navata, dove poggia il faro sulla mappa
+      const ys = []; for (let i = 0; i < V.P.length / 3; i++) if (id(V.D, i) === ch.n && nor[i * 4 + 1] > 100 && V.P[i * 3 + 1] < ch.top - 8) ys.push(V.P[i * 3 + 1]); ch.roof = ys.length ? Math.max(...ys) : ch.top;
+    }
+    // bordo dei parchi e delle aree gioco: i lati che appartengono a un solo triangolo
+    for (const [n, out] of [['verde_parchi', 'bordo_parchi'], ['verde_aree_gioco', 'bordo_giochi']]) {
+      const G = get(n); if (!G) continue; const E = new Map(), key = (i) => Math.round(G.P[i * 3] * 10) * 40000 + Math.round(G.P[i * 3 + 2] * 10);
+      for (let i = 0; i < G.I.length; i += 3) for (let k = 0; k < 3; k++) { const a = G.I[i + k], b = G.I[i + (k + 1) % 3], p = key(a), q = key(b); if (p === q) continue; const h = p < q ? p + '|' + q : q + '|' + p; E.set(h, E.has(h) ? null : [a, b]); }
+      const pos = []; for (const e of E.values()) if (e) for (const v of e) pos.push(G.P[v * 3], G.P[v * 3 + 1] + 0.3, G.P[v * 3 + 2]);
+      const g = new THREE.BufferGeometry(), c = pos.length / 3; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('aData', new THREE.BufferAttribute(new Uint8Array(c * 4), 4)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(Array.from({ length: c }, (v, i) => i)), 1));
+      this.layers.push({ name: out, kind: 'l', geo: g }); this.stats[out] = c / 2;
+    }
   }
 
   merge(key, list) {
@@ -371,7 +433,7 @@ export class World {
     const lift = kind === 'l' && name !== 'edifici_linee' ? (name === 'linee_campi' ? 0.6 : 0.35) : 0;
     const byPlace = name === 'edifici_linee' || name === 'edifici_finestre';
     for (const { o, z, b, cap } of list) {
-      const g = o.geometry, P = g.attributes.position, n = P.count, zi = (z.c && z.c.id === SEMI ? 3 : z.zona in ZONES ? ZONES[z.zona] : 2) + (name === 'fondale_edifici' || (name === 'edifici_volumi' && !(z.c && z.c.real)) ? 4 : 0);
+      const g = o.geometry, P = g.attributes.position, n = P.count, zi = (z.zona in ZONES ? ZONES[z.zona] : 2) + (name === 'fondale_edifici' || (name === 'edifici_volumi' && !(z.c && z.c.real)) ? 4 : 0);
       for (let i = 0; i < n; i++) {
         v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
         const k = ov + i;
@@ -401,6 +463,8 @@ export class World {
       for (let i = 0; i < idx.length; i += s) { let ok = true; for (let j = 0; j < s; j++) if (pos[idx[i + j] * 3] < WEST) ok = false; if (ok) for (let j = 0; j < s; j++) keep.push(idx[i + j]); }
       idx = new Uint32Array(keep);
     }
+    // linee e finestre senza un palazzo sotto: restavano sospese nel vuoto
+    if (byPlace) { const s = name === 'edifici_linee' ? 2 : 3, keep = []; for (let i = 0; i < idx.length; i += s) { let id = 0; for (let j = 0; j < s; j++) id |= dat[idx[i + j] * 4 + 1] | dat[idx[i + j] * 4 + 3]; if (id) for (let j = 0; j < s; j++) keep.push(idx[i + j]); } idx = new Uint32Array(keep); }
     if (name === 'edifici_linee') ({ pos, dat, idx } = this.gradeLines(pos, dat, idx));
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -411,25 +475,41 @@ export class World {
     this.stats[name + (kind === 'l' ? ':l' : '')] = idx.length / (kind === 'l' ? 2 : 3);
   }
 
+  // Alberi e lampioni del modello che cadono dentro un palazzo o sulla carreggiata
+  // si tolgono: da vicino si vedevano spuntare dai muri e in mezzo alla strada.
+  tidyLights() {
+    const G = 20, seg = new Map(), key = (x, z) => Math.floor(x / G) * 4096 + Math.floor(z / G);
+    for (const s of this.streets) {
+      const R = ROADS[s.classe_osm]; if (!R || R[1] > 2 || s.ponte) continue;
+      for (let i = 1; i < s.punti.length; i++) {
+        const a = s.punti[i - 1], b = s.punti[i], e = [a[0], a[2], b[0], b[2], R[0]], m = R[0] + 2;
+        for (let x = Math.floor((Math.min(a[0], b[0]) - m) / G); x <= (Math.max(a[0], b[0]) + m) / G; x++) for (let z = Math.floor((Math.min(a[2], b[2]) - m) / G); z <= (Math.max(a[2], b[2]) + m) / G; z++) { const k = x * 4096 + z; if (!seg.has(k)) seg.set(k, []); seg.get(k).push(e); }
+      }
+    }
+    const onRoad = (x, z, grow) => (seg.get(key(x, z)) || []).some(([ax, az, bx, bz, h]) => { const dx = bx - ax, dz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * u - x, az + dz * u - z) < h + grow; });
+    const L = this.lights, n = [L.alberi.length, L.lampioni.length];
+    L.alberi = L.alberi.filter((t) => !this.palazzoAt(t[0], t[2], 1) && !onRoad(t[0], t[2], 0.6));
+    L.lampioni = L.lampioni.filter((t) => !this.palazzoAt(t[0], t[2]) && !onRoad(t[0], t[2], -0.8));
+    this.stats.tolti = [n[0] - L.alberi.length, n[1] - L.lampioni.length];
+  }
+
   // Luce al suolo e confine del quartiere, in una texture da 500 x 500: attorno
   // ai palazzi il neon della loro zona, sotto i lampioni una pozza calda, e nel
   // canale b la Serpentara (1 dentro, poi sfuma a 0 in un centinaio di metri).
   buildArea() {
-    this.semi = [];
     const N = AREA, H = N * APX / 2, F = [0, 1, 2, 3].map(() => new Float32Array(N * N)), put = (f, x, z, v) => { const i = Math.floor((x + H) / APX), j = Math.floor((z + H) / APX); if (i >= 0 && j >= 0 && i < N && j < N) f[j * N + i] += v; };
     for (let r = 0; r < CELL.H; r++) for (let c = 0; c < CELL.W; c++) {
       const b = this.cells[r * CELL.W + c]; if (!b) continue;
-      const p = this.palazzi[b - 1], X = (c + CELL.x0) * 2 + 1, Z = (r + CELL.z0) * 2 + 1;
-      if (p.cx === SEMI) { put(F[0], X, Z, 0.25); put(F[1], X, Z, 0.25); this.semi.push([X, Z]); } else if (p.zona in ZONES) put(F[ZONES[p.zona]], (c + CELL.x0) * 2 + 1, (r + CELL.z0) * 2 + 1, 0.25);
+      const p = this.palazzi[b - 1];
+      if (p.zona in ZONES) put(F[ZONES[p.zona]], (c + CELL.x0) * 2 + 1, (r + CELL.z0) * 2 + 1, 0.25);
     }
     for (const q of this.lights.lampioni) put(F[3], q[0], q[2], 1);
-    this.semi = hull([...this.semi, ...PARCO], 13);
-    for (const [P, f, v] of [...this.zones.map((z) => [z.contorno, [F[2]], 1]), [this.semi, [F[0], F[1]], 0]]) {
+    for (const { contorno: P } of this.zones) {
       for (let j = 0; j < N; j++) {
         const y = (j + 0.5) * APX - H, X = [];
         for (let i = 0, k = P.length - 1; i < P.length; k = i++) if ((P[i][1] > y) !== (P[k][1] > y)) X.push(P[i][0] + (y - P[i][1]) / (P[k][1] - P[i][1]) * (P[k][0] - P[i][0]));
         X.sort((a, b) => a - b);
-        for (let e = 0; e + 1 < X.length; e += 2) for (let i = Math.max(0, Math.ceil((X[e] + H) / APX - 0.5)); i < N && (i + 0.5) * APX - H < X[e + 1]; i++) { for (const g of f) if (v) g[j * N + i] = v; else g[j * N + i] = Math.max(g[j * N + i], 0.3); }
+        for (let e = 0; e + 1 < X.length; e += 2) for (let i = Math.max(0, Math.ceil((X[e] + H) / APX - 0.5)); i < N && (i + 0.5) * APX - H < X[e + 1]; i++) F[2][j * N + i] = 1;
       }
     }
     for (const [x, z, r] of this.extra || []) for (let j = -r; j <= r; j += APX) for (let i = -r; i <= r; i += APX) if (i * i + j * j < r * r) { const a = Math.floor((x + i + H) / APX), b = Math.floor((z + j + H) / APX); if (a >= 0 && b >= 0 && a < N && b < N) F[2][b * N + a] = 1; }
@@ -671,10 +751,11 @@ export class World {
       vertexShader: VERT, fragmentShader: COMMON + frag, ...extra });
     if (name === 'edifici_linee') return sh(FRAG.line);
     if (kind === 'l') { const [c, k] = LINES[name] || [0x8a5cff, 0.5]; return sh(FRAG.flat, { color: { value: new THREE.Color(c).multiplyScalar(k) }, gloss: { value: 0 } }, {}, { depthWrite: SOLID.has(name) }); }
-    if (name === 'edifici_volumi' || name === 'fondale_edifici') return sh(FRAG.build, {}, { NORMALS: 1 });
+    if (name === 'croce') return sh(FRAG.flat, { color: { value: new THREE.Color(1.7, 1.15, 0.7) }, gloss: { value: 0 } }, {}, { side: THREE.DoubleSide });
+    if (name === 'edifici_volumi' || name === 'fondale_edifici') return sh(FRAG.build, {}, { NORMALS: 1, FACES: 1 });
     if (name === 'edifici_finestre') return sh(FRAG.win, { off: { value: screen(0x0b1026) } });
     if (name === 'terreno') return sh(FRAG.ground, { base: { value: screen(0x0d0b22) }, grid: { value: screen(0x39298a) } }, { NORMALS: 1 });
-    return sh(FRAG.flat, { color: { value: screen(FLAT[name] !== undefined ? FLAT[name] : 0x15122e) }, gloss: { value: GLOSS[name] || 0.8 } }, {}, { side: THREE.DoubleSide, depthWrite: SOLID.has(name) });
+    return sh(FRAG.flat, { color: { value: screen(FLAT[name] !== undefined ? FLAT[name] : 0x15122e) }, gloss: { value: GLOSS[name] || 0.8 } }, name === 'verde_parchi' ? { GRASS: 1 } : {}, { side: THREE.DoubleSide, depthWrite: SOLID.has(name) });
   }
 
   mesh(layer, geo, mat) {

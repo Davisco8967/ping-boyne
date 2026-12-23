@@ -4,7 +4,7 @@
 // date e notizie verificate sulle voci di Wikipedia in italiano.
 
 export const SERIES = [
-  { id: 'luoghi', name: 'Luoghi', sub: 'I posti di tutti i giorni', col: '#2ef2ff', prize: { item: 'trail:serpente', text: 'Scia Serpente' } },
+  { id: 'luoghi', name: 'Luoghi', sub: 'I posti di tutti i giorni', col: '#2ef2ff', prize: { item: 'trail:serpente', text: 'Scia Onda' } },
   { id: 'palazzi', name: 'Palazzi', sub: 'Torri, stecche e semicerchi', col: '#ff3dcb', prize: { item: 'table:cemento', text: 'Tavolo Cemento' } },
   { id: 'voci', name: 'Voci', sub: "Le vie dei cantanti d'opera e non solo", col: '#ffb35c', prize: { item: 'joy:acuto', text: 'Esultanza Acuto' } },
   { id: 'scena', name: 'Scena', sub: 'Le vie degli attori', col: '#b8ff3c', prize: { item: 'joy:sipario', text: 'Esultanza Sipario' } },

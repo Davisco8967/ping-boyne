@@ -16,7 +16,7 @@ classificate) è ancora nel progetto ma non compare nel menu e i link d'invito n
 È lo sfondo del menu; **Mappa del quartiere** la apre sul prossimo campione da battere. Si
 trascina per muoversi (un dito), rotella o pizzico per lo zoom, tasto destro oppure la manopola
 **GIRA** per ruotare; doppio tocco per avvicinarsi. Da tastiera frecce/WASD, Q/E, +/-, **R** per i segnali. Confini di
-Serpentara 1 (magenta) e 2 (ciano) e del Semicerchio (oro), traffico sulle strade vere, il treno sulla Firenze-Roma;
+Serpentara 1 (magenta) e 2 (ciano), traffico sulle strade vere, il treno sulla Firenze-Roma;
 da vicino compaiono i nomi di vie, piazze, parchi e scuole.
 
 - **Nove luoghi** in ordine (`js/places.js`): Parrocchia Sant'Ugo (Matteo
@@ -33,8 +33,6 @@ da vicino compaiono i nomi di vie, piazze, parchi e scuole.
   con i civici veri; per gli altri il numero lo dà il gioco. Si sceglie la propria casa e da
   lì si attaccano i vicini: ognuno ha un grado, un difensore e a volte una regola speciale
   (tavolo bagnato, gravità lunare…). Finire una via dà un premio.
-- **Il Semicerchio** è una zona a parte, color oro: i 19 palazzi curvi e il Parco Angelo Musco
-  hanno un loro confine, il conto dei palazzi presi e un premio per chi li conquista tutti.
 - **Correzioni al modello** (`GONE`, `LOW` e `repair()` in `js/world.js`): gli edifici che nella
   realtà non esistono si tolgono, quelli con l'altezza sbagliata si abbassano.
 - **Stile** (`js/world.js`): le strade sono nastri ridisegnati dalle linee del modello

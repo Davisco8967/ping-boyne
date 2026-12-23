@@ -24,16 +24,17 @@ export const SKINS = {
   holo:   { k: 12, a: '#9ff3ff', b: '#2a2050', c: '#ffffff', x: 1 },
   asfalto:{ k: 13, a: '#ff5a1f', b: '#17120f', c: '#ffd34d', x: 1 },
   prism:  { k: 14, a: '#2ef2ff', b: '#170f45', c: '#ff3dcb', x: 3 },
-  vipera: { k: 15, a: '#7dff5a', b: '#0b2413', c: '#e8ffb8', x: 2 },
+  vipera: { k: 15, a: '#ff4fc8', b: '#1b0f2e', c: '#ffe3f6', x: 2 },
   notte:  { k: 16, a: '#7a8cff', b: '#05041a', c: '#ffd9f6', x: 3 },
   oro:    { k: 17, a: '#ffcf4a', b: '#6b4300', c: '#fff6cf', x: 4 },
-  basilisco: { k: 18, a: '#37ff8b', b: '#02140c', c: '#ff2f5e', x: 2 },
+  basilisco: { k: 18, a: '#35e6ff', b: '#040b18', c: '#ff9a3d', x: 2 },
   zero:   { k: 19, a: '#b06bff', b: '#000005', c: '#fff0d0', x: 4 },
 };
 export const skinOf = (id) => SKINS[id] || SKINS.base;
 export const COLORS = Object.fromEntries(Object.entries(SKINS).map(([k, s]) => [k, s.a]));
 
 const NOISE = `
+  float sq(float x){ return x * x; }      // pow() con una base negativa non è definito: su certi telefoni e sui Mac dà pixel impazziti
   float h1(float n){ return fract(sin(n) * 43758.5453); }
   float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -46,11 +47,8 @@ const NOISE = `
     return vec2(b - a, id); }
   float ln(float d, float w){ return 1.0 - smoothstep(w * 0.55, w, abs(d)); }
   vec3 hue(float h){ return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
-  // squame: x = luce sulla squama, y = bordo, z = numero
-  vec3 scale(vec2 p){ p *= vec2(1.0, 0.62); vec3 r = vec3(0.0);
-    for (int k = 0; k < 2; k++) { vec2 q = p + (k == 1 ? vec2(0.5, 0.5) : vec2(0.0)), i = floor(q), f = fract(q) - vec2(0.5, 0.0); float d = length(f * vec2(1.0, 0.9) - vec2(0.0, 0.5)) ;
-      float m = 1.0 - smoothstep(0.52, 0.56, d); if (m > 0.5 && (k == 0 || r.x < 0.01 || f.y > 0.5)) r = vec3(0.35 + 0.65 * f.y, smoothstep(0.38, 0.52, d), h2(i + float(k) * 9.0)); }
-    return r; }`;
+  // esagoni: x = distanza dal bordo (0 sul bordo, 0.5 al centro), yz = numero della cella
+  vec3 hexa(vec2 p){ vec2 s = vec2(1.0, 1.7320508), q1 = mod(p, s) - s * 0.5, q2 = mod(p - s * 0.5, s) - s * 0.5, q = dot(q1, q1) < dot(q2, q2) ? q1 : q2, i = floor((p - q) * 2.0 + 0.5); q = abs(q); return vec3(0.5 - max(q.x, dot(q, vec2(0.5, 0.8660254))), i); }`;
 // p: punto della paletta (-1..1); st: tempo. col = colore pieno, em = luce che si aggiunge
 const PADDLE_FRAG = `uniform float time, alpha, hot, lv; uniform int kind; uniform vec3 ca, cb, cc; varying vec2 u; varying vec3 vN; varying vec3 vV;
   ${NOISE}
@@ -58,26 +56,28 @@ const PADDLE_FRAG = `uniform float time, alpha, hot, lv; uniform int kind; unifo
     if (kind == 0) { col = mix(cb, cb * 0.72, r); em = ca * smoothstep(0.82, 1.0, r) * 0.5; }
     else if (kind == 1) { float d = p.x * 0.8 + p.y * 0.6 + 0.12 * sin(p.y * 7.0); col = mix(cb, ca * 0.42, step(0.0, d)); float s = step(0.5, fract((p.y * 0.8 - p.x * 0.6) * 4.0 + t * 0.25)); em = ca * ln(d, 0.05) * s * 1.6; }
     else if (kind == 2) { vec2 c = cell(p * 2.6 + 1.7); float h = c.y; vec3 g = h < 0.34 ? ca : (h < 0.67 ? cb : cc); float l = 0.55 + 0.35 * sin(t * 0.8 + h * 20.0); col = g * 0.5 * (0.6 + 0.4 * h); em = g * l * 0.55; float e = 1.0 - smoothstep(0.03, 0.09, c.x); col = mix(col, vec3(0.01), e); em *= 1.0 - e; }
-    else if (kind == 3) { vec2 q = p * vec2(3.2, 6.4); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q), i = floor(q); float m = max(ln(f.x - 0.0, 0.07) + ln(f.x - 1.0, 0.07), ln(f.y, 0.13) + ln(f.y - 1.0, 0.13)); col = cb * (0.6 + 0.7 * h2(i)); float w = fract(t * 0.35) * 3.0 - 1.5; em = ca * clamp(m, 0.0, 1.0) * (0.45 + 1.8 * exp(-pow((p.y - w) * 3.0, 2.0))); col *= 1.0 - clamp(m, 0.0, 1.0); }
+    else if (kind == 3) { vec2 q = p * vec2(3.2, 6.4); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q), i = floor(q); float m = max(ln(f.x - 0.0, 0.07) + ln(f.x - 1.0, 0.07), ln(f.y, 0.13) + ln(f.y - 1.0, 0.13)); col = cb * (0.6 + 0.7 * h2(i)); float w = fract(t * 0.35) * 3.0 - 1.5; em = ca * clamp(m, 0.0, 1.0) * (0.45 + 1.8 * exp(-sq((p.y - w) * 3.0))); col *= 1.0 - clamp(m, 0.0, 1.0); }
     else if (kind == 4) { float n = ns(p * vec2(3.0, 14.0)), d = smoothstep(0.68, 0.74, ns(vec2(p.x * 2.6 + 4.0, p.y * 17.0))) * (1.0 - smoothstep(0.5, 1.0, abs(p.x))); col = mix(cb * 0.72, cb * 0.5, n); col = mix(col, cc, d); em = ca * 0.9 * d * (0.5 + 0.5 * sin(t * 2.0 + p.y * 9.0)) * 0.7; }
     else if (kind == 5) { float y = p.y + 0.25 * ns(vec2(p.x * 3.0, 1.0)); float dr = 0.0; for (int i = 0; i < 6; i++) { float fi = float(i), x = -0.75 + fi * 0.3, l = 0.1 + 0.75 * fract(h1(fi) + t * (0.10 + 0.06 * h1(fi + 4.0))); float w = 0.075 * smoothstep(-l - 0.02, 0.6, y); dr = max(dr, step(-l, y - 0.35) * (1.0 - smoothstep(w * 0.7, w + 0.02, abs(p.x - x)))); dr = max(dr, 1.0 - smoothstep(0.05, 0.08, length(vec2(p.x - x, (y - 0.35 + l) * 0.8)))); } dr = max(dr, smoothstep(0.28, 0.4, y)); col = mix(cb, ca * 0.6, dr); em = ca * dr * 0.55 + cc * dr * 0.5 * smoothstep(0.75, 1.0, ns(p * 7.0 + vec2(0.0, t))); }
     else if (kind == 6) { float z = p.y * 3.2 + abs(fract(p.x * 1.8) - 0.5) * 1.6 - t * 0.35; float f = fract(z); col = mix(cb, cb * 2.2, step(0.5, f)); em = ca * ln(f - 0.5, 0.09) * 1.5 + cc * ln(f - 0.02, 0.05) * 0.9; }
     else if (kind == 7) { float c1 = min(min(length(p - vec2(-0.3, 0.05)) - 0.27, length(p - vec2(0.05, 0.22)) - 0.34), length(p - vec2(0.38, 0.03)) - 0.25); c1 = max(c1, -(p.y + 0.16)); float fl = 0.8 + 0.2 * step(0.06, fract(t * 0.7)) * (0.9 + 0.1 * sin(t * 50.0)); col = cb * (0.8 + 0.3 * p.y); em = ca * (exp(-abs(c1) * 9.0) * 0.55 + ln(c1, 0.045) * 2.2) * fl; em += cc * ln(p.y + 0.4 , 0.03) * step(abs(p.x), 0.5) * 2.0 * step(0.08, fract(t * 0.43 + 0.3)); }
-    else if (kind == 8) { vec2 q = p; q.x /= (1.25 - 0.55 * p.y); float ra = ln(abs(q.x) - 0.34, 0.035), tie = step(0.55, fract(p.y * 5.0 + t * 1.6)) * step(abs(q.x), 0.5); col = cb * (0.8 + 0.8 * tie); em = ca * ra * 1.3; float z = fract(t * 0.5) * 3.0 - 1.5; em += cc * exp(-pow((p.y + z) * 4.0, 2.0)) * (1.0 - smoothstep(0.2, 0.42, abs(q.x))) * 1.9; }
+    else if (kind == 8) { vec2 q = p; q.x /= (1.25 - 0.55 * p.y); float ra = ln(abs(q.x) - 0.34, 0.035), tie = step(0.55, fract(p.y * 5.0 + t * 1.6)) * step(abs(q.x), 0.5); col = cb * (0.8 + 0.8 * tie); em = ca * ra * 1.3; float z = fract(t * 0.5) * 3.0 - 1.5; em += cc * exp(-sq((p.y + z) * 4.0)) * (1.0 - smoothstep(0.2, 0.42, abs(q.x))) * 1.9; }
     else if (kind == 9) { em = vec3(0.0); for (int i = 0; i < 4; i++) { float fi = float(i), an = sin(t * (0.6 + 0.2 * fi) + fi * 1.7) * 0.55; vec2 o = vec2(-0.75 + fi * 0.5, -1.05), d = p - o; float b = abs(atan(d.x, d.y) - an); em += (mod(fi, 2.0) < 0.5 ? ca : cc) * (1.0 - smoothstep(0.02, 0.17, b)) * 0.75 * (1.15 - length(d) * 0.35); } col = cb * (0.7 + 0.5 * step(0.5, fract(p.x * 6.0))); }
     else if (kind == 10) { float i = floor(p.x * 19.0), on = step(0.48, h1(i + 3.0)); col = mix(cb * 0.8, cc, on * step(abs(p.y), 0.62)); float sc = sin(t * 2.2) * 0.62; em = ca * (ln(p.y - sc, 0.035) * 2.4 + exp(-abs(p.y - sc) * 9.0) * 0.5); }
     else if (kind == 11) { float x = p.x * 5.0 + t * 0.12, i = floor(x), h = -0.35 + 0.75 * h1(i), f = fract(x); float b = step(p.y, h); vec2 w = vec2(f * 4.0, p.y * 11.0); float lit = step(0.5, h2(floor(w) + i * 7.0)) * step(0.25, fract(w.x)) * step(0.35, fract(w.y)); col = mix(mix(cb, ca * 0.35, 0.5 - p.y * 0.5), cb * 0.5, b); em = cc * b * lit * step(0.1, f) * step(f, 0.9) * (0.6 + 0.4 * h2(floor(w))) + ca * ln(p.y - h, 0.03) * 1.3; em += vec3(1.0) * (1.0 - b) * step(0.985, h2(floor(p * 26.0))) * 0.9; }
     else if (kind == 12) { float g = p.x * 0.9 + p.y * 0.7 + 0.25 * sin(p.y * 5.0 + t) + vV.x * 1.4; vec3 h = hue(g * 0.55 + t * 0.08); col = mix(cb, h * 0.55, 0.75); em = h * 0.35 + cc * ln(fract(g * 2.0 - t * 0.35) - 0.5, 0.05) * 0.7 + cc * 0.12 * step(0.5, fract(p.y * 26.0 - t * 2.0)); }
     else if (kind == 13) { vec2 c = cell(p * 2.9 + vec2(0.0, 2.0)); float k = 1.0 - smoothstep(0.0, 0.16, c.x), pu = 0.65 + 0.35 * sin(t * 1.8 + c.y * 8.0 + r * 4.0); col = cb * (0.7 + 0.9 * ns(p * 16.0)); em = mix(ca, cc, k * k) * k * 1.9 * pu + ca * 0.13 * fbm(p * 3.0 + t * 0.2); }
     else if (kind == 14) { vec2 q = p - vec2(0.0, -0.55); float d = length(q), an = atan(q.x, q.y); float ring = floor(d * 6.5), f = fract(d * 6.5); float w = step(0.34, f) * step(f, 0.8) * step(0.22, fract(an * (3.0 + ring * 1.6))) * step(0.45, h2(vec2(floor(an * (3.0 + ring * 1.6)), ring + floor(t * 0.3)))); col = cb * (0.6 + 0.35 * ring / 6.0); em = mix(ca, cc, ring / 8.0) * (ln(f - 0.08, 0.1) * 1.0 + ln(fract(d * 1.1 - t * 0.35) - 0.5, 0.05) * 1.6) * step(1.0, ring) + vec3(1.0, 0.75, 0.4) * w * 0.9; if (abs(an) > 1.75) { em *= 0.12; } }
-    else if (kind == 15) { vec3 s = scale(p * 7.0 + vec2(0.0, 0.0)); float sh = exp(-pow((fract(t * 0.28) * 4.0 - 2.0 - p.y - p.x * 0.4) * 2.6, 2.0)); float band = smoothstep(0.1, 0.5, sin(p.y * 7.0 + sin(p.x * 3.0) * 1.2)); col = mix(cb, ca * 0.42, band * 0.8) * (0.45 + 0.9 * s.x) * (1.0 - 0.75 * s.y); em = ca * sh * s.x * 1.1 + cc * sh * s.x * s.x * 0.5; }
-    else if (kind == 16) { vec2 q = mat2(cos(r * 2.0 - t * 0.12), -sin(r * 2.0 - t * 0.12), sin(r * 2.0 - t * 0.12), cos(r * 2.0 - t * 0.12)) * p; float n = fbm(q * 2.6 + 3.0), m = fbm(q * 4.5 - t * 0.05); col = cb; em = ca * pow(n, 2.5) * 2.2 + cc * pow(m * n, 3.0) * 7.0; vec2 g = floor(p * 21.0); float s = h2(g); em += vec3(1.0) * step(0.965, s) * (0.6 + 0.8 * sin(t * 3.0 + s * 900.0)) * (1.0 - smoothstep(0.1, 0.42, length(fract(p * 21.0) - 0.5))); }
-    else if (kind == 17) { float n = fbm(vec2(p.x * 2.0 + p.y, p.y * 2.0 - p.x) + vec2(t * 0.12, 0.0)), g = 0.5 + 0.5 * sin(n * 13.0 + p.y * 3.0 + vV.x * 4.0 + t * 0.4); col = mix(cb, ca * 0.75, g); em = cc * pow(g, 9.0) * 0.95 + ca * 0.12; em += cc * exp(-pow((fract(t * 0.22) * 5.0 - 2.5 - p.x - p.y) * 5.0, 2.0)) * 0.9; }
-    else if (kind == 18) { vec3 s = scale(p * 8.0); float g = 0.5 + 0.5 * sin(t * 1.5 + r * 7.0); col = cb * (0.5 + 2.4 * s.x) * (1.0 - 0.6 * s.y); em = ca * s.y * (0.18 + 0.5 * g * smoothstep(0.2, 0.9, r)); float op = 0.30 * smoothstep(-0.96, -0.85, sin(t * 0.9)); float ey = length(vec2(p.x * 0.62, p.y * (0.62 + 0.13 / max(op, 0.02)) )) ; float lid = 1.0 - smoothstep(0.42, 0.45, ey); vec3 iris = mix(cc, vec3(1.0, 0.85, 0.2), clamp(length(p) * 2.4, 0.0, 1.0)) * (0.75 + 0.45 * ns(vec2(a * 9.0, r * 3.0 - t * 0.3))); float pu = 1.0 - smoothstep(0.045, 0.075, abs(p.x) + abs(p.y) * 0.11); col = mix(col, vec3(0.0), lid); em = mix(em, iris * 1.35 * (1.0 - pu), lid); em += ca * ln(ey - 0.45, 0.06) * 1.5; }
-    else { float sw = a + 3.2 / (r + 0.22) - t * 1.4, n = fbm(vec2(cos(sw), sin(sw)) * 1.6 + r * 3.0); float disk = smoothstep(0.33, 0.42, r) * (1.0 - smoothstep(0.5, 1.02, r)); col = cb; em = mix(ca, cc, (1.0 - smoothstep(0.36, 0.62, r))) * disk * pow(n, 2.0) * 2.6 + cc * ln(r - 0.35, 0.03) * 1.5; float s = h2(floor(p * 24.0)); em += vec3(0.8) * step(0.98, s) * step(0.62, r) * (0.5 + 0.5 * sin(t * 4.0 + s * 700.0)); }
+    else if (kind == 15) { vec3 x = hexa(p * 3.4 + vec2(0.1, 0.2)); float g = 1.0 - smoothstep(0.03, 0.075, x.x), h = h2(x.yz), bev = smoothstep(0.05, 0.16, x.x), sh = exp(-sq((fract(t * 0.24) * 4.4 - 2.2 - p.y - p.x * 0.45) * 2.0)); col = cb * (0.55 + 1.5 * h) * (0.7 + 0.9 * bev * (0.6 + 0.4 * p.y)) * (1.0 - g); em = ca * g * (0.35 + 1.9 * sh) + cc * g * sh * 0.8 + ca * (1.0 - g) * step(0.86, h2(x.yz + floor(t * 0.8))) * 0.45; }
+    else if (kind == 16) { vec2 q = mat2(cos(r * 2.0 - t * 0.12), -sin(r * 2.0 - t * 0.12), sin(r * 2.0 - t * 0.12), cos(r * 2.0 - t * 0.12)) * p; float n = fbm(q * 2.6 + 3.0), m = fbm(q * 4.5 - t * 0.05); col = cb; em = ca * pow(max(n, 0.0), 2.5) * 2.2 + cc * pow(max(m * n, 0.0), 3.0) * 7.0; vec2 g = floor(p * 21.0); float s = h2(g); em += vec3(1.0) * step(0.965, s) * (0.6 + 0.8 * sin(t * 3.0 + s * 900.0)) * (1.0 - smoothstep(0.1, 0.42, length(fract(p * 21.0) - 0.5))); }
+    else if (kind == 17) { float n = fbm(vec2(p.x * 2.0 + p.y, p.y * 2.0 - p.x) + vec2(t * 0.12, 0.0)), g = 0.5 + 0.5 * sin(n * 13.0 + p.y * 3.0 + vV.x * 4.0 + t * 0.4); col = mix(cb, ca * 0.75, g); em = cc * pow(max(g, 0.0), 9.0) * 0.95 + ca * 0.12; em += cc * exp(-sq((fract(t * 0.22) * 5.0 - 2.5 - p.x - p.y) * 5.0)) * 0.9; }
+    else if (kind == 18) { float pu = 0.5 + 0.5 * sin(t * 2.6), z = smoothstep(0.93, 1.0, sin(t * 0.8)); vec2 g = abs(fract(p * 7.0) - 0.5); col = cb * (1.0 + 1.6 * step(0.42, max(g.x, g.y))); em = vec3(0.0);
+      for (int i = 0; i < 3; i++) { float f = float(i), R = 0.42 + 0.19 * f, w = a + t * (1.3 - 0.75 * f) * (i == 1 ? -1.0 : 1.0), n = 3.0 + 2.0 * f, on = step(0.24, fract(w * n / 6.2831853)); em += ca * ln(r - R, 0.05) * on * (1.3 + 1.2 * z) + ca * exp(-abs(r - R) * 26.0) * on * 0.25; }
+      float co = 1.0 - smoothstep(0.17, 0.25, r); em += mix(cc, vec3(1.0, 0.95, 0.85), co * (0.55 + 0.45 * pu)) * (co * 1.7 + exp(-max(r - 0.2, 0.0) * 9.0) * (0.35 + 0.35 * pu)); em += cc * z * exp(-abs(sin(a * 3.0 + ns(vec2(r * 9.0, floor(t * 14.0))) * 2.4)) * 16.0) * smoothstep(0.2, 0.3, r) * 1.6; }
+    else { float sw = a + 3.2 / (r + 0.22) - t * 1.4, n = fbm(vec2(cos(sw), sin(sw)) * 1.6 + r * 3.0); float disk = smoothstep(0.33, 0.42, r) * (1.0 - smoothstep(0.5, 1.02, r)); col = cb; em = mix(ca, cc, (1.0 - smoothstep(0.36, 0.62, r))) * disk * sq(n) * 2.6 + cc * ln(r - 0.35, 0.03) * 1.5; float s = h2(floor(p * 24.0)); em += vec3(0.8) * step(0.98, s) * step(0.62, r) * (0.5 + 0.5 * sin(t * 4.0 + s * 700.0)); }
     float rim = smoothstep(0.90, 0.985, r); float fr = 0.82 + 0.18 * vN.y;
     vec3 o = col * fr * (0.55 + 0.5 * (1.0 - r * 0.6)) + em * lv * (1.0 + hot * 1.6) + ca * rim * 0.5 * lv + cc * hot * 0.25;
-    gl_FragColor = vec4(o, alpha); }`;
+    gl_FragColor = vec4(clamp(o, 0.0, 12.0), alpha); }`;
 const PADDLE_VERT = `varying vec2 u; varying vec3 vN; varying vec3 vV; void main(){ u = position.xy; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(mv.xyz); gl_Position = projectionMatrix * mv; }`;
 
 const S = 1.45;                                 // racchette un po' più grandi del vero
@@ -146,7 +146,7 @@ export class Paddle {
 export const AURAS = ['', 'anello', 'scintille', 'orbita', 'fiamme', 'fulmini', 'serpi', 'corona'];
 // Tavolozze fisse: le aure più rare hanno un colore loro, le altre prendono
 // quello della racchetta.
-const AURA_COL = { fiamme: ['#ff5a14', '#ffd34d'], fulmini: ['#9ad8ff', '#8a5cff'], serpi: ['#1fd67a', '#b8ff3c'], corona: ['#ffb52e', '#ff3d6e'] };
+const AURA_COL = { fiamme: ['#ff5a14', '#ffd34d'], fulmini: ['#9ad8ff', '#8a5cff'], serpi: ['#3d7bff', '#c86bff'], corona: ['#ffb52e', '#ff3d6e'] };
 const AURA_FRAG = `varying vec2 u; uniform vec3 ca, cb; uniform float t, k; uniform int kind;
   float h1(float n){ return fract(sin(n * 91.345) * 43758.5453); }
   float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -162,30 +162,31 @@ const AURA_FRAG = `varying vec2 u; uniform vec3 ca, cb; uniform float t, k; unif
     }
     else if (kind == 3) {
       c = ca * exp(-d * 6.0) * 0.12;
-      for (int i = 0; i < 3; i++) { float f = float(i), an = f * 1.047 + 0.35 + t * 0.12; vec2 q = mat2(cos(an), -sin(an), sin(an), cos(an)) * u; q.y *= 1.55; float R = 1.75, e = abs(length(q) - R), v = fract((atan(q.y, q.x) - t * (2.1 + f * 0.35)) / 6.2832), tail = pow(v, 5.0); vec3 m = i == 1 ? cb : ca; c += m * (exp(-e * 24.0) * tail * 1.5 + exp(-e * 30.0) * 0.07) + vec3(1.0) * exp(-e * 16.0) * smoothstep(0.985, 1.0, v) * 1.8; }
+      for (int i = 0; i < 3; i++) { float f = float(i), an = f * 1.047 + 0.35 + t * 0.12; vec2 q = mat2(cos(an), -sin(an), sin(an), cos(an)) * u; q.y *= 1.55; float R = 1.75, e = abs(length(q) - R), v = fract((atan(q.y, q.x) - t * (2.1 + f * 0.35)) / 6.2832), tail = pow(max(v, 0.0), 5.0); vec3 m = i == 1 ? cb : ca; c += m * (exp(-e * 24.0) * tail * 1.5 + exp(-e * 30.0) * 0.07) + vec3(1.0) * exp(-e * 16.0) * smoothstep(0.985, 1.0, v) * 1.8; }
     }
     else if (kind == 4) {
       float hgt = 0.30 + 0.85 * smoothstep(-0.9, 1.0, up), n = fbm(vec2(u.x * 2.4 + sin(t * 1.3) * 0.2, u.y * 1.7 - t * 2.4)), n2 = ns(vec2(u.x * 6.0, u.y * 3.4 - t * 4.2));
       float f = clamp(1.25 - d / hgt + (n - 0.55) * 2.1 + (n2 - 0.5) * 0.35, 0.0, 1.6); f *= smoothstep(0.0, 0.5, f);
-      c = ca * f * 0.85 + cb * pow(max(0.0, f - 0.5), 1.6) * 1.1; vec2 g = vec2(u.x * 5.0 + n * 1.5, u.y * 3.4 - t * 3.2); float s = h2(floor(g)); vec2 e = fract(g) - 0.5; c += cb * step(0.93, s) * (1.0 - smoothstep(0.0, 0.16, length(e))) * (1.0 - smoothstep(0.4, 1.9, d)) * 1.6;
+      c = ca * f * 0.85 + cb * pow(max(f - 0.5, 0.0), 1.6) * 1.1; vec2 g = vec2(u.x * 5.0 + n * 1.5, u.y * 3.4 - t * 3.2); float s = h2(floor(g)); vec2 e = fract(g) - 0.5; c += cb * step(0.93, s) * (1.0 - smoothstep(0.0, 0.16, length(e))) * (1.0 - smoothstep(0.4, 1.9, d)) * 1.6;
     }
     else if (kind == 5) {
       c = cb * exp(-d * 3.4) * (0.16 + 0.10 * ns(vec2(a * 3.0, t * 6.0)));
       for (int i = 0; i < 4; i++) { float f = float(i), T = floor(t * (9.0 + f * 2.0)) + f * 31.0; float j = ns(vec2(cos(a), sin(a)) * 5.5 + T * 3.7) * 0.55 + ns(vec2(cos(a), sin(a)) * 14.0 + T * 1.9) * 0.22; float w = 1.02 + j * (0.45 + 0.22 * f), on = smoothstep(0.45, 0.6, ns(vec2(cos(a) * 1.6 + T, sin(a) * 1.6 - T))); float e = abs(r - w); c += (mix(ca, vec3(1.0), 0.55) * 0.016 / (e + 0.012) + cb * exp(-e * 9.0) * 0.35) * on * (0.65 + 0.35 * h1(T)); }
     }
     else if (kind == 6) {
-      c = ca * exp(-d * 4.5) * 0.13;
-      for (int i = 0; i < 2; i++) { float f = float(i), v = fract((a - t * 1.25 + f * 3.14159) / 6.2832); float wv = 1.36 + 0.105 * sin(a * 7.0 - t * 4.5 + f * 2.0); float w = 0.10 * smoothstep(0.52, 0.72, v) * (1.0 + 0.75 * smoothstep(0.945, 0.965, v) * (1.0 - smoothstep(0.985, 1.0, v))) * (1.0 - smoothstep(0.992, 1.0, v)); float e = (r - wv) / max(w, 0.0005); float body = step(0.525, v) * (1.0 - smoothstep(0.82, 1.0, abs(e))); vec2 g = vec2(v * 150.0, e * 2.2); g.x += 0.5 * mod(floor(g.y), 2.0); float sc = (1.0 - smoothstep(0.3, 0.62, length(fract(g) - 0.5))); vec3 m = i == 0 ? ca : cb; c = mix(c, m * (0.30 + 0.85 * sc) * (1.0 - 0.45 * e * e), body); c += m * exp(-abs(r - wv) * 11.0) * step(0.525, v) * smoothstep(0.52, 0.8, v) * 0.28; vec2 y = vec2((v - 0.968) * 6.2832 * wv, r - wv); float eye = min(length(y - vec2(0.0, 0.07)), length(y + vec2(0.0, 0.07))); c = mix(c, vec3(1.0, 0.25, 0.1) * 2.2, (1.0 - smoothstep(0.018, 0.034, eye))); }
+      c = ca * exp(-d * 4.0) * 0.18; float L = log(max(r, 0.05)) * 3.4;
+      for (int i = 0; i < 2; i++) { float f = float(i), n = 3.0 + f * 2.0, w = fract((a * n + L * n * 0.62 - t * (2.4 + f * 1.4)) / 6.2831853), arm = exp(-abs(w - 0.5) * (9.0 - f * 2.0)), dust = 0.55 + 0.75 * ns(vec2(a * 6.0 - t * 1.2, r * 7.0 + t * 0.8)); c += (i == 0 ? ca : cb) * arm * dust * exp(-d * (1.7 + f)) * 1.25; }
+      vec2 g = vec2((a - t * 0.55 + L * 0.35) * 7.0, r * 6.0), e = fract(g) - 0.5; float sp = h2(floor(g)); c += vec3(0.9, 0.95, 1.0) * step(0.88, sp) * (1.0 - smoothstep(0.0, 0.22, length(e))) * (0.6 + 0.4 * sin(t * 5.0 + sp * 90.0)) * exp(-d * 1.3) * 1.6;
     }
     else if (kind == 7) {
       float at = a - 1.5708; at = mod(at + 3.14159, 6.2832) - 3.14159; float q = abs(at);
-      float ray = pow(ns(vec2(a * 9.0, t * 0.7)) * ns(vec2(a * 17.0 + 5.0, -t * 0.9)), 1.3); c = mix(cb, ca, 0.45) * ray * exp(-d * 1.5) * 1.9 + ca * exp(-d * 5.5) * 0.3;
+      float ray = pow(max(ns(vec2(a * 9.0, t * 0.7)) * ns(vec2(a * 17.0 + 5.0, -t * 0.9)), 0.0), 1.3); c = mix(cb, ca, 0.45) * ray * exp(-d * 1.5) * 1.9 + ca * exp(-d * 5.5) * 0.3;
       float s = at / 0.40, id = floor(s + 0.5), fr = abs(s - id), H = (0.86 - 0.17 * abs(id)) * step(abs(id), 3.0); float top = 1.17 + 0.16 * H + H * (1.0 - fr * 2.0) * 0.86; float in1 = step(q, 1.42) * step(1.10, r), fill = in1 * (1.0 - smoothstep(-0.02, 0.02, r - top));
       float ed = min(abs(r - top) * 0.62, min(abs(r - 1.10), abs(r - 1.22))); c = mix(c, ca * (0.20 + 0.55 * smoothstep(1.1, 2.0, r)) + cb * 0.12, fill * 0.9); c += (ca * 1.5 + 0.35) * fill * (1.0 - smoothstep(0.012, 0.035, ed)) + ca * step(q, 1.5) * exp(-abs(r - top) * 14.0) * 0.4;
       vec2 gm = vec2((at - id * 0.40) * (1.33 + H * 0.86), r - (1.24 + H * 1.02)); float gl = length(gm); if (H > 0.0) c += mix(cb, vec3(1.0), (1.0 - smoothstep(0.0, 0.075, gl))) * ((1.0 - smoothstep(0.055, 0.075, gl)) * 1.5 + exp(-gl * 14.0) * 0.45);
       vec2 gs = u * 6.0; float sp = h2(floor(gs) + floor(t * 1.5)); c += ca * step(0.975, sp) * (1.0 - smoothstep(0.0, 0.4, length(fract(gs) - 0.5))) * exp(-d * 0.9) * 1.4;
     }
-    gl_FragColor = vec4(max(c, 0.0) * out1 * k, 1.0); }`;
+    gl_FragColor = vec4(clamp(c, 0.0, 12.0) * out1 * k, 1.0); }`;
 export class Aura {
   constructor(glow) {
     this.g = new THREE.Group(); this.kind = ''; this.t = 0; this.col = new THREE.Color(1, 1, 1); this.col2 = new THREE.Color(1, 1, 1);

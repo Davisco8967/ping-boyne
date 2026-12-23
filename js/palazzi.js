@@ -286,7 +286,7 @@ const PACC = 'Via Gaspare Pacchiarotti', CIVICI = {
   'way/336026935': ['Via Gennaro Pasquariello', 27, 27], 'way/424094684': ['Via Ezio Pinza', 6, 6],
 };
 
-// I palazzi del Semicerchio, attorno al Parco Angelo Musco: sulla mappa sono una zona a parte.
+// I palazzi del Semicerchio, attorno al Parco Angelo Musco (servono all'impresa «Tutto il Semicerchio»).
 const SEMI = new Set([
   '336024187', '336024188', '336024189', '336024190', '336024651', '336024652', '336024653', '336024654', '336024655', '336024656',
   '336024657', '336024658', '336024659', '336024660', '336024661', '336024662', '336024663', '336024664', '336024665',

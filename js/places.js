@@ -2,6 +2,8 @@
 // court: posizione vera sulla mappa (metri, x = est, z = sud) e direzione in cui
 // guarda chi gioca (gradi da nord, in senso orario). Scelte in punti liberi e in
 // piano accanto al luogo. Le notizie vengono dal registro della mappa.
+// at: dove sta davvero il luogo, cioè dove va il faro sulla mappa. Con `b` il faro
+// poggia sul tetto di quell'edificio, altrimenti a terra.
 
 import { TOUR } from './cpu.js';
 
@@ -42,9 +44,14 @@ export const PLACES = [
     fact: `In fondo a Via Virgilio Talli, sotto la più bassa delle quattro stecche a raggiera. Noto luogo di spaccio di Monster.`,
     game: { type: 'corsie', name: 'Le corsie', desc: '45 secondi: manda la palla nella corsia che si accende.', stars: [1600, 3500, 6000] } },
   { id: 'semicerchio', name: 'Il Semicerchio', zona: 'S2', champ: champ('viktor'), court: { x: 398, z: -192, dir: 176 },
-    col: ['#ffb52e', '#2ef2ff'], table: '#170f45', sign: 'IL SEMICERCHIO',
+    col: ['#2ef2ff', '#ff3dcb'], table: '#170f45', sign: 'IL SEMICERCHIO',
     fact: `Un unico palazzo curvo di nove piani attorno al Parco Angelo Musco: il più riconoscibile di Serpentara 2, la sua popolazione gli è molto affezionata. È ERRONEAMENTE creduto il centro di Serpentara.`,
     game: { type: 'arco', name: 'L\'arco', desc: '75 secondi per accendere i cinque bersagli ad arco. Finito un giro, si ricomincia.', stars: [1400, 2600, 3800] } },
 ];
-PLACES.forEach((p) => { p.court.yaw = p.court.dir * D; });
+const AT = {
+  santugo: { x: -105, z: 6, b: 'relation/5939082' }, pacinotti: { x: -96, z: 92, b: 'way/336026935' }, betulle: { x: -585, z: -338 },
+  mercato: { x: 159, z: -154, b: 'relation/12039637' }, heaven: { x: 83, z: -116 }, ferrovia: { x: -768, z: -120 }, labia: { x: 287, z: -373 },
+  ma: { x: 573, z: 20, b: 'way/336025105' }, semicerchio: { x: 400, z: -104, b: 'way/336024657' },
+};
+PLACES.forEach((p) => { p.court.yaw = p.court.dir * D; p.at = AT[p.id]; });
 export const placeIndex = (id) => PLACES.findIndex((p) => p.id === id);

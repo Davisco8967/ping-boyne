@@ -48,7 +48,7 @@ export const ITEMS = [
   I('skin:jade', 'Mattone', 'c', { champ: 'greta' }, 'Un muro di mattoni, come al Pacinotti, con la luce tra uno e l\'altro.'),
   I('skin:lime', 'Betulla', 'r', { champ: 'sara' }, 'Corteccia bianca con i segni neri, come al parco.'),
   I('skin:violet', 'Tetti del mercato', 'r', { champ: 'kenji' }, 'Il profilo dei tetti del mercato, che scorre piano.'),
-  I('skin:venom', 'Veleno', 'r', { price: 750 }, 'Verde acido che cola goccia dopo goccia.'),
+  I('skin:venom', 'Vernice', 'r', { price: 750 }, 'Vernice fluo che cola goccia dopo goccia, come un murale ancora fresco.'),
   I('skin:gold', 'Insegna', 'r', { champ: 'bruno' }, 'Un\'insegna al neon che ogni tanto sfarfalla.'),
   I('skin:steel', 'Binario', 'e', { champ: 'nico' }, 'I binari scorrono sotto i fari di un treno.'),
   I('skin:rose', 'Palcoscenico', 'e', { champ: 'mira' }, 'Quattro fari da teatro che si muovono sulla gomma.'),
@@ -57,10 +57,10 @@ export const ITEMS = [
   I('skin:holo', 'Ologramma', 'e', { price: 3200 }, 'Cambia colore a seconda di come la inclini.'),
   I('skin:asfalto', 'Asfalto rovente', 'e', { feat: 'kmh' }, 'Asfalto crepato, con la lava che si vede sotto.'),
   I('skin:prism', 'Semicerchio', 'l', { champ: 'viktor' }, 'Nove piani accesi, come il palazzo, con schegge di neon attorno.'),
-  I('skin:vipera', 'Vipera', 'l', { feat: 'palS1' }, 'Squame in rilievo e punte su tutto il bordo.'),
+  I('skin:vipera', 'Corazza', 'l', { feat: 'palS1' }, 'Placche esagonali con la luce che corre nelle fessure, e punte su tutto il bordo.'),
   I('skin:notte', 'Notte d\'agosto', 'l', { feat: 'stars27' }, 'Un cielo pieno di stelle che gira lentamente.'),
   I('skin:oro', 'Oro zecchino', 'l', { feat: 'cup3' }, 'Oro liquido con una corona di raggi.'),
-  I('skin:basilisco', 'Basilisco', 'm', { feat: 'viktor0' }, 'Squame verdi e un occhio che ogni tanto si apre.'),
+  I('skin:basilisco', 'Reattore', 'm', { feat: 'viktor0' }, 'Tre anelli che girano attorno a un nucleo acceso. Ogni tanto scarica.'),
   I('skin:zero', 'Punto zero', 'm', { feat: 'palAll' }, 'Un buco nero che piega la luce tutto intorno.'),
   I('aura:base', 'Nessuna', 'c', { free: true }, 'Solo la racchetta, senza niente attorno.'),
   I('aura:anello', 'Anello', 'c', { price: 300 }, 'Un filo di luce che oscilla attorno alla paletta.'),
@@ -68,12 +68,12 @@ export const ITEMS = [
   I('aura:orbita', 'Orbita', 'e', { feat: 'rally40' }, 'Tre satelliti che le girano attorno.'),
   I('aura:fiamme', 'Fiamme', 'e', { feat: 'back5' }, 'Il fuoco segue tutto il bordo della racchetta.'),
   I('aura:fulmini', 'Tempesta', 'l', { feat: 'perf5' }, 'Scariche elettriche che saltano da un lato all\'altro.'),
-  I('aura:serpi', 'Due serpi', 'l', { feat: 'mini27' }, 'Due serpenti di luce che salgono dal manico.'),
+  I('aura:serpi', 'Vortice', 'l', { feat: 'mini27' }, 'Bracci di luce che girano attorno alla racchetta come una galassia.'),
   I('aura:corona', 'Corona della Serpentara', 'm', { feat: 'pal300' }, 'Una corona di luce sopra la racchetta. È la più difficile da avere.'),
   I('trail:base', 'Classica', 'c', { free: true }, 'La scia normale, colorata in base all\'effetto.'), I('trail:cometa', 'Cometa', 'c', { feat: 'rally10' }, 'Una coda larga e piena.'),
   I('trail:doppia', 'Doppia', 'r', { price: 600 }, 'Due nastri che corrono paralleli.'), I('trail:scintille', 'Scintille', 'r', { price: 800 }, 'La palla lascia cadere scintille.'),
   I('trail:pixel', 'Pixel', 'r', { feat: 'rally20' }, 'Quadretti che restano un attimo in aria, come nei vecchi videogiochi.'),
-  I('trail:serpente', 'Serpente', 'e', { series: 'luoghi' }, 'La scia ondeggia come una biscia.'),
+  I('trail:serpente', 'Onda', 'e', { series: 'luoghi' }, 'La scia ondeggia come un segnale radio.'),
   I('trail:treno', 'Treno notturno', 'e', { feat: 'treno' }, 'Vagoni con i finestrini accesi dietro la palla.'),
   I('trail:fulmine', 'Fulmine', 'e', { price: 2400 }, 'Una saetta che cambia forma di continuo.'),
   I('trail:spettro', 'Spettro', 'l', { feat: 'rally75' }, 'Tutti i colori dell\'arcobaleno, uno dietro l\'altro.'),
@@ -85,7 +85,7 @@ export const ITEMS = [
   I('table:base', 'Del luogo', 'c', { free: true, v: '' }, 'Ogni campo ha il suo colore.'), I('table:torneo', 'Blu torneo', 'c', { price: 100 }, 'Il blu dei tavoli da gara.'), I('table:verde', 'Verde classico', 'c', { price: 150 }, 'Il verde dei tavoli da oratorio.'),
   I('table:griglia', 'Griglia', 'r', { price: 700 }, 'Una griglia di luce su fondo scuro.'), I('table:cemento', 'Cemento', 'e', { series: 'palazzi' }, 'Cemento a vista, con la luce che passa dalle crepe.'),
   I('table:circuito', 'Circuito', 'e', { price: 2200 }, 'Il tavolo sembra una scheda elettronica.'),
-  I('table:semi', 'Il Semicerchio', 'l', { feat: 'semi' }, 'Il palazzo curvo e il suo parco, in oro, su tutte e due le metà del tavolo.'),
+  I('table:semi', 'Il Semicerchio', 'l', { feat: 'semi' }, 'Il palazzo curvo e il suo parco, su tutte e due le metà del tavolo.'),
   I('table:mappa', 'La mappa', 'l', { feat: 'palS2' }, 'Le vie della Serpentara disegnate al neon sul tavolo.'),
   I('joy:base', 'Onda', 'c', { free: true, v: 'onda' }, 'Cerchi di luce che si allargano sul tavolo.'), I('joy:fuochi', 'Fuochi', 'r', { price: 500 }, 'Fuochi d\'artificio sopra il campo.'), I('joy:serpe', 'Spirale', 'r', { price: 600 }, 'Una spirale di scintille che sale dal tavolo.'),
   I('joy:acuto', 'Acuto', 'e', { series: 'voci' }, 'Cerchi che si aprono uno dopo l\'altro, come una nota tenuta.'), I('joy:sipario', 'Sipario', 'e', { series: 'scena' }, 'Coriandoli colorati, come a fine spettacolo.'), I('joy:tuono', 'Tuono', 'e', { price: 2600 }, 'Quattro saette sul campo.'),
@@ -448,7 +448,6 @@ export const owns = (id) => state.pal[id] !== undefined;
 export const palStars = (id) => state.pal[id] || 0;
 export const palCount = () => Object.keys(state.pal).length;
 export const semiCount = () => SEMICERCHIO.filter((p) => owns(p.id)).length;
-export const SEMI_TOK = 300;
 export const palFloors = () => Object.keys(state.pal).reduce((a, k) => a + palazzoById(k).piani, 0);
 export const streetCount = (via) => onStreet(via).filter((p) => owns(p.id)).length;
 // home = scegli casa (nessun palazzo ancora), mine, open (attaccabile), far, off
@@ -473,7 +472,6 @@ export function palDone(id, won, opp, r = {}) {
   // via completata
   const n = onStreet(p.via).length;
   if (out.first && n > 1 && streetCount(p.via) === n) { out.street = p.via; out.streetTok = 20 + n * 10; grant(r, 40, out.streetTok); }
-  if (out.first && p.semi && semiCount() === SEMICERCHIO.length) { out.semi = SEMI_TOK; grant(r, 120, SEMI_TOK); }
   bump('pal', out.first ? 1 : 0, r); checkFeats(r); save();
   return out;
 }
