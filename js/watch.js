@@ -44,6 +44,7 @@ export class Watch extends Game {
         this.hooks.point && this.hooks.point(m.w, Object.hasOwn(REASONS, m.r) ? REASONS[m.r] : '', this.score);
         return;
       }
+      case 'emo': if (m.p === 0 || m.p === 1) this.hooks.emote && this.hooks.emote(m.p, m.k | 0); return;
       case 'pads':
         if (!vec(m.a, 3) || !vec(m.b, 3)) return;
         this.padTgt[0] = m.a; this.padTgt[1] = m.b;

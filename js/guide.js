@@ -94,7 +94,7 @@ export const MODES_GUIDE = [
   ] },
   { g: 'Con chi trovi', l: [
     M('rapida', 'Partita rapida', 'Ti trova un avversario da sola. È classificata: se vinci sali, se perdi scendi.', 'Punti in classifica, dal Bronzo in su.', 'online', 'Vai online'),
-    M('guarda', 'Guarda una partita', 'Nella pagina Online ci sono le partite in corso: puoi entrare come spettatore e mandare reazioni.', '', 'online'),
+    M('guarda', 'Guarda una partita', 'Nella pagina Online ci sono le partite in corso: tocchi Guarda e la segui dal vivo.', '', 'online'),
   ] },
 ];
 const GEST = [

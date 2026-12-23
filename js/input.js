@@ -74,7 +74,7 @@ export class Input {
     el.addEventListener('touchmove', (e) => this.touch(e, false), { passive: false });
     const touchEnd = (e, cancel) => {
       if (!this.enabled) return;
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
       for (const t of e.changedTouches) {
         if (this.aim && this.aim.src === 'touch' && this.aim.id === t.identifier) {
           if (cancel) this.aim = null; else this.releaseAim();
@@ -171,7 +171,7 @@ export class Input {
   // pollice); un tocco veloce altrove fa il servizio base.
   touch(e, start) {
     if (!this.enabled) return;
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     this.mode = 'touch';
     for (const t of e.changedTouches) {
       if (start) {

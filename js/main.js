@@ -229,6 +229,7 @@ function renderRank() {
 function renderRooms({ open, live }) {
   $('openList').innerHTML = open.length ? open.map((r) => `<div class="room"><span class="who">${tierHtml(r.r | 0)} ${esc(String(r.name || '').slice(0, 14))}<small>${r.r | 0} · ${r.arcade ? 'Arcade' : 'Classica'}</small></span><button class="line" data-join="${esc(r.code)}">Gioca</button></div>`).join('')
     : '<p class="empty">Nessuna partita in attesa: creane una!</p>';
+  live = live.filter((r) => r.names && r.names[0] && r.names[1] && r.names[1] !== '…');   // la partita sta ancora cominciando
   $('liveList').innerHTML = live.length ? live.map((r) => { const n = (r.names || []).map((x) => esc(String(x).slice(0, 14))); const sc = r.score || [0, 0];
     return `<div class="room"><span class="who">${n[0] || '?'} <b>${sc[0] | 0}-${sc[1] | 0}</b> ${n[1] || '?'}<small>${r.w ? '👁 ' + (r.w | 0) : ''}</small></span><button class="line" data-watch="${esc(r.code)}">Guarda</button></div>`; }).join('')
     : '<p class="empty">Nessuna partita in corso.</p>';
@@ -339,7 +340,7 @@ function showEmote(p, k) {
   if (!game) return;
   const pd = game.pads[p];
   floatText(EMOTES[k] || '👍', pd.x, pd.y + 0.35, pd.z, 'emote ' + (p === game.me ? 'mine' : 'theirs'));
-  A.play('emote');
+  A.play('emote'); if (game.streamOut) game.streamOut({ t: 'emo', p, k });   // la vede anche chi guarda
 }
 let lastEmote = 0;
 function sendEmote(k) {
@@ -362,7 +363,7 @@ const TRAIN_HINT = { allenamento: 'Rispondi e colpisci i bersagli', bersagli: 'C
   banchi: 'Accendi tutti i banchi: taglio per i vicini, topspin per i lontani', arco: 'Accendi tutto il semicerchio', precisione: 'Più vicino al centro, più punti', smash: 'Palla alta: spingi forte in avanti', muro: 'La palla torna sempre: tienila in gioco', treno: 'Ogni palla arriva un po\' prima' };
 const hooks = {
   step: (k, skip) => { A.play('milestone'); if (STEPS[k]) banner(skip ? 'Ci torni dopo' : 'Ottimo', STEPS[k].title, 1.6); Guide.coach(game); },
-  wrong: (t) => Guide.coach(game, t),
+  wrong: (t) => Guide.coach(game, t), emote: (p, k) => showEmote(p, k),
   state: () => { if (game && game.mode === 'watch') { $('name0').textContent = game.names[0]; $('name1').textContent = game.names[1]; updateScore(); } },
   sound: (t, v, d) => { A.play(t, v, d); rec.event(t, v, d); },
   fx: (t, d) => {
@@ -413,6 +414,7 @@ const hooks = {
   point: (w, reason) => {
     if (game.mode === 'watch') { banner(`Punto per ${game.names[w]}`, reason); A.play('point'); updateScore(); return; }
     const mine = w === game.me;
+    if (game.mode === 'online' && game.ranked && game.rankStarted && begun()) startRanked(opInfo);   // da qui in poi andarsene vale una sconfitta
     game.low = Math.max(game.low || 0, game.score[1 - game.me] - game.score[game.me]);
     banner(mine ? 'Punto per te!' : `Punto per ${opLabel()}`, reason);
     A.play(mine ? 'point' : 'lost');
@@ -849,7 +851,7 @@ function leave(toRoom) {
   // chi esce da una partita della stanza esce dalla stanza; chi guardava torna alla stanza
   if (toRoom !== true && game && game.room) { if (game.mode === 'watch') toRoom = true; else { Ro.leaveRoom(); return; } }
   // uscire da una classificata a metà vale come sconfitta
-  if (game && game.mode === 'online' && game.ranked && game.rankStarted && game.phase !== 'over') rankResult(false);
+  if (game && game.mode === 'online' && game.ranked && game.rankStarted && game.phase !== 'over' && begun()) rankResult(false);
   clearResume();
   stopWatching();
   clearInterval(netTimer); netTimer = null;
@@ -880,7 +882,7 @@ function leave(toRoom) {
 function opponentLeft() {
   if (!game || game.mode !== 'online') return;
   if (game.room) { if (game.phase !== 'over') { Ro.current().report(game.room, Ro.current().id, game.score); banner(`${opName} è uscito`, 'Il punto va a te', 1.6); } return; }
-  const ranked = game.ranked && game.rankStarted && game.phase !== 'over';
+  const ranked = game.ranked && game.rankStarted && game.phase !== 'over' && begun();
   clearResume();
   clearInterval(netTimer); netTimer = null;
   setHidden('netWait', true);
@@ -921,7 +923,7 @@ function connectionLost() {
 function rematch(g) {
   game.gameNo = g;
   game.reset(g % 2);
-  if (game.mode === 'online' && game.ranked) { startRanked(opInfo); game.rankStarted = true; Ladder.start(gameKey(), myName()); }
+  if (game.mode === 'online' && game.ranked) { game.rankStarted = true; Ladder.start(gameKey(), myName()); }
   saveResume();
   readyMe = readyOp = -1;
   $('end').hidden = true;
@@ -1062,7 +1064,7 @@ function onLinkMessage(m) {
       noteOpponent(opInfo);
       $('name1').textContent = opName;
       if (game.me === 1) { game.arcade = !!m.arcade; game.ranked = !!m.ranked; }   // vale la scelta di chi ha creato la partita
-      if (game.ranked && !game.rankStarted) { startRanked(opInfo); game.rankStarted = true; Ladder.start(gameKey(), myName()); }
+      if (game.ranked && !game.rankStarted) { game.rankStarted = true; Ladder.start(gameKey(), myName()); }
       updateScore();
       if (m.resume && !game.resumed) sendSync();
       else banner(`${opName} è in partita`, `${game.ranked ? 'Classificata · ' + Math.round(opInfo.rating) + ' punti · ' : ''}${game.arcade ? 'regole Arcade' : 'regole classiche'}`, 1.8);
@@ -1152,7 +1154,7 @@ function offerResume() {
 }
 async function resumeMatch(r) {
   audioOn();
-  $('onlineBtns').hidden = true;
+  showMenuPage('menuOnline'); $('onlineBtns').hidden = true;
   status('Rientro nella partita…');
   try {
     let l;
@@ -1169,13 +1171,14 @@ async function resumeMatch(r) {
     opName = r.opName; $('name1').textContent = opName;
   } catch (e) {
     resetOnlineUi();
-    status(e.message || 'Non è stato possibile rientrare.', true);
-    clearResume();
+    if (link) { link.close(); link = null; }
+    showMenuPage('menuMain'); toast('Non sono riuscito a rientrare. Riprova subito.'); offerResume();   // finché c'è tempo si può riprovare
   }
 }
 
 // ------------------------------------------------------------ classificata
 const gameKey = () => `${link ? link.code : game.code || ''}-${game.gameNo}`;
+const begun = () => game.score[0] + game.score[1] > 0;   // sullo 0 a 0 si può uscire senza conseguenze
 function rankResult(won) {
   if (!game || !game.rankStarted) return null;
   game.rankStarted = false;

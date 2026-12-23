@@ -734,3 +734,9 @@ body.roofing .overlay.menu { background: linear-gradient(90deg, rgba(3, 2, 10, .
 .gm { padding: 10px 0 12px; border-bottom: 1px solid var(--line); } .gm b { font-size: 15.5px; color: #fff; } .gm p { margin: 3px 0 0; font-size: 14px; line-height: 1.5; } .gm .gw { color: var(--venom); } .gm button { margin-top: 8px; padding: 7px 14px; font-size: 13px; min-height: 36px; }
 @media (max-width: 620px) { .gests { grid-template-columns: 1fr; } } @media (prefers-reduced-motion: reduce) { .ges i, .ges u { animation: none; } }
 .wide.online small { display: block; margin: 2px 0 0; }
+.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two > section { min-width: 0; } .join input { min-width: 0; }
+@media (max-width: 760px) { .two { grid-template-columns: minmax(0, 1fr); } #menuOnline #onlineBtns button { flex-direction: column; gap: 2px; } }
+.ph span { white-space: nowrap; } .ph i { flex: 1 1 auto; min-width: 0; } .ph u { flex: 0 1 14px; } .ph .link { white-space: nowrap; }
+@media (max-width: 760px) { #onlineBtns button { display: flex; align-items: center; justify-content: center; } }
+@media (orientation: landscape) and (max-height: 500px) { body.roofing .overlay.menu { justify-content: flex-start; align-items: flex-start; } body.roofing #menuRoof { width: 54vw; max-width: 54vw; margin: 0; } }
+#hubCredit { z-index: 2; background: rgba(5, 4, 16, .82); padding: 2px 6px; }

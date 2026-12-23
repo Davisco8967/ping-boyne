@@ -7,9 +7,9 @@ intitolate le vie. Scritto da zero in HTML, CSS e JavaScript con
 [Three.js](https://threejs.org/), senza passaggi di compilazione. Si può installare come app
 (PWA) e funziona anche senza rete.
 
-**Online spento per ora.** Il codice dell'online (partita rapida, stanze, spettatori,
-classificate) è ancora nel progetto ma non compare nel menu e i link d'invito non partono
-(`ONLINE = false` in `js/main.js`): tornerà quando ci sarà il server del gioco.
+Online ci sono stanze da 2 a 8 persone con cinque modalità, partita rapida classificata e
+spettatori. Funziona subito con server pubblici gratuiti; con un server Cloudflare proprio
+(cartella `server/`) diventa più solido e si accende la classifica di tutti.
 
 ## Mappa del quartiere
 
@@ -53,11 +53,11 @@ Tutto in `js/progress.js`, salvato sul dispositivo (`serpentara-progress`; i cam
 stanno nel profilo). I dati rovinati si ripuliscono all'avvio.
 
 - **Livello** da esperienza e **gettoni**: si guadagnano solo giocando. Nessun acquisto e
-  nessuna estrazione: i 71 oggetti della **Collezione** (racchette, aure, scie, palline, tavoli,
+  nessuna estrazione: i 78 oggetti della **Collezione** (racchette, aure, scie, palline, tavoli,
   esultanze, titoli) hanno un prezzo fisso o una condizione dichiarata.
 - **Rarità progressive**: comune, rara (dal livello 6), epica (14), leggendaria (24), mitica (35).
   Una racchetta nuova è spenta e si accende vincendo con lei (forme I, II, III).
-- **Imprese**: 33 obiettivi, ognuno sblocca un oggetto che non si compra.
+- **Imprese**: 40 obiettivi, ognuno sblocca un oggetto che non si compra.
 - **Album** (`js/album.js`): 14 luoghi, 10 palazzi, 16 voci, 16 attori. Luoghi e palazzi dal
   registro della mappa; date e notizie sugli artisti verificate sulle voci di Wikipedia in
   italiano. Ogni serie completa sblocca un oggetto.
@@ -91,7 +91,14 @@ compare un avviso e tutto riparte da solo; dopo 6 secondi c'è il pulsante per r
 - **Mini-giochi** (`js/training.js`), uno per luogo: Bersagli, Il muro, Precisione, I banchi,
   Gara di smash, Treno in corsa, Gli angoli, Le corsie, L'arco. Le soglie delle stelle sono
   tarate con giocatori simulati di tre livelli.
-- **Primi passi**: cinque colpi in un minuto, proposti a chi apre il gioco la prima volta.
+- **Primi passi**: sette lezioni (rispondere, mirare, topspin, taglio, effetto, schiacciata,
+  servizio) con il gesto animato e un consiglio quando il colpo è un altro.
+- **Per cominciare** (`js/guide.js`): sette tappe nel menu che fanno conoscere il gioco, una alla
+  volta, con 20 gettoni ciascuna. Nelle prime partite un consiglio spiega perché si è perso il punto.
+- **Come funziona**: guida a colpi, modalità e premi, con i pulsanti per provarli.
+- **Il tuo tetto** (`js/roof.js`, `js/decor.js`): il palazzo scelto come casa è un campo da
+  arredare con 10 pezzi, con una regola della casa a scelta. La **serata sul tetto** è una serie di
+  ospiti sempre più forti a 3 punti; si può anche invitare qualcuno in una stanza su quel tetto.
 - **Allenamento**: 60 secondi di bersagli, con il record.
 
 **Colpo perfetto**: palla presa al centro della racchetta, nel punto più alto del
@@ -226,7 +233,8 @@ Nessun file audio: tutto è sintetizzato dal gioco.
 - **Posizione**: il suono arriva da destra o da sinistra, più piano e con più eco quando è
   dalla parte dell'avversario; riverbero del palazzetto.
 - Jingle per punti, vittoria e sconfitta, suoni dell'interfaccia, conto alla rovescia.
-- **Musica elettronica generativa**, discreta, che si intensifica con lo scambio.
+- **Musica generativa a strati** che segue la partita: batteria, basso e arpeggi entrano
+  quando lo scambio si allunga, la tensione sale sui punti decisivi, ogni zona ha un'atmosfera.
 - Volumi separati per effetti e musica (impostazioni e menu di pausa).
 
 ## Grafica
@@ -260,18 +268,25 @@ Prestazioni:
 
 ## Online
 
+- **Stanze** (`js/party.js` regole, `js/room.js` stato condiviso, `js/roomui.js` schermata): da 2 a
+  8 persone con un codice di 5 lettere o un link. Cinque modalità:
+  - **Uno contro uno**, col conto delle partite vinte;
+  - **Re del tavolo** (da 3): chi vince resta, vince chi arriva a 5 partite;
+  - **Derby dei palazzi**: Serpentara 1 contro Serpentara 2, ogni partita vale un palazzo;
+  - **Torneo tra amici** (3-8): tabellone a eliminazione, chi è fuori guarda;
+  - **Gara a mini-giochi**: tutti insieme con le stesse palle, tre prove da 100 secondi al massimo.
+
+  Se chi ha creato la stanza esce, la guida passa a un altro e si continua.
 - **Partita rapida**: ti abbina a un altro giocatore che sta cercando in quel momento.
-- **Crea partita**: un codice di 5 lettere o un link da mandare a un amico (sul telefono si
-  apre la condivisione).
+- **Apri una partita**: compare nell'elenco e si comincia appena entra qualcuno.
 - I due giocatori vedono i nomi scelti; valgono le regole (Classica o Arcade) di chi crea
   la partita. Tasti **1-4** (o il pulsante ☺ sul telefono) per mandare una reazione 👍 🔥 😮 🤝.
 - La rivincita parte quando la vogliono tutti e due.
 - Indicatore della connessione (verde, giallo, rosso).
-- **Classificata**: partita rapida e partite pubbliche valgono punti (tipo Elo, si parte da
-  1000; fasce Bronzo, Argento, Oro, Platino, Diamante). Chi abbandona a metà perde come se
-  avesse perso. Con un amico (codice privato) è amichevole. La **Classifica** mostra te e i
-  giocatori che hai incontrato, con le ultime partite. Per ora i punti sono salvati sul
-  dispositivo; con un server proprio diventerà una classifica mondiale.
+- **Classificata**: partita rapida e partite aperte valgono punti (tipo Elo, si parte da
+  1000; fasce Bronzo, Argento, Oro, Platino, Diamante). Da quando si gioca il primo punto, chi
+  abbandona perde. Nelle stanze è amichevole. Senza server proprio i punti restano sul
+  dispositivo; con il server la classifica è di tutti (`js/ladder.js`).
 - **Partite aperte e spettatori**: la lista mostra chi aspetta un avversario (pubbliche) e
   le partite in corso; **Guarda** apre la partita da spettatore con un'inquadratura
   televisiva (anche con il link `?watch=CODICE`). I giocatori vedono quanti spettatori ci sono.
@@ -284,9 +299,6 @@ Prestazioni:
   tornata la partita finisce come "Connessione persa" (senza dare la vittoria a nessuno
   dei due per errore).
 
-
-1. Un giocatore preme **Crea partita** e manda il codice (o il link) all'amico.
-2. L'amico inserisce il codice e preme **Entra**.
 
 Come funziona:
 
@@ -303,15 +315,14 @@ Come funziona:
   un po' più di ritardo.
 - **Nessun messaggio perso**: colpi, punti, rivincita e rientro hanno un numero
   progressivo, vengono confermati da chi li riceve e ritrasmessi finché non arriva la
-  conferma (`js/reliable.js`); chi riceve li usa una volta sola e in ordine. Prima un solo
-  messaggio perso bloccava la partita; in simulazione ora reggono anche il 20% di messaggi
-  persi.
+  conferma (`js/reliable.js`); chi riceve li usa una volta sola e in ordine. In simulazione
+  regge anche il 20% di messaggi persi.
 - Ogni server che cade viene ricollegato da solo (attese crescenti, al massimo 5 s durante
   la partita; subito quando il dispositivo torna in rete). Una connessione "morta" che il
   browser non segnala viene riconosciuta in 20 s. Se la connessione diretta si interrompe,
   la partita continua via server e chi ospita la ricrea.
 - Stanze, lista partite e partita rapida hanno la versione del protocollo nel nome
-  (`pingboyne/v3/`): giocatori con versioni incompatibili non si incontrano.
+  (`serpentara/v4/`): giocatori con versioni incompatibili non si incontrano.
 - Ogni giocatore calcola i propri colpi. Chi deve rispondere alla pallina decide se l'ha
   presa o se il punto è finito, e lo comunica all'altro: il punteggio è sempre uguale sui
   due schermi.
@@ -370,6 +381,11 @@ link d'invito.
 - `js/audio.js`: suoni sintetizzati, riverbero, musica generativa
 - `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC), partita rapida, lista
   partite, trasmissione per gli spettatori, rientro, ricollegamento automatico
+- `js/party.js`, `js/room.js`, `js/roomui.js`: stanze e modalità di gruppo
+- `js/ladder.js`, `js/server.js`: classifica di tutti e indirizzo del server (vuoto = server pubblici)
+- `server/`: server Cloudflare e istruzioni per accenderlo
+- `js/guide.js`: percorso per cominciare, lezioni, consigli e guida
+- `js/roof.js`, `js/decor.js`: il tuo tetto e gli arredi
 - `js/reliable.js`: consegna garantita dei messaggi importanti (conferme e ritrasmissioni)
 - `js/watch.js`: modalità spettatore
 - `js/profile.js`: profilo, punti delle classificate, carriera, racchette
