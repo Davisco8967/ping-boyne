@@ -2,6 +2,7 @@
 // tabellone, classifica, conto alla rovescia. Le partite vere le fa partire
 // main.js con le funzioni che passa qui (ctx).
 
+import { gameUrl } from './site.js';
 import { nameTag, isCreator, CREA } from './names.js';
 import { MODES, KING_GOAL, RACES } from './party.js';
 import { PLACES } from './places.js';
@@ -58,7 +59,7 @@ export function leaveRoom() { closeRoom(false); keep(); ctx.stop(); ctx.show('me
 
 async function invite() {
   if (!room) return;
-  const u = new URL(location.href), b = u.searchParams.get('broker'); u.search = ''; u.hash = ''; u.searchParams.set('stanza', room.code); if (b) u.searchParams.set('broker', b);
+  const u = gameUrl(), b = new URLSearchParams(location.search).get('broker'); u.searchParams.set('stanza', room.code); if (b) u.searchParams.set('broker', b);
   const url = u.toString(), text = `Vieni a giocare a Serpentara Smash. Codice stanza: ${room.code}`;
   if (navigator.share && ctx.touch) { try { await navigator.share({ title: 'Serpentara Smash', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); ctx.toast('Link copiato: mandalo ai tuoi amici'); } catch (e) { ctx.toast(`Codice stanza: ${room.code}`); }

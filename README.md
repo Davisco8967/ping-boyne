@@ -141,6 +141,10 @@ clic su `index.html` non parte, perché usa i moduli JavaScript.
    cartella `/ (root)`.
 3. Dopo un minuto il gioco è su `https://<utente>.github.io/<nome-repository>/`.
 
+L'indirizzo da mandare in giro è **https://davisco8967.github.io/serpentara-smash/**. Inviti, sfide,
+anteprime e codici regalo usano sempre quello (`js/site.js`, `index.html`, `server/admin.html`): con un
+dominio proprio si cambia lì.
+
 ### Provarlo sul proprio computer
 
 ```bash

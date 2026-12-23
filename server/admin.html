@@ -283,7 +283,9 @@ async function giftMany(was) {
 }
 
 // ------------------------------------------------------------ codici regalo
-const link = (c) => `${location.origin}/#regalo=${c}`, spell = (c) => (c.length === 10 && /^[A-HJ-NP-Z2-9]+$/.test(c) ? `${c.slice(0, 5)}-${c.slice(5)}` : c);
+// il link da mandare: quello del gioco, non quello tecnico del server
+const SITE = /\.workers\.dev$/.test(location.hostname) ? 'https://davisco8967.github.io/serpentara-smash/' : location.origin + '/';
+const link = (c) => `${SITE}#regalo=${c}`, spell = (c) => (c.length === 10 && /^[A-HJ-NP-Z2-9]+$/.test(c) ? `${c.slice(0, 5)}-${c.slice(5)}` : c);
 const copy = async (t, m) => { try { await navigator.clipboard.writeText(t); toast(m); } catch (e) { toast('Non riesco a copiare: tieni premuto sul testo', true); } };
 let C = [], M = [];
 const stateOf = (c) => (c.off ? 'fermo' : c.exp && c.exp < Date.now() ? 'scaduto' : c.max && c.used >= c.max ? 'finito' : '');

@@ -10,7 +10,9 @@ cominciare e non chiede una carta.
    GitHub. Autorizza Cloudflare e scegli `serpentara-smash`.
 3. Lascia tutto com'è (`wrangler.toml` contiene già le impostazioni, il comando di pubblicazione è
    `npx wrangler deploy`) e conferma. Dopo un minuto il gioco è su
-   `https://serpentara-smash.<tuo-nome>.workers.dev`.
+   `https://serpentara-smash.<tuo-nome>.workers.dev`. È l'indirizzo tecnico del server e del pannello:
+   ai giocatori si manda quello del gioco (`js/site.js`). Chi apre questo per la prima volta ci viene
+   portato da solo; chi ha già qui i suoi progressi resta.
 
 Da quel momento ogni modifica al branch principale su GitHub si pubblica da sola.
 

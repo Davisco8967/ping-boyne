@@ -2,6 +2,7 @@
 // salvare la chiave, collegare un altro dispositivo, richieste, inviti,
 // classifica, blocchi e segnalazioni. Tutto spento se il server non c'è.
 
+import { gameUrl } from './site.js';
 import * as Acc from './account.js';
 import { nameError, tidy, nameTag, isCreator, CREA } from './names.js';
 import { qrSvg } from './qr.js';
@@ -128,7 +129,7 @@ async function newCode() { const r = await Acc.api('codice'); code = { v: r.code
 
 function accountHtml(a) {
   const i = Acc.info(), dev = i ? i.devices : [], card = (t, p, b) => `<section class="acard"><div><b>${t}</b><p>${p}</p></div>${b}</section>`;
-  const link = `${location.origin}${location.pathname}#entra=${code ? code.v : ''}`;
+  const link = `${gameUrl()}#entra=${code ? code.v : ''}`;
   return `<div class="acc full"><div class="ahead">${ctx.tier(profile.rating)}<div><h3>${esc(a.name)}</h3><small>${profile.rating} punti, ${tierOf(profile.rating).name}${i && i.pos ? ` · ${i.pos}º in classifica` : ''}</small></div><button class="line" data-a="nome">Cambia nome</button></div>
   ${i && i.ban ? `<p class="awarn">Questo account è sospeso ${i.until ? `fino al ${new Date(i.until).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}` : 'e non può giocare online'}${i.why ? `. Motivo: ${esc(i.why.toLowerCase())}` : ''}. Il resto del gioco funziona come sempre.</p>` : ''}
   ${i && i.review ? '<p class="awarn">Il tuo punteggio è in verifica: alcune partite sono sembrate strane al server. Intanto puoi giocare, ma i punti non cambiano.</p>' : ''}

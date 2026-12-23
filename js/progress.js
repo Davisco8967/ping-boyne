@@ -5,6 +5,7 @@
 // Niente acquisti e niente estrazioni a pagamento: i gettoni si guadagnano
 // giocando e ogni oggetto ha un prezzo fisso o una condizione dichiarata.
 
+import { gameUrl } from './site.js';
 import { profile, save as saveProfile } from './profile.js';
 import { PLACES } from './places.js';
 import { CARDS, SERIES, cardById } from './album.js';
@@ -516,7 +517,7 @@ export function palDone(id, won, opp, r = {}) {
 // ------------------------------------------------------------------ sfida via link
 // ?sfida=indice.seme.punti.nome — stesso mini-gioco e stesse palle.
 export function duelLink(i, seed, score, name) {
-  const u = new URL(location.href); u.search = ''; u.hash = '';
+  const u = gameUrl();
   u.searchParams.set('sfida', [i, seed.toString(36), score, name.replace(/[.]/g, ' ').slice(0, 14)].join('.'));
   return u.toString();
 }

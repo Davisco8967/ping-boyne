@@ -1,5 +1,6 @@
 // Serpentara Smash — interfaccia: menu, HUD, pausa, replay, collegamento online.
 
+import { gameUrl } from './site.js';          // per primo: può mandare all'indirizzo giusto
 import { nameTag, isCreator } from './names.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
@@ -34,7 +35,7 @@ import * as Pr from './progress.js';
 import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '2.5';
+const VERSION = '2.5.1';
 // con il server del gioco (server.js) o senza: stesse funzioni, si sceglie qui
 const SRV = Acc.on, { hostRoom, joinRoom, quickMatch, watchLobby, watchRoom } = SRV ? On : Net, { normCode } = Net;
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
@@ -1388,8 +1389,7 @@ $('btnCancel').addEventListener('click', () => {
 });
 $('btnCopy').addEventListener('click', async () => {
   if (!hosting) return;
-  const u = new URL(location.href);
-  u.search = '';
+  const u = gameUrl();
   u.searchParams.set('join', hosting.code);
   const b = new URLSearchParams(location.search).get('broker');
   if (b) u.searchParams.set('broker', b);
