@@ -47,6 +47,9 @@ bisogna premere **Deploy**.
 - **Account sviluppatore**: si assegna e si toglie dalla scheda di un giocatore. Nel suo Profilo compare
   una modalità prova con tutto sbloccato, separata dai progressi veri, e i comandi per le partite contro il
   computer. Online valgono le regole di tutti: le sue partite non contano e non compare in classifica.
+- **Creatore**: un solo account, segnato dalla scheda del giocatore (in fondo, *Altro*). Il suo nome
+  compare in oro con l'etichetta in tutto il gioco, ha gli oggetti d'autore, e nessun altro può prendere
+  quel nome o uno che gli somiglia. L'etichetta è legata all'account: chi copia il nome non la ottiene.
 - **Regali**: gettoni, esperienza e oggetti, senza limiti. Si mandano a una persona, a più persone o a tutto
   un gruppo (tutti, attivi, collegati), oppure si crea un codice. Gli oggetti *d'autore* (in cima alla lista)
   si possono avere solo così: chi se li mette da solo non riesce a mostrarli agli altri, il server li
@@ -82,6 +85,7 @@ Il gioco è su `http://localhost:8787`. Per moderare in prova, metti `ADMIN_KEY=
 - `stanza.js` (**Stanza**, una per gruppo): applica le regole di `js/party.js`; i risultati arrivano
   dai tavoli, non dai giocatori.
 - `admin.html`: il pannello. `regia.js`: quello che si può fare da lì. `regali.js`: codici e regali.
+  `doni.js`: regali tra amici, tolti a chi regala e consegnati nello stesso istante.
   `giorno.js`: la classifica della sfida del giorno, rigiocata con `js/replay.js`.
 - `util.js`: pezzi comuni.
 
@@ -95,7 +99,7 @@ I tre oggetti sono Durable Object: quando nessuno parla dormono e non consumano.
 | Impronta (hash) della chiave e dei dispositivi collegati, tipo di dispositivo | finché esiste l'account o il dispositivo resta collegato |
 | Progressi del gioco | finché esiste l'account |
 | Amici, blocchi, segnalazioni | finché servono |
-| Regali ricevuti | finché esiste l'account |
+| Regali fatti e ricevuti | finché esiste l'account |
 | Partite (chi, punteggio, data) | 90 giorni |
 | Punteggio nella sfida del giorno | 60 giorni |
 | Conteggi del giorno (quanti giocatori, partite, account nuovi), senza nomi | sempre |

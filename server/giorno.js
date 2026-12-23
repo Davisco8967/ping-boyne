@@ -31,7 +31,7 @@ export function board(h, me, q) {
   const t = Date.now(), today = dayOf(t), day = q.ieri ? before(t) : today;
   const row = (r, i) => ({ pos: i + 1, name: r.name, score: r.score, ...(me ? { uid: r.uid, me: r.uid === me.uid } : null) });
   if (me && q.amici) { const l = [me.uid, ...h.friendIds(me.uid)].map((id) => h.one(`SELECT d.uid, u.name, d.score, d.ts ${FROM} AND d.uid = ?2`, day, id)).filter(Boolean).sort((a, b) => b.score - a.score || a.ts - b.ts); return json({ day, n: l.length, top: l.map(row), mine: mine(h, me.uid, day) }); }
-  const T = top(h, day), y = q.ieri ? null : top(h, before(t)); return json({ day, n: T.n, top: T.l.map(row), mine: me ? mine(h, me.uid, day) : null, prev: y ? y.l.slice(0, 3).map((r) => ({ name: r.name, score: r.score })) : [] });
+  const T = top(h, day), y = q.ieri ? null : top(h, before(t)); return json({ day, n: T.n, top: T.l.map(row), mine: me ? mine(h, me.uid, day) : null, crea: (h.boss() || { name: '' }).name, prev: y ? y.l.slice(0, 3).map((r) => ({ name: r.name, score: r.score })) : [] });
 }
 
 export async function submit(h, me, q, ip) {

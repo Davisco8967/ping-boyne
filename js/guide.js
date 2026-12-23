@@ -111,7 +111,7 @@ export function renderHelp() {
   else if (tab === 'modi') el.innerHTML = MODES_GUIDE.map((G) => `<div class="label mt2">${G.g}</div>${G.l.map((m) => `<div class="gm"><b>${m.name}</b><p>${m.what}</p>${m.win ? `<p class="gw">${m.win}</p>` : ''}${m.btn ? `<button class="line" data-go="${m.go}">${m.btn}</button>` : ''}</div>`).join('')}`).join('');
   else el.innerHTML = `<p class="lead">Giocando sali di livello e guadagni gettoni. Non si compra niente con soldi veri e non ci sono estrazioni: di ogni oggetto sai prima come si ottiene.</p>
     <div class="gm"><b>Livello</b><p>Ogni partita dà esperienza. Salendo di livello si aprono i campioni successivi e gli oggetti più rari: rari dal 6, epici dal 14, leggendari dal 24, mitici dal 35.</p></div>
-    <div class="gm"><b>Gettoni</b><p>Arrivano da partite, missioni del giorno, vie completate e serate sul tetto. Si spendono in racchette, scie, palline e arredi.</p></div>
+    <div class="gm"><b>Gettoni</b><p>Arrivano da partite, missioni del giorno, vie completate e serate sul tetto. Si spendono in racchette, scie, palline e arredi, oppure si regalano a un amico: gettoni o un oggetto, dalla pagina Online o dalla Collezione.</p></div>
     <div class="gm"><b>Forme delle racchette</b><p>Una racchetta nuova è spenta. Vincendo con lei in mano si accende (forma II) e poi arriva al massimo (forma III).</p></div>
     <div class="gm"><b>Imprese</b><p>Obiettivi difficili, ognuno con un oggetto che non si può comprare.</p><button class="line" data-go="imprese">Vedi le imprese</button></div>
     <div class="gm"><b>Aura</b><p>È la somma del valore di quello che possiedi. La vedono anche gli altri nelle stanze online.</p></div>`;

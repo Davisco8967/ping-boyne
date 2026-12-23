@@ -6,6 +6,7 @@ import { nameKey } from '../js/names.js';
 import { json, fail, pick, letters, obj, int, str } from './util.js';
 import { MAX_XP } from '../js/save.js';
 import { list as daily, drop as dropDaily } from './giorno.js';
+import { history } from './doni.js';
 import { GIFTS, MAX_TOK, show, giveMany, sent, newCodes, listCodes, switchCode, dropCode, whoUsed } from './regali.js';
 import { WHY } from './hub.js';
 
@@ -21,7 +22,7 @@ export const TABLES = `
 const ROME = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const dayOf = (t) => ROME.format(t);
 
-const card = (h, x) => ({ uid: x.uid, name: x.name, rating: x.rating, w: x.w, l: x.l, sus: x.sus, review: !!x.review, dev: !!x.dev, ban: !!x.ban, created: x.created, seen: x.seen, ...h.state(x.uid) });
+const card = (h, x) => ({ uid: x.uid, name: x.name, rating: x.rating, w: x.w, l: x.l, sus: x.sus, review: !!x.review, dev: !!x.dev, role: !!x.role, ban: !!x.ban, created: x.created, seen: x.seen, ...h.state(x.uid) });
 
 function stato(h) {
   const t = Date.now(), n = (q, ...a) => h.one(q, ...a).n, days = [], got = new Map(h.all('SELECT * FROM days WHERE day >= ?', dayOf(t - 31 * DAY)).map((d) => [d.day, d]));
@@ -48,7 +49,7 @@ function giocatore(h, u) {
     save: d && { ts: s.ts, level: levelOf(+p.xp || 0), tokens: +p.tokens || 0, games: +tot.games || 0, wins: +tot.wins || 0, pal: Object.values(obj(p.pal)).length, champ: Object.values(obj(d.tour)).filter((v) => v > 0).length },
     friends: h.friendIds(u.uid).length, devices: h.all('SELECT label, created, seen FROM devices WHERE uid = ? ORDER BY seen DESC', u.uid),
     games: h.all('SELECT * FROM games WHERE a = ?1 OR b = ?1 ORDER BY ts DESC LIMIT 25', u.uid).map((g) => { const A = g.a === u.uid, x = g.score.split('-'); return { op: nm(A ? g.b : g.a), uid: A ? g.b : g.a, won: g.w === u.uid, s: A ? x.join('-') : x.reverse().join('-'), d: A ? g.da : g.db, ranked: !!g.ranked, off: !!g.off, odd: g.odd, ts: g.ts }; }),
-    gifts: h.all('SELECT * FROM gifts WHERE uid = ? ORDER BY id DESC LIMIT 25', u.uid).map((g) => ({ ...show(g), code: g.code, done: !!g.done })),
+    gifts: h.all('SELECT * FROM gifts WHERE uid = ? ORDER BY id DESC LIMIT 25', u.uid).map((g) => ({ ...show(h, g), code: g.code, done: !!g.done })), doni: history(h, u.uid),
     reports: h.all('SELECT * FROM reports WHERE who = ? ORDER BY ts DESC LIMIT 25', u.uid).map((r) => ({ id: r.id, why: WHY[r.why] || r.why, by: nm(r.byw), ts: r.ts, done: !!r.done })) });
 }
 const reports = (h) => json({ list: h.all('SELECT * FROM reports WHERE done = 0 ORDER BY ts DESC LIMIT 200').map((r) => { const o = h.user(r.who), b = h.user(r.byw); return o && { id: r.id, why: WHY[r.why] || r.why, ts: r.ts, by: b ? b.name : 'Account eliminato', byUid: b ? b.uid : '', who: card(h, o) }; }).filter(Boolean) });
@@ -67,6 +68,8 @@ const ACT = {
   // account per le prove: nel gioco può sbloccare tutto e usare i trucchi, ma le
   // sue partite non contano per nessuno e non compare in classifica
   sviluppatore(h, u, q) { h.sql.exec('UPDATE users SET dev = ? WHERE uid = ?', q.on ? 1 : 0, u.uid); h.tell(u.uid, { t: 'dev', on: !!q.on }); return q.on ? 'attivato' : 'tolto'; },
+  // uno solo alla volta: etichetta oro, oggetti d'autore, un titolo a chi lo batte
+  creatore(h, u, q) { h.crown(q.on ? u.uid : ''); return q.on ? 'attivato' : 'tolto'; },
   azzera(h, u) { h.sql.exec('UPDATE users SET rating = 1000, best = 1000, w = 0, l = 0 WHERE uid = ?', u.uid); return `aveva ${u.rating} punti`; },
   nome(h, u) { let n = ''; do n = 'Ospite ' + letters(4); while (h.taken(n, u.uid)); h.sql.exec('UPDATE users SET name = ?, nkey = ?, renamed = 0 WHERE uid = ?', n, nameKey(n), u.uid); h.each(u.uid, (w) => w.close(4002, 'nome')); return ''; },
   elimina(h, u, q) { if (nameKey(q.name) !== u.nkey) return fail('Il nome scritto non corrisponde'); h.erase(u.uid); return ''; },

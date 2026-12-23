@@ -178,7 +178,7 @@ function live(c) {
 
 // ------------------------------------------------------------ giocatori
 let F = { name: '', f: 'tutti', sort: 'visto', page: 0 }, ft = 0;
-const tags = (u) => [u.on ? h`<span class="tag on">${u.s === 'partita' ? 'in partita' : 'collegato'}</span>` : '', u.dev ? h`<span class="tag on">sviluppatore</span>` : '', u.ban ? h`<span class="tag ban">sospeso</span>` : '', u.review ? h`<span class="tag rev">in verifica</span>` : ''];
+const tags = (u) => [u.on ? h`<span class="tag on">${u.s === 'partita' ? 'in partita' : 'collegato'}</span>` : '', u.role ? h`<span class="tag on">creatore</span>` : '', u.dev ? h`<span class="tag on">sviluppatore</span>` : '', u.ban ? h`<span class="tag ban">sospeso</span>` : '', u.review ? h`<span class="tag rev">in verifica</span>` : ''];
 const prow = (u, x) => h`<button class="prow" data-p="${u.uid}"><span><b>${u.name}</b>${tags(u)}</span><span class="r">${N(u.rating)} punti</span><small>${x || `visto ${ago(u.seen)}, iscritto il ${D(u.created)}`}</small><small class="r">${N(u.w)} vinte, ${N(u.l)} perse</small></button>`;
 async function people(ok) {
   const opt = (l, v) => l.map(([k, n]) => h`<option value="${k}"${k === v ? h` selected` : ''}>${n}</option>`);
@@ -204,10 +204,11 @@ async function person(uid) {
     ${s ? '' : h`<p class="dim">Non ha ancora salvato progressi. Un regalo gli arriva al primo salvataggio.</p>`}
     ${u.reports.length ? sec('Segnalazioni ricevute', u.reports.map((r) => h`<div><span>${r.why}<br><small>da ${r.by}${r.done ? ', chiusa' : ''}</small></span><span>${D(r.ts)}</span></div>`)) : ''}
     ${sec('Ultime partite online', u.games.map((g) => h`<div><span>${g.won ? 'Vinta' : 'Persa'} ${g.s} con ${g.op}${g.off ? ' (abbandono)' : ''}${g.odd ? h`<br><small>segni strani: ${g.odd}</small>` : ''}</span><span>${g.ranked ? (g.d > 0 ? '+' : '') + g.d : 'amichevole'}<br>${T(g.ts)}</span></div>`), 'Nessuna negli ultimi 90 giorni.')}
-    ${sec('Regali', u.gifts.map((g) => h`<div><span>${inside(g)}<br><small>${g.code ? 'codice ' + g.code : 'mandato da te'}${g.done ? '' : ', in attesa del primo salvataggio'}</small></span><span>${D(g.ts)}</span></div>`), 'Ancora nessuno.')}
+    ${sec('Regali', u.gifts.filter((g) => !g.from).map((g) => h`<div><span>${inside(g)}<br><small>${g.code ? 'codice ' + g.code : 'mandato da te'}${g.done ? '' : ', in attesa del primo salvataggio'}</small></span><span>${D(g.ts)}</span></div>`), 'Ancora nessuno.')}
+    ${u.doni && u.doni.length ? sec('Regali tra amici', u.doni.map((g) => h`<div><span>${inside({ xp: 0, ...g })}<br><small>${g.out ? 'fatto a' : 'ricevuto da'} ${g.name}</small></span><span>${D(g.ts)}</span></div>`)) : ''}
     ${sec('Dispositivi collegati', u.devices.map((d) => h`<div><span>${d.label}</span><span>usato ${ago(d.seen)}</span></div>`), 'Nessuno.')}
     <section><h3>Account sviluppatore</h3><p class="dim">${u.dev ? 'Attivo. Nel suo Profilo trova gli strumenti per le prove. Le sue partite online non contano per nessuno e non compare in classifica.' : 'Serve per provare il gioco: sblocca tutto in modalità prova, comanda le partite contro il computer. Dallo solo a chi ti fidi.'}</p><div class="row"><button class="sm" data-o="sviluppatore">${u.dev ? 'Togli' : 'Rendi sviluppatore'}</button></div></section>
-    <section><h3>Altro</h3><div class="row"><button class="sm" data-o="nome">Togli il nome</button><button class="sm" data-o="azzera">Azzera i punti</button><button class="sm bad" data-o="elimina">Elimina l'account</button></div></section></div>`);
+    <section><h3>Altro</h3><div class="row"><button class="sm" data-o="creatore">${u.role ? 'Togli l\'etichetta Creatore' : 'Segna come creatore'}</button><button class="sm" data-o="nome">Togli il nome</button><button class="sm" data-o="azzera">Azzera i punti</button><button class="sm bad" data-o="elimina">Elimina l'account</button></div></section></div>`);
   if (!PD.open) PD.showModal(); PD.scrollTop = 0;
 }
 PD.addEventListener('click', (e) => {
@@ -216,6 +217,7 @@ PD.addEventListener('click', (e) => {
   run(b, async () => {
     if (o === 'regala') { if (await giftTo(u)) await after(); return; }
     if (o === 'riammetti') { await act('sospendi', { on: false }, `${u.name} può tornare a giocare online`); return after(); }
+    if (o === 'creatore') { if (u.role || await ask({ title: `${u.name} diventa il creatore`, text: 'Il suo nome compare in oro con l\'etichetta Creatore, ha tutti gli oggetti d\'autore e chi lo batte online riceve un titolo. Ce n\'è uno solo: se c\'era qualcun altro, lo perde.', ok: 'Conferma' })) { await act('creatore', { on: !u.role }, u.role ? 'Etichetta tolta' : 'Adesso è il creatore'); await after(); } return; }
     if (o === 'sviluppatore') { if (u.dev || await ask({ title: `${u.name} diventa sviluppatore`, text: 'Avrà una modalità prova con tutto sbloccato, separata dai suoi progressi veri. Esce dalla classifica e le sue partite online non contano, nemmeno per chi gioca con lui. Puoi toglierlo quando vuoi.', ok: 'Conferma' })) { await act('sviluppatore', { on: !u.dev }, u.dev ? 'Non è più sviluppatore' : 'Adesso è sviluppatore'); await after(); } return; }
     if (o === 'verifica') { await act('verifica', { on: !u.review }, u.review ? 'Punti sbloccati' : 'Punti fermi: può giocare, ma non sale né scende'); return after(); }
     if (o === 'sospendi') { const v = await ask({ title: `Sospendi ${u.name}`, text: 'Non potrà giocare online, né usare amici e classifica. Il resto del gioco funziona ancora. La durata e il motivo compaiono nel suo account.', ok: 'Sospendi', bad: true, form: h`<div class="two"><label class="f"><span>Per quanto</span><select name="days"><option value="1">1 giorno</option><option value="7" selected>7 giorni</option><option value="30">30 giorni</option><option value="0">Finché non lo riammetto</option></select></label><label class="f"><span>Motivo</span><select name="why"><option value="">Non dirlo</option>${Object.entries(S.why).map(([k, n]) => h`<option value="${k}">${n}</option>`)}</select></label></div>` }); if (v) { await act('sospendi', { on: true, days: +v.days, why: v.why }, `${u.name} è sospeso`); await after(); } return; }

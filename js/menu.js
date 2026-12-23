@@ -30,7 +30,7 @@ export function initMenu(c) {
   $('albumGrid').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) openCard(CARDS.find((k) => k.id === b.dataset.c)); });
   $('shopTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { kind = b.dataset.k; pickId = ''; renderShop(); } });
   $('shopGrid').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { pickId = b.dataset.i; showForm = 0; A.play('count', 0.5); renderShop(); } });
-  $('collInfo').addEventListener('click', (e) => { const f = e.target.closest('[data-f]'); if (f) { showForm = +f.dataset.f; A.play('count', 0.6); renderShop(); return; } if (e.target.closest('[data-go]')) shopClick(pickId); });
+  $('collInfo').addEventListener('click', (e) => { const f = e.target.closest('[data-f]'); if (f) { showForm = +f.dataset.f; A.play('count', 0.6); renderShop(); return; } if (e.target.closest('[data-gift]')) { c.gift(pickId); return; } if (e.target.closest('[data-go]')) shopClick(pickId); });
   $('featTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) { fTab = b.dataset.g; renderFeats(); } });
   $('featList').addEventListener('click', (e) => { const b = e.target.closest('[data-show]'); if (b) { pickId = b.dataset.show; kind = Pr.kindOf(pickId); c.showPage('menuShop'); } });
   // appena apparso ignora i tocchi: erano per la schermata che c'era sotto
@@ -160,7 +160,7 @@ const rewardLine = (r) => `<span>${r.xp ? `+${r.xp} esperienza` : ''}${r.tokens 
 
 // ------------------------------------------------------------ collezione
 // disegno piccolo di un oggetto per l'elenco (quello vero è nella vetrina 3D)
-function swatch(it) {
+export function swatch(it) {
   const k = Pr.kindOf(it.id);
   if (k === 'skin') { const q = skinOf(it.v); return `<i class="sw pad p${q.k}" style="--a:${q.a};--b:${q.b};--c:${q.c}"></i>`; }
   if (k === 'aura') return `<i class="sw au-${it.v}"></i>`;
@@ -201,7 +201,7 @@ function renderShop() {
     + (sk ? formPips(it, has ? fm : 0, view) : '')
     + (gate ? `<div class="gate"><i class="lk"></i>Gli oggetti di rarità ${R.name.toLowerCase()} si aprono al livello ${Pr.gateOf(it)}. Sei al ${Pr.level().l}.</div>` : '')
     + (has ? '' : f ? `<div class="how"><b>Impresa: ${esc(f.name)}</b><small>${esc(f.text)}</small>${bar(f)}</div>` : it.price ? '' : `<div class="how"><small>${esc(Pr.howTo(it))}</small></div>`)
-    + (on ? '<span class="inuse">In uso</span>' : has ? '<button data-go class="primary">Usa</button>' : it.price && !gate ? `<button data-go class="${Pr.state.tokens >= it.price ? 'primary' : 'line'}">${Pr.state.tokens >= it.price ? 'Prendi' : 'Ti mancano ' + (it.price - Pr.state.tokens)} ${Pr.state.tokens >= it.price ? `<span class="tok">${TOK}${it.price}</span>` : TOK}</button>` : '');
+    + (on ? '<span class="inuse">In uso</span>' : has ? '<button data-go class="primary">Usa</button>' : it.price && !gate ? `<button data-go class="${Pr.state.tokens >= it.price ? 'primary' : 'line'}">${Pr.state.tokens >= it.price ? 'Prendi' : 'Ti mancano ' + (it.price - Pr.state.tokens)} ${Pr.state.tokens >= it.price ? `<span class="tok">${TOK}${it.price}</span>` : TOK}</button>` : '') + (it.price && !gate && ctx.canGift && ctx.canGift() ? '<button data-gift class="ghost">Regalalo a un amico</button>' : '');
   stage(it, null, view); placeStage();
 }
 // le tre forme di una racchetta: si toccano per vederle in anteprima

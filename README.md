@@ -55,11 +55,14 @@ stanno nel profilo) e, per chi ha un account, anche sul server. I dati rovinati 
 all'avvio.
 
 - **Livello** da esperienza e **gettoni**: si guadagnano solo giocando. Nessun acquisto e
-  nessuna estrazione: i 98 oggetti della **Collezione** (racchette, aure, scie, palline, tavoli,
+  nessuna estrazione: i 99 oggetti della **Collezione** (racchette, aure, scie, palline, tavoli,
   esultanze, titoli) hanno un prezzo fisso o una condizione dichiarata.
 - **Rarità progressive**: comune, rara (dal livello 6), epica (14), leggendaria (24), mitica (35).
-  Una racchetta nuova è spenta e si accende vincendo con lei (forme I, II, III). Tre oggetti di rarità
-  *d'autore* esistono solo se li regala chi gestisce il gioco, dal pannello.
+  Una racchetta nuova è spenta e si accende vincendo con lei (forme I, II, III). Quattro oggetti di rarità
+  *d'autore* esistono solo se li regala chi gestisce il gioco, dal pannello; uno arriva da solo a chi
+  batte online il creatore del gioco.
+- **Regali tra amici** (`js/doni.js`, serve l'account): gettoni o un oggetto che si compra, con una
+  frase scelta da un elenco. Il prezzo lo paga chi regala; al massimo 5 al giorno.
 - **Imprese**: 57 obiettivi, ognuno sblocca un oggetto che non si compra; sei sono segrete.
 - **Medaglie** (`js/medals.js`): 15 conteggi di tutto quello che si fa, da sempre, in cinque gradi
   dal bronzo al diamante.

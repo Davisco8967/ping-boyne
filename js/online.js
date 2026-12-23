@@ -9,6 +9,7 @@
 //              dirette tra amici oppure dal server
 //   RemoteRoom la stanza di amici, guidata dal server
 
+import { setCreator } from './names.js';
 import { SERVER } from './server.js';
 import { Link } from './net.js';
 import * as Acc from './account.js';
@@ -64,7 +65,7 @@ export const hub = {
     if (this.sock || !Acc.account()) return;
     this.sock = new Sock(() => '/ws', () => Acc.token(), {
       open: () => { if (this.state) this.say({ t: 'stato', s: this.state }); if (this.listOn) this.say({ t: 'lista', on: 1 }); this.emit({ t: '+su' }); },
-      msg: (m) => { if (m.t === 'ciao') { this.ready = true; Acc.setName(m.name); } this.emit(m); },
+      msg: (m) => { if (m.t === 'cisei') { this.say({ t: 'cisono', id: m.id }); return; } if (m.t === 'crea') setCreator(m.name); if (m.t === 'ciao') { setCreator(m.crea); this.ready = true; Acc.setName(m.name); } this.emit(m); },
       down: () => { this.ready = false; this.emit({ t: '+giu' }); }, fail: () => this.emit({ t: '+giu' }),
       end: (why) => { this.sock = null; this.ready = false; if (why === 'scollegato') Acc.dropped('fuori'); this.emit({ t: '+fine', why }); },
     }, 12000, 12000);
@@ -93,16 +94,16 @@ function awaitTable(begin, end) {
 }
 export function quickMatch(onStatus = () => {}, opts = {}) {
   let t = 0, cur = null, off = false; const v = opts.v || 0;
-  const result = reach().then(() => { if (off) throw new Error(''); const seek = () => hub.say({ t: 'cerca', on: 1, arc: opts.arcade, v }); onStatus('Cerco un avversario…'); cur = awaitTable(seek, () => { clearInterval(t); hub.say({ t: 'cerca', on: 0 }); }); t = setInterval(seek, 4000); return cur.p; });
+  const result = reach().then(() => { if (off) throw new Error(''); const seek = () => hub.say({ t: 'cerca', on: 1, arc: opts.arcade, v, ci: 1 }); onStatus('Cerco un avversario…'); cur = awaitTable(seek, () => { clearInterval(t); hub.say({ t: 'cerca', on: 0 }); }); t = setInterval(seek, 4000); return cur.p; });
   return { result, cancel: () => { off = true; if (cur) cur.stop(); } };
 }
 // apre una partita visibile a tutti; ready si risolve quando entra qualcuno
 export async function hostRoom(code, opts = {}) {
   await reach(); let got; const first = new Promise((r) => { got = r; }), off = hub.on('aperta', (m) => { h.code = m.code; got(); if (h.oncode) h.oncode(m.code); });
-  const w = awaitTable(() => hub.say({ t: 'apri', on: 1, arc: opts.arcade }), () => { off(); hub.say({ t: 'apri', on: 0 }); }), h = { code: '', ready: w.p, link: { info: {}, close: () => w.stop() } }; w.p.catch(() => {});
+  const w = awaitTable(() => hub.say({ t: 'apri', on: 1, arc: opts.arcade, ci: 1 }), () => { off(); hub.say({ t: 'apri', on: 0 }); }), h = { code: '', ready: w.p, link: { info: {}, close: () => w.stop() } }; w.p.catch(() => {});
   await Promise.race([first, w.p, new Promise((r, j) => setTimeout(() => j(new Error('Il server non risponde. Riprova.')), 6000))]); return h;
 }
-export async function joinRoom(code) { await reach(); const w = awaitTable(() => hub.say({ t: 'prendi', code })), t = setTimeout(() => w.stop(new Error('Il server non risponde. Riprova.')), 12000); return w.p.finally(() => clearTimeout(t)); }
+export async function joinRoom(code) { await reach(); const w = awaitTable(() => hub.say({ t: 'prendi', code, ci: 1 })), t = setTimeout(() => w.stop(new Error('Il server non risponde. Riprova.')), 12000); return w.p.finally(() => clearTimeout(t)); }
 export function watchLobby(cb) { hub.listOn = true; hub.start(); const off = hub.on('lista', cb); hub.say({ t: 'lista', on: 1 }); if (!Acc.account()) cb({ open: [], live: [], on: 0 }); return { stop: () => { hub.listOn = false; off(); hub.say({ t: 'lista', on: 0 }); } }; }
 export function watchRoom(code, onMessage, onEnd) { const s = new Sock(() => '/t/' + code, () => 'guarda', { msg: onMessage, end: (w) => onEnd && onEnd(w) }); return { close: () => s.close() }; }
 

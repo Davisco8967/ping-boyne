@@ -48,7 +48,7 @@ export class Tavolo extends DurableObject {
     const law = c.court ? pick(LAWS, c.court.rule) : null;
     this.c = c; this.ref = new Referee({ win: c.win, arcade: c.arcade, s0: c.s0, env: law ? law.env : null });
     // st: attesa → gioco → finita → chiusa; away: da quando manca ognuno dei due
-    this.m = { st: 'attesa', g: 0, look: [null, null], rdy: [false, false], again: [-1, -1], away: [0, 0], direct: [true, true], due: Date.now() + SHOW, live: 0, end: null, tell: null, keep: 0 };
+    this.m = { st: 'attesa', g: 0, look: [null, null], rdy: [false, false], again: [-1, -1], away: [0, 0], direct: [true, true], due: Date.now() + (c.kind === 'stanza' ? SHOW : 20000), live: 0, end: null, tell: null, keep: 0 };
     await this.store(); await this.ctx.storage.setAlarm(this.m.due); return true;
   }
 

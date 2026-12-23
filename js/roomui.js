@@ -2,6 +2,7 @@
 // tabellone, classifica, conto alla rovescia. Le partite vere le fa partire
 // main.js con le funzioni che passa qui (ctx).
 
+import { nameTag, isCreator, CREA } from './names.js';
 import { MODES, KING_GOAL, RACES } from './party.js';
 import { PLACES } from './places.js';
 import { palazzoById, LAWS } from './palazzi.js';
@@ -95,7 +96,7 @@ function render() {
   if (!S) { put('roomStage', `<p class="empty">${navigator.onLine === false ? 'Sei senza connessione: entro appena torna.' : 'Entro nella stanza…'}</p>`); for (const id of ['roomPeople', 'roomModes', 'roomOpts']) put(id, ''); $('roomStart').hidden = true; put('roomNote', ''); return; }
   const lobby = S.phase === 'lobby', g = S.g, boss = room.boss, M = MODES[S.mode], n = S.order.length;
   put('roomPeople', S.order.map((id) => { const p = room.who(id), t = g && g.team ? (g.teams[0].includes(id) ? ' s1' : g.teams[1].includes(id) ? ' s2' : '') : '';
-    return `<div class="man${id === room.id ? ' me' : ''}${room.away(id) ? ' away' : ''}${t}">${dot(id)}<span><b>${esc(p.name)}</b><small>${id === S.boss ? 'guida la stanza' : room.away(id) ? 'si ricollega…' : esc(p.title || '') || `livello ${p.lv}`}</small></span>${room.remote && id !== room.id ? `<button class="more" data-who="${esc(id)}" aria-label="Altro su ${esc(p.name)}">⋯</button>` : ''}</div>`; }).join('')
+    return `<div class="man${id === room.id ? ' me' : ''}${room.away(id) ? ' away' : ''}${t}">${dot(id)}<span><b>${nameTag(p.name)}</b><small>${isCreator(p.name) ? CREA + ' ' : ''}${id === S.boss ? 'guida la stanza' : room.away(id) ? 'si ricollega…' : esc(p.title || '') || `livello ${p.lv}`}</small></span>${room.remote && id !== room.id ? `<button class="more" data-who="${esc(id)}" aria-label="Altro su ${esc(p.name)}">⋯</button>` : ''}</div>`; }).join('')
     + (lobby && n < 8 && room.remote ? ctx.invites() : '') + (lobby && n < 8 ? `<div class="man free"><span><small>${n === 1 ? 'Manda il codice o il link a un amico' : 'C\'è ancora posto'}</small></span></div>` : ''));
   const choose = lobby || S.phase === 'end';
   put('roomModes', choose ? Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${k === S.mode ? 'on' : ''}" ${boss ? '' : 'disabled'}><b>${m.name}</b><small>${m.text}</small>${n < m.min ? `<em>da ${m.min} persone</em>` : ''}</button>`).join('') : '');
@@ -124,7 +125,7 @@ function stage(S, g) {
     if (m.race) h += `<div class="next">${head}<div class="vs one"><b>${esc(PLACES[m.i].game.name)}</b></div><small>${esc(PLACES[m.i].name)} · gara ${m.round} di ${RACES}<br>${esc(PLACES[m.i].game.desc)}</small></div>`;
     else {
       const law = lawOf(m.court), mine = m.a === room.id || m.b === room.id;
-      h += `<div class="next${mine ? ' mine' : ''}">${head}<div class="vs"><span>${dot(m.a)}<b>${esc(room.who(m.a).name)}</b></span><i>contro</i><span>${dot(m.b)}<b>${esc(room.who(m.b).name)}</b></span></div>`
+      h += `<div class="next${mine ? ' mine' : ''}">${head}<div class="vs"><span>${dot(m.a)}<b>${nameTag(room.who(m.a).name)}</b></span><i>contro</i><span>${dot(m.b)}<b>${nameTag(room.who(m.b).name)}</b></span></div>`
         + `<small>${m.round ? esc(m.round) + ' · ' : ''}${courtName(m.court)} · a ${m.win}${m.s0 && m.s0[1] ? ` · ${nm(m.b)} parte da ${m.s0[1]}` : ''}</small>${law ? `<small class="law" style="--c:${law.col}"><b>${esc(law.name)}</b> ${esc(law.text)}</small>` : ''}${mine ? `<em>${wait ? 'Tocca a te' : 'Collegamento…'}</em>` : ''}</div>`;
       if (!wait) h += mine ? '<button class="line wide" data-a="back">Rientra in partita</button>' : '<button class="line wide" data-a="watch">Guarda la partita</button>';
     }

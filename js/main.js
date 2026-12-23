@@ -1,5 +1,6 @@
 // Serpentara Smash — interfaccia: menu, HUD, pausa, replay, collegamento online.
 
+import { nameTag, isCreator } from './names.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { Game } from './game.js';
@@ -33,7 +34,7 @@ import * as Pr from './progress.js';
 import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '2.4';
+const VERSION = '2.5';
 // con il server del gioco (server.js) o senza: stesse funzioni, si sceglie qui
 const SRV = Acc.on, { hostRoom, joinRoom, quickMatch, watchLobby, watchRoom } = SRV ? On : Net, { normCode } = Net;
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
@@ -155,6 +156,8 @@ let link = null;
 let hosting = null;
 let quick = null;
 let opName = 'Avversario';
+// i nomi sul tabellone; quello del creatore del gioco è in oro
+function setNames(a, b = opName) { if (a !== undefined) $('name0').textContent = a; $('name1').textContent = b; for (const id of ['name0', 'name1']) $(id).classList.toggle('gold', isCreator($(id).textContent)); }
 let msgQueue = [];
 
 const myName = () => (Acc.account() || {}).name || (settings.name || '').trim() || 'Giocatore';
@@ -279,10 +282,10 @@ function renderRank() {
     || '<p class="empty">Nessuna partita classificata.</p>';
 }
 function renderRooms({ open, live }) {
-  $('openList').innerHTML = open.length ? open.map((r) => `<div class="room"><span class="who">${tierHtml(r.r | 0)} ${esc(String(r.name || '').slice(0, 14))}<small>${r.r | 0} · ${r.arcade ? 'Arcade' : 'Classica'}</small></span><button class="line" data-join="${esc(r.code)}">Gioca</button></div>`).join('')
+  $('openList').innerHTML = open.length ? open.map((r) => `<div class="room"><span class="who">${tierHtml(r.r | 0)} ${nameTag(String(r.name || '').slice(0, 14))}<small>${r.r | 0} · ${r.arcade ? 'Arcade' : 'Classica'}</small></span><button class="line" data-join="${esc(r.code)}">Gioca</button></div>`).join('')
     : '<p class="empty">Nessuna partita in attesa: creane una!</p>';
   live = live.filter((r) => r.names && r.names[0] && r.names[1] && r.names[1] !== '…');   // la partita sta ancora cominciando
-  $('liveList').innerHTML = live.length ? live.map((r) => { const n = (r.names || []).map((x) => esc(String(x).slice(0, 14))); const sc = r.score || [0, 0];
+  $('liveList').innerHTML = live.length ? live.map((r) => { const n = (r.names || []).map((x) => nameTag(String(x).slice(0, 14))); const sc = r.score || [0, 0];
     return `<div class="room"><span class="who">${n[0] || '?'} <b>${sc[0] | 0}-${sc[1] | 0}</b> ${n[1] || '?'}<small>${r.w ? '👁 ' + (r.w | 0) : ''}</small></span><button class="line" data-watch="${esc(r.code)}">Guarda</button></div>`; }).join('')
     : '<p class="empty">Nessuna partita in corso.</p>';
 }
@@ -332,6 +335,7 @@ function toast(text) {
 initMenu({
   hub, vetrina, showPage: (id) => showMenuPage(id), start: (o) => startGame('cpu', { gesture: true, ...o }), look: applyLook, toast, myName: () => myName(),
   syncSkin: (id) => { profile.skin = id; saveProfile(); },
+  gift: (id) => AccUi.donate('', '', id), canGift: () => AccUi.canDonate(),
   toSignals: () => { leave(); if (!hub.active) openMap(); hub.select(null); hub.radar(); },
 });
 // campo del luogo e quartiere attorno (se la mappa è pronta)
@@ -422,7 +426,7 @@ const TRAIN_HINT = { allenamento: 'Rispondi e colpisci i bersagli', bersagli: 'C
 const hooks = {
   step: (k, skip) => { A.play('milestone'); if (STEPS[k]) banner(skip ? 'Ci torni dopo' : 'Ottimo', STEPS[k].title, 1.6); Guide.coach(game); },
   wrong: (t) => Guide.coach(game, t), emote: (p, k) => showEmote(p, k),
-  state: () => { if (game && game.mode === 'watch') { $('name0').textContent = game.names[0]; $('name1').textContent = game.names[1]; updateScore(); } },
+  state: () => { if (game && game.mode === 'watch') { setNames(game.names[0], game.names[1]); updateScore(); } },
   sound: (t, v, d) => { A.play(t, v, d); rec.event(t, v, d); },
   fx: (t, d) => {
     // per le imprese: colpo più veloce senza SUPER e colpi perfetti di fila
@@ -661,6 +665,7 @@ function updateScore() {
   setHtml('pts0', String(game.score[me]));
   setHtml('pts1', String(game.score[op]));
   const srv = game.phase === 'over' ? -1 : game.server;
+  setNames(undefined, $('name1').textContent);
   $('srv0').classList.toggle('on', srv === me);
   $('srv1').classList.toggle('on', srv === op);
   renderer.setScore({ names: [$('name0').textContent, $('name1').textContent], score: [game.score[me], game.score[op]],
@@ -1071,7 +1076,7 @@ if (duelIn) {
 // alla volta, mai fuori dal gioco per sbaglio in mezzo a una partita.
 const shown = (id) => !$(id).hidden;
 function goBack() {
-  if (shown('sheet')) { $('sheet').hidden = true; return true; }
+  if (shown('sheet')) { $('sheet').click(); return true; }
   if (shown('gift')) { $('giftOk').click(); return true; }
   if (game || !shown('lobby')) return false;
   const p = [...document.querySelectorAll('#lobby .menu-panel')].find((x) => !x.hidden); if (!p || p.id === 'menuMain') return false;
@@ -1141,13 +1146,14 @@ function onLinkMessage(m, srv = false) {
       opInfo = { name: opName, pid: typeof m.pid === 'string' ? m.pid : '', rating: Number.isFinite(+m.r) ? +m.r : 1000 };
       if (typeof m.skin === 'string' && (SKINS[m.skin] || /^#[0-9a-f]{6}$/i.test(m.skin))) renderer.setSkin(game.other, m.skin, AURAS.has(m.aura) ? m.aura : '', clamp(m.form | 0, 1, 3));
       noteOpponent(opInfo);
-      $('name1').textContent = opName;
+      setNames();
       if (game.me === 1 || game.ref) { game.arcade = !!m.arcade; game.ranked = !!m.ranked; }   // vale la scelta di chi ha creato la partita
       if (game.ranked && !game.rankStarted) game.rankStarted = true;
       if (game.ref && m.on) game.goneT = 0; if (game.ref && game.hold && game.rdyMe) link.send({ t: 'rdy' });   // dopo una caduta il "pronto" potrebbe essersi perso
       if (game.ref && game.met) return; game.met = true;      // rientro: lo dice già "assente" e "qui"
       updateScore();
       if (m.resume && !game.resumed) sendSync();
+      else if (isCreator(opName)) { banner(opName, 'Giochi contro il creatore di Serpentara Smash', 2.8); A.play('go'); }
       else banner(`${opName} è in partita`, `${game.ranked ? 'Classificata · ' + Math.round(opInfo.rating) + ' punti · ' : ''}${game.arcade ? 'regole Arcade' : 'regole classiche'}`, 1.8);
       if (!srv && m.v && m.v !== VERSION) hint(`${opName} usa un'altra versione del gioco (v${String(m.v).slice(0, 8)}): se qualcosa non va, ricaricate la pagina.`);
       game.lastRecv = performance.now();
@@ -1291,7 +1297,7 @@ async function resumeMatch(r) {
     } else l = await joinRoom(r.code, { pid: profile.pid });
     attachLink(l);
     startGame('online', { me: r.role === 'host' ? 0 : 1, gesture: true, arcade: r.arcade, ranked: r.ranked, resume: r });
-    opName = r.opName; $('name1').textContent = opName;
+    opName = r.opName; setNames();
   } catch (e) {
     resetOnlineUi();
     if (link) { link.close(); link = null; }
@@ -1332,14 +1338,14 @@ function startWatch(code, o = {}) {
   renderer.setView(0, true);
   renderer.tv = true;
   (o.looks || [{ skin: 's2' }, { skin: 's1' }]).forEach((p, i) => renderer.setSkin(i, SKINS[p.skin] ? p.skin : 'base', AURAS.has(p.aura) ? p.aura : '', p.form || 1));
-  $('name0').textContent = w.names[0]; $('name1').textContent = w.names[1];
+  setNames(w.names[0], w.names[1]);
   $('lobby').hidden = true; $('end').hidden = true; $('pause').hidden = true;
   $('hud').hidden = false; $('hud').classList.remove('training'); hint('');
   $('emoteBar').hidden = !o.room; $('emoteList').hidden = true;
   document.body.classList.add('watching');
   A.setMood(moodNow()); updateScore();
   banner(o.room ? `${w.names[0]} contro ${w.names[1]}` : 'Spettatore', o.room ? 'Sei in tribuna: fatti sentire' : 'Aspetto la trasmissione…', 2.5);
-  watching = watchRoom(code, (m) => { if (game !== w) return; if (m.t === 'st' && Array.isArray(m.looks)) m.looks.forEach((p, i) => { if (p && i < 2 && SKINS[p.skin]) renderer.setSkin(i, p.skin, AURAS.has(p.aura) ? p.aura : '', clamp(p.form | 0, 1, 3)); }); w.onStream(m); if (m.t === 'st') { $('name0').textContent = w.names[0]; $('name1').textContent = w.names[1]; } },
+  watching = watchRoom(code, (m) => { if (game !== w) return; if (m.t === 'st' && Array.isArray(m.looks)) m.looks.forEach((p, i) => { if (p && i < 2 && SKINS[p.skin]) renderer.setSkin(i, p.skin, AURAS.has(p.aura) ? p.aura : '', clamp(p.form | 0, 1, 3)); }); w.onStream(m); if (m.t === 'st') { setNames(w.names[0], w.names[1]); } },
     () => { if (game === w && !o.room && w.phase !== 'over') banner('Partita finita', 'Torna alla pagina Online per vederne un\'altra.', 3); });
   const t0 = performance.now();
   w.watchTimer = setInterval(() => {
@@ -1451,7 +1457,7 @@ async function roomPlay(m, side, opp) {
   if (SRV) {
     const R = Ro.current(); if (!R || !R.seat) return; attachLink(new On.TableLink(R.seat)); opName = opp.name;
     startGame('online', { me: side, court: m.court, win: m.win, arcade: m.arcade, s0: m.s0, room: m.n });
-    if (link) { renderer.setSkin(1 - side, SKINS[opp.skin] ? opp.skin : 'base', AURAS.has(opp.aura) ? opp.aura : '', opp.form); $('name1').textContent = opName; } return;
+    if (link) { renderer.setSkin(1 - side, SKINS[opp.skin] ? opp.skin : 'base', AURAS.has(opp.aura) ? opp.aura : '', opp.form); setNames(); } return;
   }
   const tok = roomTok = {}, saved = roomSaved(m.n);
   while (roomTok === tok) {
@@ -1461,7 +1467,7 @@ async function roomPlay(m, side, opp) {
       if (roomTok !== tok) { l.close(true); return; }
       attachLink(l); opName = opp.name;
       startGame('online', { me: side, court: m.court, win: m.win, arcade: m.arcade, s0: m.s0, room: m.n, resume: saved });
-      renderer.setSkin(1 - side, SKINS[opp.skin] ? opp.skin : 'base', AURAS.has(opp.aura) ? opp.aura : '', opp.form); $('name1').textContent = opName;
+      renderer.setSkin(1 - side, SKINS[opp.skin] ? opp.skin : 'base', AURAS.has(opp.aura) ? opp.aura : '', opp.form); setNames();
       return;
     } catch (e) { await new Promise((r) => setTimeout(r, 1200)); }
   }

@@ -7,6 +7,7 @@
 // Il salvataggio viaggia da solo: dopo le partite e quando si lascia la pagina.
 // Se due dispositivi hanno giocato entrambi, i progressi si uniscono (save.js).
 
+import { setCreator } from './names.js';
 import { SERVER } from './server.js';
 import { merge, same, ONLINE } from './save.js';
 import * as Pr from './progress.js';
@@ -93,7 +94,13 @@ let checked = false;
 // sarebbe altrimenti contato due volte.
 const tries = () => (Array.isArray(acc.tries) ? acc.tries : (acc.tries = []));
 const prev = () => tries().map((q) => q.id);
-function attempt(doc) { const q = { id: Math.random().toString(36).slice(2, 12), v: acc.v, doc }; acc.tries = [...tries(), q].slice(-3); keep(); return { v: acc.v, data: doc, id: q.id, prev: prev().filter((k) => k !== q.id) }; }
+// Lo stesso contenuto tiene lo stesso numero. Non si scarta mai il primo: se la
+// rete è caduta sul più bello, è quello che può essere arrivato.
+function attempt(doc) {
+  const l = tries(), z = l[l.length - 1], again = z && z.v === acc.v && JSON.stringify(z.doc) === JSON.stringify(doc), q = again ? z : { id: Math.random().toString(36).slice(2, 12), v: acc.v, doc };
+  if (!again) acc.tries = l.length > 7 ? [l[0], ...l.slice(-6), q] : [...l, q];
+  keep(); return { v: acc.v, data: doc, id: q.id, prev: prev().filter((k) => k !== q.id) };
+}
 function settle(r) { const q = r.had && tries().find((x) => x.id === r.had); if (q) acc.base = q.doc; acc.tries = tries().filter((x) => x.v >= r.v); }
 async function run() {
   if (paused()) { later(15000); return false; }
@@ -117,6 +124,16 @@ export async function redeem(code) {
   // risposta persa per strada: il regalo potrebbe essere già nell'account
   try { return await job; } catch (e) { if (e.net) { checked = false; later(1500); } throw e; }
 }
+// Regalo a un amico: i gettoni li toglie il server dal salvataggio, quindi prima si
+// manda quello che c'è qui. "k" fa sì che riprovando non parta due volte.
+export async function donate(q) {
+  if (paused()) throw new Error('Finisci prima la partita'); if (Pr.testing()) throw new Error('In modalità prova non si possono fare regali'); let ok = await sync(); while (busy) ok = await busy;
+  if (!acc) throw new Error('Questo dispositivo non è più collegato all\'account'); if (!ok) throw new Error('Non riesco a parlare con il server: controlla la connessione e riprova.');
+  const k = [0, 1].map(() => Math.random().toString(36).slice(2, 10).padEnd(8, '0')).join(''), ask = async (n) => { try { return await api('dona', { ...q, k }); } catch (e) { if (!e.net || !n) throw e; await new Promise((r) => setTimeout(r, 1500)); return ask(n - 1); } };
+  const job = ask(2).then((r) => { if (acc) join(r); return r.left; });
+  busy = job.then(() => true, () => false).then((v) => { busy = null; if (again) { again = false; later(500); } return v; });
+  try { return await job; } catch (e) { if (e.net) { checked = false; later(1500); } throw e; }
+}
 // prende dal server quello che è cambiato (un regalo arrivato da fuori)
 export async function pull() { checked = false; let ok = await sync(); while (busy) ok = await busy; return ok; }
 function join(r) { const d = merge(acc.base, doc(), r.data); acc.v = r.v; acc.base = r.data; apply(d); keep(); tell('progressi'); }
@@ -133,6 +150,6 @@ let me = null;
 export const info = () => me;
 export async function refresh() {
   if (!acc) return null; me = await api('io'); if (!acc) return null; if (!me.dev && Pr.testing()) { Pr.sandbox(false); tell('progressi'); }
-  setName(me.name); Object.assign(profile, { rating: me.rating, best: me.best, w: me.w, l: me.l, games: me.w + me.l, hist: me.hist.filter((h) => h.ranked).slice(0, 20) }); saveProfile(); counts(me.online); tell('dati'); return me;
+  setCreator(me.crea); setName(me.name); Object.assign(profile, { rating: me.rating, best: me.best, w: me.w, l: me.l, games: me.w + me.l, hist: me.hist.filter((h) => h.ranked).slice(0, 20) }); saveProfile(); counts(me.online); tell('dati'); return me;
 }
 export function counts(o) { if (!o) return; for (const k of ONLINE) Pr.state.tot[k] = o[k] || 0; Pr.checkFeats(); Pr.save(); }

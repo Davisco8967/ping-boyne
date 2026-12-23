@@ -2,6 +2,7 @@
 // la classifica, che vedono tutti. Il punteggio lo calcola il server rigiocando i
 // colpi (replay.js): qui si mandano solo quelli.
 
+import { nameTag, setCreator } from './names.js';
 import * as Acc from './account.js';
 import * as AccUi from './accountui.js';
 import * as Pr from './progress.js';
@@ -40,8 +41,8 @@ async function list() {
   if (!L.children.length) L.innerHTML = '<p class="empty">Un momento…</p>';
   try {
     if (a && h) await flush().catch(() => {});
-    const r = await Acc.api('giorno', { ieri: tab === 'ieri' ? 1 : 0, amici: tab === 'amici' ? 1 : 0 }); if (me !== turn) return;
-    const row = (q) => `<div class="rank-row${q.me ? ' me' : ''}"><span class="n">${q.pos}</span><span>${q.me ? `${esc(q.name)} (tu)` : q.uid ? `<button class="name" data-who="${esc(q.uid)}" data-name="${esc(q.name)}">${esc(q.name)}</button>` : esc(q.name)}</span><span></span><span class="r">${N(q.score)}</span></div>`;
+    const r = await Acc.api('giorno', { ieri: tab === 'ieri' ? 1 : 0, amici: tab === 'amici' ? 1 : 0 }); if (me !== turn) return; if (r.crea !== undefined) setCreator(r.crea);
+    const row = (q) => `<div class="rank-row${q.me ? ' me' : ''}"><span class="n">${q.pos}</span><span>${q.me ? `${nameTag(q.name)} (tu)` : q.uid ? `<button class="name" data-who="${esc(q.uid)}" data-name="${esc(q.name)}">${nameTag(q.name)}</button>` : nameTag(q.name)}</span><span></span><span class="r">${N(q.score)}</span></div>`;
     const m = r.mine, far = m && m.pos > r.top.length && tab !== 'amici' ? row({ pos: m.pos, me: true, name: a.name, score: m.score }) : '';
     L.innerHTML = r.top.length ? r.top.map(row).join('') + far : `<p class="empty">${tab === 'ieri' ? 'Ieri non ha giocato nessuno.' : tab === 'amici' ? 'Nessuno dei tuoi amici ha ancora giocato oggi.' : 'Oggi non ha ancora giocato nessuno: il primo posto è libero.'}</p>`;
     $('dayPrev').textContent = tab === 'oggi' && r.prev && r.prev.length ? `Ieri ha vinto ${r.prev[0].name} con ${N(r.prev[0].score)} punti.` : '';
