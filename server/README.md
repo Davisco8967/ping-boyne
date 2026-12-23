@@ -36,6 +36,10 @@ password di almeno 16 caratteri (meglio 30, a caso), solo lettere senza accenti,
 spazi. Non scriverla mai nel repository. Poi apri `/admin` in fondo all'indirizzo del gioco ed entra con
 quella. Senza `ADMIN_KEY` il pannello è spento.
 
+Attenzione: nella stessa pagina, più in basso, la sezione **Build** ha un elenco di variabili quasi uguale,
+ma quelle servono solo durante la pubblicazione e al gioco non arrivano. Dopo aver aggiunto la chiave
+bisogna premere **Deploy**.
+
 - **Panoramica**: iscritti, collegati, partite, giocatori attivi giorno per giorno.
 - **Giocatori**: tutti gli account, con ricerca e filtri. Aprendone uno si vedono partite, progressi,
   regali e segnalazioni; si può mandare un regalo, sospendere (per un tempo o senza scadenza), fermare o

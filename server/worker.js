@@ -53,8 +53,10 @@ async function route(req, env, url, p) {
       'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${n}'; script-src 'nonce-${n}'; connect-src 'self'; font-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'` } });
   }
   if (p === '/api/admin') {
-    if (!env.ADMIN_KEY || String(env.ADMIN_KEY).length < 16) return fail('Moderazione spenta: imposta ADMIN_KEY (almeno 16 caratteri) nel pannello di Cloudflare', 403);
-    const good = await sameSecret((req.headers.get('Authorization') || '').replace(/^Bearer /, ''), env.ADMIN_KEY);
+    const key = String(env.ADMIN_KEY || '').trim();
+    if (!key) return fail('Pannello spento: al gioco non è arrivata nessuna ADMIN_KEY. Su Cloudflare va in Settings, Variables and Secrets (non in Build), poi Deploy', 403);
+    if (key.length < 16) return fail('Pannello spento: la ADMIN_KEY è troppo corta, servono almeno 16 caratteri', 403);
+    const good = await sameSecret((req.headers.get('Authorization') || '').replace(/^Bearer /, '').trim(), key);
     // si contano gli errori: dopo 8 si aspetta mezz'ora, anche con la chiave giusta
     if (!(await hub.adminTry(ip, good))) return fail('Troppi tentativi: riprova tra mezz\'ora', 429);
     return good ? hub.fetch(pass({ 'x-ip': ip, 'x-admin': '1' })) : fail('Chiave sbagliata', 403);
