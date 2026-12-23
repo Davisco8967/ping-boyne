@@ -777,6 +777,7 @@ i.on { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(
 #shopGift { margin: 12px 0 4px; }
 
 /* filmato d'apertura */
+#btnFilm { margin: 4px 0 18px; }
 #film { position: fixed; inset: 0; z-index: 48; overflow: hidden; color: #fff; -webkit-user-select: none; user-select: none; touch-action: none; } #film.gate { background: radial-gradient(90% 70% at 50% 45%, #140a2e, #05030f 70%); }
 #film.out { pointer-events: none; } #film.gate.out { opacity: 0; transition: opacity .8s ease; }
 #film > * { position: absolute; } #film.gate > :not(#filmGate):not(#filmSkip), #film:not(.gate) #filmGate { display: none; }
