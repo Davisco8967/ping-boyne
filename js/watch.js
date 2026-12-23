@@ -82,6 +82,7 @@ export class Watch extends Game {
     this.simAcc += dt * P.TIME_SCALE;
     while (this.simAcc >= P.DT) {
       this.simAcc -= P.DT;
+      const q = this.prevB || (this.prevB = {}), b0 = this.ball; q.x = b0.x; q.y = b0.y; q.z = b0.z;
       if (this.phase === 'serve') { this.serveT += P.DT / P.TIME_SCALE; this.placeHeldBall(); }
       else if (this.phase !== 'over') P.step(this.ball, P.DT, (t) => this.ballFx(t));
     }

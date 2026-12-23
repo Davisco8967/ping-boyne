@@ -72,6 +72,7 @@ export class Game {
     this.clockOff = null;     // millisecondi: mio orologio - orologio avversario
     this.debt = 0;            // secondi di cui la simulazione è indietro
     this.visOff = { x: 0, y: 0, z: 0 };
+    this.prevB = { x: 0, y: 0, z: 0 };         // palla un passo prima, per disegnarla a metà strada
     this.vb = {};
     this.padBuf = [];
     this.paused = false;
@@ -409,7 +410,7 @@ export class Game {
     this.debt = Math.min(this.debt, ago);
     P.advance(this.ball, adv * P.TIME_SCALE * P.ENV.ts, (t, s) => this.onBallEvent(t, s));
     // il piccolo salto che resta diventa uno scivolamento morbido
-    const v = this.visOff, b = this.ball;
+    const v = this.visOff, b = this.ball; Object.assign(this.prevB, { x: b.x, y: b.y, z: b.z });
     v.x = v.y = v.z = 0;
     if (vis) {
       v.x = wx - b.x; v.y = wy - b.y; v.z = wz - b.z;
@@ -419,8 +420,12 @@ export class Game {
 
   // Posizione della palla da disegnare (simulazione + correzione che sfuma).
   viewBall() {
-    const b = this.ball, v = this.visOff, o = Object.assign(this.vb, b);
-    o.x = b.x + v.x; o.y = b.y + v.y; o.z = b.z + v.z;
+    const b = this.ball, v = this.visOff, o = Object.assign(this.vb, b), q = this.prevB;
+    // La fisica va a passi fissi: in un fotogramma ne entrano a volte due e a
+    // volte tre. Senza questo la palla andrebbe a scatti. Un salto lungo
+    // (servizio, colpo arrivato dalla rete) non si interpola.
+    let k = this.phase === 'serve' ? 0 : 1 - Math.min(1, this.simAcc / P.DT); const dx = b.x - q.x, dy = b.y - q.y, dz = b.z - q.z; if (dx * dx + dy * dy + dz * dz > 0.03) k = 0;
+    o.x = b.x + v.x - dx * k; o.y = b.y + v.y - dy * k; o.z = b.z + v.z - dz * k;
     return o;
   }
 
@@ -517,8 +522,10 @@ export class Game {
     v.x *= vk; v.y *= vk; v.z *= vk;
     while (this.simAcc >= P.DT) {
       this.simAcc -= P.DT;
+      const q = this.prevB, b = this.ball; q.x = b.x; q.y = b.y; q.z = b.z;
       this.stepSim(P.DT, input);
     }
+    if (this.phase === 'serve') this.placeHeldBall();
 
     // altezza automatica delle racchette
     for (let p = 0; p < 2; p++) {

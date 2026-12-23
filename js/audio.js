@@ -5,7 +5,9 @@
 //   sentire sempre lo stesso suono.
 // - Posizione: il suono arriva da destra o da sinistra e da vicino o lontano,
 //   con il riverbero del palazzetto.
-// - Interfaccia, jingle dei punti e musica generativa leggera.
+// - Interfaccia e jingle dei punti; la musica è in music.js.
+
+import { Music } from './music.js';
 
 let ctx = null;
 let master, sfxBus, musicBus, uiBus, revIn, comp;
@@ -28,7 +30,7 @@ export function initAudio() {
     master.connect(comp); comp.connect(ctx.destination);
     sfxBus = ctx.createGain(); sfxBus.gain.value = vol.sfx; sfxBus.connect(master);
     uiBus = ctx.createGain(); uiBus.gain.value = vol.sfx * 0.7; uiBus.connect(master);
-    musicBus = ctx.createGain(); musicBus.gain.value = vol.music; musicBus.connect(master);
+    musicBus = ctx.createGain(); musicBus.gain.value = vol.music * 1.5; musicBus.connect(master);
     // riverbero del palazzetto: risposta all'impulso sintetica (rumore che si spegne)
     const rev = ctx.createConvolver();
     rev.buffer = impulse(1.9, 2.6);
@@ -47,13 +49,16 @@ export function resumeAudio() {
   if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') { try { ctx.resume().catch(() => {}); } catch (e) { /* */ } }
 }
 
+// scheda nascosta: silenzio e niente lavoro in sottofondo
+export function sleepAudio() { if (ctx && ctx.state === 'running') { try { ctx.suspend().catch(() => {}); } catch (e) { /* */ } } }
+
 export function setMuted(m) { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 1, ctx.currentTime, 0.02); }
 export function isMuted() { return muted; }
 export function setVolume(kind, v) {
   vol[kind] = v;
   if (!ctx) return;
   if (kind === 'sfx') { sfxBus.gain.setTargetAtTime(v, ctx.currentTime, 0.02); uiBus.gain.setTargetAtTime(v * 0.7, ctx.currentTime, 0.02); }
-  if (kind === 'music') musicBus.gain.setTargetAtTime(v, ctx.currentTime, 0.05);
+  if (kind === 'music') musicBus.gain.setTargetAtTime(v * 1.5, ctx.currentTime, 0.05);
 }
 // da quale lato del tavolo sta chi ascolta (per destra/sinistra e vicino/lontano)
 export function setListener(me) { listener.me = me; }
@@ -236,15 +241,16 @@ export function play(type, v = 1, d = {}) {
     case 'net': playBuf(pick('net'), { ...pos, gain: 0.7, rev: 0.2 }); break;
     case 'floor': playBuf(pick('floor'), { ...pos, gain: 0.35 * v + 0.15, rev: 0.6 }); break;
     case 'edge': playBuf(pick('edge'), { ...pos, gain: 0.8 }); break;
-    case 'point': jingle([0, 4, 7, 12], 0.07, 0.16, 'win'); break;
-    case 'lost': jingle([7, 3, 0], 0.09, 0.12, 'lose'); break;
-    case 'win': jingle([0, 4, 7, 12, 16, 19, 24], 0.09, 0.2, 'win', 0.9); break;
-    case 'lose': jingle([12, 7, 3, 0, -5], 0.14, 0.16, 'lose', 0.9); break;
-    case 'milestone': jingle([0, 7, 12, 19], 0.05, 0.12, 'win'); break;
-    case 'charged': jingle([0, 12, 24], 0.06, 0.13, 'win'); playBuf(pick('zap'), { gain: 0.25, rate: 1.6, bus: uiBus }); break;
+    // tutto intonato con la musica (la minore, do maggiore per le vittorie)
+    case 'point': jingle([7, 12, 15, 19], 0.07, 0.16); break;
+    case 'lost': jingle([7, 3, 0], 0.09, 0.12); break;
+    case 'win': if (music && music.S.lead && vol.music > 0.02) music.cue = 1; else jingle([3, 7, 10, 15, 19, 22, 27], 0.09, 0.2, 0.9); break;
+    case 'lose': if (music && music.S.keys && vol.music > 0.02) music.cue = -1; else jingle([12, 10, 7, 3, 0], 0.14, 0.16, 0.9); break;
+    case 'milestone': jingle([0, 7, 12, 19], 0.05, 0.12); break;
+    case 'charged': jingle([0, 12, 24], 0.06, 0.13); playBuf(pick('zap'), { gain: 0.25, rate: 1.6, bus: uiBus }); break;
     case 'count': blip(880, 0.12, 0.18); break;
     case 'go': blip(1320, 0.25, 0.22); blip(1760, 0.25, 0.12, 0.02); break;
-    case 'target': jingle([0, 7, 12], 0.04, 0.14, 'win'); break;
+    case 'target': jingle([3, 10, 15], 0.04, 0.14); break;
     case 'aim': blip(2600, 0.03, 0.06); break;
     case 'ui': blip(1900, 0.04, 0.08); break;
     case 'uiHover': blip(2600, 0.02, 0.03); break;
@@ -264,10 +270,9 @@ function blip(freq, dur, gain, when = 0) {
   o.connect(g); g.connect(uiBus); o.start(t); o.stop(t + dur + 0.02);
 }
 
-// jingle con un suono di campana FM (semitoni rispetto al La 440... un'ottava sopra)
-function jingle(steps, gap, dur, mood, gain = 0.6) {
-  const base = mood === 'win' ? 659.25 : 440;
-  steps.forEach((s, i) => bell(base * Math.pow(2, s / 12), ctx.currentTime + i * gap, dur * 3, gain * 0.25));
+// jingle con un suono di campana FM (semitoni sopra il la 440)
+function jingle(steps, gap, dur, gain = 0.6) {
+  steps.forEach((k, i) => bell(440 * Math.pow(2, k / 12), ctx.currentTime + i * gap, dur * 3, gain * 0.25));
 }
 
 function bell(freq, t, dur, gain) {
@@ -283,99 +288,21 @@ function bell(freq, t, dur, gain) {
 }
 
 // ------------------------------------------------------------ musica
-// Musica generativa elettronica e discreta: pad, basso, arpeggio e (quando lo
-// scambio si scalda) ritmo. L'intensità va da 0 (menu) a 1 (scambio lungo).
-const PROG = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];   // Lam Fa Do Sol
-const BPM = 96;
-let music = null;
-
+// Le atmosfere e gli strumenti stanno in music.js; qui solo l'orologio.
+let music = null, mood = 'menu', beatTimer = 0;
 export function startMusic() {
   if (!ctx || music) return;
-  const out = ctx.createGain(); out.gain.value = 0; out.connect(musicBus);
-  out.gain.setTargetAtTime(1, ctx.currentTime, 1.5);
-  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.Q.value = 0.7; lp.connect(out);
-  const delay = ctx.createDelay(1); delay.delayTime.value = 60 / BPM * 0.75;
-  const fb = ctx.createGain(); fb.gain.value = 0.32;
-  const dOut = ctx.createGain(); dOut.gain.value = 0.35;
-  delay.connect(fb); fb.connect(delay); delay.connect(dOut); dOut.connect(lp);
-  const rs = ctx.createGain(); rs.gain.value = 0.35; lp.connect(rs); rs.connect(revIn);
-  music = { out, lp, delay, step: 0, next: ctx.currentTime + 0.1, intensity: 0, target: 0, timer: null };
-  music.timer = setInterval(schedule, 25);
+  music = new Music(ctx, musicBus, revIn);
+  music.mood = mood;
+  // prima bastano gli strumenti del menu, gli altri arrivano mentre si gioca
+  const m = music; m.load().catch((e) => console.warn('Musica non disponibile', e));
+  m.start(ctx.currentTime + 0.6);
+  beatTimer = setInterval(() => { if (ctx.state === 'running') m.schedule(ctx.currentTime + 0.2); }, 40);
 }
-
-export function stopMusic() {
-  if (!music) return;
-  const m = music; music = null;
-  clearInterval(m.timer);
-  m.out.gain.setTargetAtTime(0, ctx.currentTime, 0.4);
-  setTimeout(() => m.out.disconnect(), 2500);
-}
-
-export function setMusicIntensity(v) { if (music) music.target = clamp(v, 0, 1); }
-
-const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
-
-function schedule() {
-  const m = music;
-  if (!m) return;
-  const sixteenth = 60 / BPM / 4;
-  // dopo una pausa lunga (scheda in sottofondo) non si recuperano le note
-  // perse: suonerebbero tutte insieme
-  if (m.next < ctx.currentTime - 0.25) m.next = ctx.currentTime + 0.05;
-  while (m.next < ctx.currentTime + 0.12) {
-    m.intensity += (m.target - m.intensity) * 0.02;
-    const I = m.intensity;
-    const s = m.step % 64, bar = Math.floor(m.step / 16) % 4, chord = PROG[bar];
-    const t = m.next;
-    m.lp.frequency.setTargetAtTime(900 + I * 2600, t, 0.5);
-    // pad: un accordo per battuta
-    if (s % 16 === 0) chord.forEach((n) => voice('pad', midi(n - 12), t, sixteenth * 16, 0.05));
-    // basso: crome sulla tonica
-    if (s % 2 === 0 && (I > 0.15 || s % 8 === 0)) voice('bass', midi(chord[0] - 24), t, sixteenth * 1.6, 0.11 + I * 0.05);
-    // arpeggio
-    if (I > 0.05 || s % 4 === 0) {
-      const n = chord[[0, 1, 2, 1][s % 4]] + (s % 8 >= 4 ? 12 : 0);
-      voice('arp', midi(n), t, sixteenth * 0.9, 0.035 + I * 0.03, true);
-    }
-    // ritmo solo quando lo scambio si scalda
-    if (I > 0.45 && s % 4 === 0) kick(t, 0.25 * I);
-    if (I > 0.3 && s % 2 === 1) hat(t, 0.04 * I);
-    m.next += sixteenth; m.step++;
-  }
-}
-
-function voice(kind, f, t, dur, gain, toDelay) {
-  const m = music;
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  if (kind === 'pad') {
-    const o2 = ctx.createOscillator(); o2.type = 'sawtooth'; o2.frequency.value = f * 1.004; o2.connect(g); o2.start(t); o2.stop(t + dur + 0.6);
-    o.type = 'sawtooth';
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + dur * 0.3);
-    g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.5);
-  } else if (kind === 'bass') {
-    o.type = 'triangle';
-    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  } else {
-    o.type = 'square';
-    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  }
-  o.frequency.value = f;
-  o.connect(g); g.connect(m.lp);
-  if (toDelay) g.connect(m.delay);
-  o.start(t); o.stop(t + dur + 0.6);
-}
-
-function kick(t, gain) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
-  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-  o.connect(g); g.connect(music.out); o.start(t); o.stop(t + 0.22);
-}
-
-function hat(t, gain) {
-  const b = pick('brush');
-  if (!b) return;
-  const src = ctx.createBufferSource(); src.buffer = b; src.playbackRate.value = 1.3;
-  const g = ctx.createGain(); g.gain.value = gain;
-  src.connect(g); g.connect(music.out); src.start(t);
-}
+export function setMood(v) { mood = v; if (music) music.set(v); }
+export function setMusicIntensity(v) { if (music) music.T = clamp(v, 0, 1); }
+export function setTense(v) { if (music) music.tense = v; }
+export function setMuffled(v) { if (music) music.muffle(v); }
+// un colpo dello scambio aggiunge una nota: più lo scambio è lungo, più sale
+export function rallyNote(n, x, v) { if (music && !muted) music.ping(n, clamp((x || 0) * (listener.me === 0 ? 1 : -1) / 1.4, -0.7, 0.7), v); }
+export const musicInfo = () => (music ? { mood: music.mood, I: music.I, bar: Math.floor(music.step / 16), lead: music.lead, loaded: Object.keys(music.S).length } : null);

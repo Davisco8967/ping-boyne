@@ -659,3 +659,8 @@ body.unlocking .overlay:not(#unlock), body.unlocking #hud, body.unlocking #hubUI
 /* il telefono ha tolto la grafica 3D al gioco: avviso finché non torna */
 #gpuLost { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: rgba(8, 5, 22, .94); }
 #gpuLost[hidden] { display: none; } #gpuLost p { margin: 0; max-width: 34ch; }
+
+/* cambio di scena: copre il primo fotogramma del campo, il più pesante */
+#wipe { position: fixed; inset: 0; z-index: 45; pointer-events: none; opacity: 0; transition: opacity .5s ease; background: radial-gradient(90% 70% at 50% 55%, #140a2e, #05030f 70%); }
+#wipe.on { opacity: 1; transition: none; }
+#wipe i { position: absolute; left: 50%; top: 50%; width: min(56vw, 420px); height: 2px; margin-left: calc(min(56vw, 420px) / -2); background: linear-gradient(90deg, transparent, var(--magenta, #ff3dcb), var(--cyan, #2ef2ff), transparent); box-shadow: 0 0 18px rgba(255, 61, 203, .6); }

@@ -10,7 +10,7 @@ const FILES = [
   'fonts/orbitron-latin-700-normal.woff2', 'fonts/orbitron-latin-900-normal.woff2', 'fonts/chakra-petch-latin-500-normal.woff2',
   'fonts/chakra-petch-latin-600-normal.woff2', 'fonts/chakra-petch-latin-700-normal.woff2',
   'js/main.js', 'js/game.js', 'js/training.js', 'js/physics.js', 'js/shots.js', 'js/cpu.js', 'js/input.js',
-  'js/render.js', 'js/audio.js', 'js/net.js', 'js/mqtt.js', 'js/reliable.js', 'js/watch.js', 'js/profile.js', 'js/vendor/three.module.min.js',
+  'js/render.js', 'js/audio.js', 'js/music.js', 'js/net.js', 'js/mqtt.js', 'js/reliable.js', 'js/watch.js', 'js/profile.js', 'js/vendor/three.module.min.js',
   'js/vendor/addons/postprocessing/EffectComposer.js', 'js/vendor/addons/postprocessing/RenderPass.js',
   'js/vendor/addons/postprocessing/UnrealBloomPass.js', 'js/vendor/addons/postprocessing/OutputPass.js',
   'js/vendor/addons/postprocessing/ShaderPass.js', 'js/vendor/addons/postprocessing/Pass.js',

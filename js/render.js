@@ -167,8 +167,11 @@ export class Renderer {
     if (P.skip > 0) { P.skip -= dt; return; }
     P.t += dt; P.n++;
     if (P.t < 1) return;
-    const avg = P.t / P.n;
+    let avg = P.t / P.n;
     P.t = 0; P.n = 0;
+    // cambiare risoluzione si vede e costa un attimo: a palla in gioco o mentre si
+    // trascina la mappa si aspetta, a meno che non sia davvero lento
+    P.worst = Math.max(P.worst || 0, avg); if (this.busy && avg < 0.034) return; avg = P.worst; P.worst = 0;
     if (P.check) {                          // il passo precedente è servito?
       const c = P.check; P.check = null;
       if (avg > c.avg * 0.95 && c.kind === 'scale') { this.scale = c.from; P.locked = true; this.resize(true); return; }
@@ -1115,7 +1118,7 @@ export class Renderer {
       P.flash = 1;
       if (d.smash || d.special) {
         this.ring(d.x, d.y, d.z, d.special ? COL[d.special] || COL.gold : COL.smash, 0.9, 0.35, false);
-        if (this.shakeOn !== false) { this.shakeA = Math.max(this.shakeA, d.special ? 0.06 : 0.05); this.flash = 1; }
+        if (this.shakeOn !== false) { this.shakeA = d.special ? 0.034 : 0.026; this.shakeT = 0; this.flash = 1; }
       }
     } else if (type === 'bounce') {
       const v = clamp(d.v / 4, 0.2, 1);
@@ -1364,7 +1367,10 @@ export class Renderer {
       this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.5, 0.5, 1.0);
       // un solo pixel non valido, sfocato dal bagliore, diventa un quadrato nero: qui si ferma
       const hp = this.bloom.materialHighPassFilter;
-      if (!/float tm =/.test(hp.fragmentShader)) { hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv ); float tm = texel.r + texel.g + texel.b; if (!(tm >= 0.0 && tm < 90.0)) texel = vec4(0.0, 0.0, 0.0, 1.0); texel = clamp(texel, vec4(0.0), vec4(24.0));'); hp.needsUpdate = true; }
+      if (!/float tm =/.test(hp.fragmentShader)) { hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = soft(); float tm = texel.r + texel.g + texel.b; if (!(tm >= 0.0 && tm < 90.0)) texel = vec4(0.0, 0.0, 0.0, 1.0); texel = clamp(texel, vec4(0.0), vec4(24.0));'); // quattro letture pesate: una riga larga un pixel dà sempre lo stesso bagliore, anche mentre si muove
+        hp.fragmentShader = hp.fragmentShader.replace('void main() {', `vec3 tap(vec2 o, inout float n){ vec3 c = texture2D(tDiffuse, vUv + o).rgb; float s = c.r + c.g + c.b; if (!(s >= 0.0 && s < 90.0)) return vec3(0.0); float k = 1.0 / (1.0 + 0.35 * s); n += k; return c * k; }
+          vec4 soft(){ vec2 e = vec2(dFdx(vUv.x), dFdy(vUv.y)) * 0.75; float n = 0.0; vec3 c = tap(vec2(-e.x, -e.y), n) + tap(vec2(e.x, -e.y), n) + tap(vec2(-e.x, e.y), n) + tap(e, n) + tap(vec2(0.0), n); return vec4(c / max(n, 0.001), 1.0); }
+          void main() {`); hp.needsUpdate = true; }
       // il bagliore è sfocato per natura: si calcola a risoluzione ridotta (q.bloom)
       const full = this.bloom.setSize.bind(this.bloom); this.bloom.setSize = (a, c) => full(Math.max(64, a * (this.q.bloom || 0.5)), Math.max(64, c * (this.q.bloom || 0.5)));
       this.composer.addPass(this.bloom);
@@ -1471,10 +1477,11 @@ export class Renderer {
     cam.position.set(this.camX * s, y, z * s);
     cam.lookAt(this.camX * 0.4 * s, ly, lz * s);
     // scossone sulle schiacciate
-    if (this.shakeA > 0.0005) {
-      cam.position.x += (Math.random() - 0.5) * this.shakeA;
-      cam.position.y += (Math.random() - 0.5) * this.shakeA;
-      this.shakeA *= Math.exp(-10 * dt);
+    // (un colpo di molla che si smorza, non un tremolio a caso)
+    if (this.shakeA > 0) {
+      const t = this.shakeT += dt, e = this.shakeA * Math.exp(-8 * t);
+      cam.position.y -= e * Math.sin(t * 34); cam.position.x += e * 0.5 * Math.sin(t * 27);
+      if (t > 0.6) this.shakeA = 0;
     }
   }
 
@@ -1485,10 +1492,11 @@ export class Renderer {
     // la vetrina della collezione copre tutto il resto
     if (this.vetrina && this.vetrina.on) { this.r.toneMappingExposure = 1; this.watchPerf(dt); this.dirty = false; this.vetrina.frame(dt); return; }
     const map = !game && this.hub && this.hub.visible;
+    this.busy = game ? game.phase === 'rally' : map && this.hub.active && this.hub.moving();
     if (map && !this.hub.active) {
       this.idleAcc = (this.idleAcc || 0) + dt;
       // se la tela è appena stata ridimensionata è vuota: va ridisegnata subito
-      if (this.idleAcc < 0.03 && !this.dirty) return;
+      if (this.idleAcc < (this.qName === 'bassa' || this.scale < 0.95 ? 0.03 : 0.0145) && !this.dirty) return;
       dt = Math.min(0.1, this.idleAcc); this.idleAcc = 0;
     } else if (game || map) this.watchPerf(dt);
     if (this.pendingQ && (!game || game.phase !== 'rally')) {
@@ -1526,7 +1534,7 @@ export class Renderer {
     let alpha = 1;
     if (special === 'ghost' && game.rally) {
       const hit = game.rally.hitter, across = b.z * P_DIR(hit) > 0.15;
-      if (across && b.spT < 0.75) alpha = 0.1 + 0.08 * Math.sin(this.time * 40);
+      if (across && b.spT < 0.75) alpha = 0.13;
     }
     this.ball.material.opacity = alpha;
     // Fulmine: scintille elettriche lungo la scia
@@ -1615,7 +1623,7 @@ export class Renderer {
 
     // esultanza Eclissi: per un attimo si spegne tutto
     this.eclipse = Math.max(0, (this.eclipse || 0) - dt * 0.55); this.r.toneMappingExposure = (this.dark ? 0.42 : 1) * (1 - 0.72 * Math.min(1, this.eclipse * 1.6));
-    this.bloom.strength = 0.5 + this.flash * 0.7 + this.eclipse * 0.9;
+    this.bloom.strength = 0.5 + this.flash * 0.45 + this.eclipse * 0.9;
     this.composer.render(dt);
     this.flash = Math.max(0, this.flash - dt * 3);
   }
@@ -1703,7 +1711,7 @@ export class Renderer {
     for (let side = 0; side < 2; side++) {
       this.ledPulse[side] = Math.max(0, this.ledPulse[side] - dt * 1.2);
       const base = this.sideCol ? this.sideCol[side] : ME_COL;
-      const k = 1.1 + this.ledPulse[side] * 2.5 * (0.6 + 0.4 * Math.sin(this.time * 30));
+      const k = 1.1 + this.ledPulse[side] * 2.2;
       for (const m of this.leds[side]) {
         m.color.copy(base).multiplyScalar(k);
         if (m.map) m.map.offset.x = (this.time * 0.05 * (side ? -1 : 1)) % 1;
@@ -1717,7 +1725,7 @@ export class Renderer {
     if (this.city) {
       const cam = this.camera, free = this.intro || this.cine || this.tv || this.me === 1;
       this.hub.world.aim(this.city, free ? 0 : Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect) + 0.14);
-      this.cityU.px.value = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) / (innerHeight * this.lastPr); this.cityU.time.value += dt; if (this.city.userData.traffic) this.city.userData.traffic.move(dt); this.cityU.glow.value = H * 0.9 + (this.cityFlash = Math.max(0, (this.cityFlash || 0) - dt * 1.4)) * 0.8; }
+      this.cityU.pxm.value = this.cityU.px.value = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) / (innerHeight * this.lastPr); this.cityU.time.value += dt; if (this.city.userData.traffic) this.city.userData.traffic.move(dt); this.cityU.glow.value = H * 0.9 + (this.cityFlash = Math.max(0, (this.cityFlash || 0) - dt * 1.4)) * 0.8; }
     this.holoRing.rotation.y += dt * (0.15 + H * 1.2);
     this.holoRing.position.y = 2.9 + Math.sin(this.time * 0.6) * 0.06;
     this.netFlash = Math.max(0, (this.netFlash || 0) - dt * 3);

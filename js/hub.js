@@ -567,6 +567,8 @@ export class Hub {
   }
 
   // camera dallo stato (tx, tz, dist, yaw, pitch); non entra mai nel terreno
+  // la mappa si sta muovendo? (serve a non cambiare risoluzione proprio adesso)
+  moving() { return !!(this.grab || this.fly || this.zoomTo || this.turnTo || this.cam.vx || this.cam.vz || this.keys.size); }
   place(dt, hold = false) {
     const C = this.cam, cam = this.camera;
     C.tx = clamp(C.tx, BOUNDS.x0, BOUNDS.x1); C.tz = clamp(C.tz, BOUNDS.z0, BOUNDS.z1); C.dist = clamp(C.dist, DMIN, dmax());
@@ -583,7 +585,7 @@ export class Hub {
     cam.position.set(x, y, z); cam.lookAt(C.tx, C.ty, C.tz);
     cam.near = clamp(C.dist * 0.04, 3, 60); cam.far = C.dist * 4 + 7500;
     this.R.r.getDrawingBufferSize(this.size);
-    cam.aspect = this.size.x / this.size.y; this.U.px.value = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) / this.size.y;
+    cam.aspect = this.size.x / this.size.y; this.U.pxm.value = this.U.px.value = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) / this.size.y;
     // con la scheda aperta il luogo scelto resta nella parte libera dello schermo
     const open = this.active && this.sel, side = innerHeight <= 480 && innerWidth >= 560, k = hold ? 0 : dt ? 1 - Math.exp(-dt * 6) : 1, o = this.off || (this.off = { x: 0, y: 0 });
     o.x += ((open && side ? 0.2 : 0) - o.x) * k; o.y += ((open && !side ? 0.15 : 0) - o.y) * k;

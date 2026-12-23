@@ -119,7 +119,6 @@ function audioOn() {
   A.setVolume('music', settings.music);
   A.setMuted(settings.muted);
   A.startMusic();
-  A.setMusicIntensity(game ? 0.25 : 0.05);
 }
 window.addEventListener('pointerdown', audioOn, { once: true });
 window.addEventListener('keydown', audioOn, { once: true });
@@ -128,7 +127,16 @@ window.addEventListener('keydown', audioOn, { once: true });
 const audioWake = () => A.resumeAudio();
 window.addEventListener('pointerdown', audioWake);
 window.addEventListener('keydown', audioWake);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) audioWake(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) audioWake(); else if (!game || game.mode !== 'online') A.sleepAudio(); });
+// atmosfera della musica: menu e mappa, partita, tetto, finale
+function moodNow() {
+  if (!game) return 'menu';
+  if (game.opts && game.opts.school) return 'menu';
+  if (game.pal) return game.pal.grado === 5 ? 'final' : 'roof';
+  if (game.tour === TOUR.length - 1 || (game.cup && Pr.state.cup.run && Pr.state.cup.run.round === 2)) return 'final';
+  return 'match';
+}
+const matchPoint = (g) => g.score && [0, 1].some((p) => g.score[p] >= g.win - 1 && g.score[p] > g.score[1 - p]);
 // suoni dell'interfaccia
 let hoverBtn = null;
 document.addEventListener('mouseover', (e) => {
@@ -339,7 +347,8 @@ const hooks = {
     $('rallyN').textContent = n;
     $('rally').classList.toggle('show', n >= 3 && game.mode !== 'training');
     renderer.heat = game.mode === 'training' ? 0 : clamp((n - 3) / 17, 0, 1);
-    A.setMusicIntensity(0.25 + renderer.heat * 0.75);
+    A.setMusicIntensity(game.mode === 'training' ? 0.38 + clamp(n, 0, 12) / 12 * 0.4 : 0.42 + clamp((n - 2) / 12, 0, 1) * 0.58);
+    if (n > 1) A.rallyNote(n - 2, game.ball.x, 1);
     if (n >= 10 && n % 10 === 0 && game.mode !== 'training') { banner(`Scambio da ${n}!`, '', 1.1, 'gold'); A.play('milestone'); }
   },
   count: (n) => {
@@ -380,14 +389,14 @@ const hooks = {
       else if (mine && game.rallyHits >= 10) cpuReact(2);
     }
   },
-  served: () => { hint(''); rec.start(); },
+  served: () => { hint(''); rec.start(); A.setMusicIntensity(matchPoint(game) ? 0.58 : 0.42); },
   serve: (server) => {
     updateScore();
     if (!game) return;
     rec.stop();
     $('rally').classList.remove('show');
     renderer.heat = 0;
-    A.setMusicIntensity(0.25);
+    A.setMusicIntensity(game.mode === 'training' ? 0.4 : 0.22); A.setTense(game.mode !== 'training' && matchPoint(game));
     if (game.mode === 'training') { hint(game.type === 'scuola' ? schoolHint() : TRAIN_HINT[game.type] || ''); return; }
     if (game.mode === 'watch') hint(`Serve ${game.names[server]}`);
     else if (server === game.me) hint(input.mode === 'touch' ? 'Tocca: servizio base · Levetta: con effetto'
@@ -396,6 +405,7 @@ const hooks = {
   },
   over: (w) => {
     hint('');
+    A.setMusicIntensity(0.12); A.setTense(false);
     input.unlock();
     document.body.classList.remove('playing');
     if (game.mode === 'training') return trainingOver();
@@ -673,8 +683,13 @@ function replayView(f) {
 }
 
 // ------------------------------------------------------------ partita
+// Il primo fotogramma di un campo prepara grafica e shader e può durare un
+// attimo: si copre con una dissolvenza e intanto il tempo di gioco sta fermo.
+let hold = 0;
+function wipe() { $('wipe').className = 'on'; hold = 4; }
 function startGame(mode, opts = {}) {
   audioOn();
+  if (!opts.again) wipe();
   stopWatching();
   const me = opts.me || 0;
   const arcade = mode === 'online' ? (opts.arcade ?? settings.rules === 'arcade') : settings.rules === 'arcade';
@@ -728,7 +743,7 @@ function startGame(mode, opts = {}) {
   $('emoteList').hidden = true;
   $('pts1').classList.remove('low');
   document.body.classList.add('playing');
-  A.setMusicIntensity(0.25);
+  A.setMood(moodNow()); A.setMusicIntensity(0.22);
   updateScore();
   hooks.serve(game.server);
   if (mode === 'online') {
@@ -769,7 +784,7 @@ function leave() {
   document.body.classList.remove('playing');
   $('hud').hidden = true; $('pause').hidden = true; $('end').hidden = true;
   $('lobby').hidden = false; showMenuPage('menuMain');
-  A.setMusicIntensity(0.05);
+  A.setMood('menu'); A.setTense(false);
   resetOnlineUi();
   // dopo una sfida della mappa si torna sulla mappa
   setEnv(null); presentNew();
@@ -1250,9 +1265,27 @@ function frame(now) {
   }
   if (firstFrame) { firstFrame = false; $('loading').classList.add('done'); setTimeout(() => $('loading').remove(), 700); }
 }
+// Il browser consegna i fotogrammi con orari un po' ballerini (Safari li arrotonda
+// al millisecondo): si riconosce il ritmo dello schermo e si usa quello, così
+// tutto scorre uniforme. La differenza si recupera un briciolo alla volta.
+const pace = { T: 0, off: 0, drift: 0 };
+function evenDt(raw) {
+  if (raw <= 0.002 || raw > 0.05) return raw;
+  if (!pace.T) pace.T = raw;
+  const n = Math.max(1, Math.round(raw / pace.T)), e = raw / n;
+  if (Math.abs(e - pace.T) < pace.T * 0.18) { pace.T += (e - pace.T) * 0.04; pace.off = 0; } else if (++pace.off > 12) { pace.T = raw; pace.off = 0; pace.drift = 0; }
+  const out = n * pace.T; pace.drift += raw - out; const c = clamp(pace.drift, -0.0006, 0.0006); pace.drift -= c;
+  return out + c;
+}
 function step(now) {
-  const dt = Math.min((now - last) / 1000, 0.1);
+  const dt = Math.min(evenDt((now - last) / 1000), 0.1);
   last = now;
+  if (hold > 0) {
+    // 4-3: si vede la copertura · 2: primo fotogramma del campo · 1: via
+    hold--; if (hold === 1) renderer.render(game, 0); if (hold === 0) $('wipe').className = ''; return;
+  }
+  A.setMuffled(!!game && !$('pause').hidden);
+  if (!game) A.setMusicIntensity(hub.active ? 0.3 : 0.05);
   if (replay) {
     // replay al rallentatore
     replay.t += dt * 0.45;
