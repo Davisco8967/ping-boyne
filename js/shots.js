@@ -54,7 +54,7 @@ export function humanShot(ball, pad, sw, p, ctx = {}) {
   let speed, top, depth, margin = 0.035, label = null, kind = 'drive';
   const al = Math.abs(pl);
   // Direzione: dove muovi la racchetta (pl) e con che punto la colpisci (off):
-  // col bordo destro della racchetta la palla va a sinistra e viceversa.
+  // col bordo destro della racchetta la palla va a destra, col sinistro a sinistra.
   let tx = clamp(bx * 0.2 + pl * 0.42 + off * 1.5, -0.64, 0.64);
 
   if (pb > 0.2 && pb < 0.6 && short && pw === 0) {

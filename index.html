@@ -103,6 +103,7 @@
     <div id="emoteList" hidden><button data-e="0">👍</button><button data-e="1">🔥</button><button data-e="2">😮</button><button data-e="3">🤝</button></div>
   </div>
   <div id="hint"></div>
+  <div id="coach" hidden><div class="ges" id="coachGes"><i></i><u></u></div><div class="ct"><small id="coachN"></small><b id="coachT"></b><p id="coachP"></p><span id="coachD"></span></div></div>
   <div id="topBtns">
     <button id="btnFull" class="round" aria-label="Schermo intero">&#x26F6;</button>
     <button id="btnPause" class="round" aria-label="Pausa">&#10074;&#10074;</button>
@@ -174,10 +175,7 @@
       <div class="row"><button id="btnDuel" class="primary">Accetta la sfida</button><button id="btnDuelNo" class="ghost">Dopo</button></div>
     </div>
 
-    <div id="schoolBox" hidden>
-      <p><b>Prima volta qui?</b> In un minuto impari i cinque colpi.</p>
-      <div class="row"><button id="btnSchool" class="primary">Primi passi</button><button id="btnSchoolNo" class="ghost">Li so già</button></div>
-    </div>
+    <div id="pathBox" hidden></div>
 
     <button id="btnTour" class="primary wide big">Mappa del quartiere <small id="tourProg"></small></button>
     <button id="btnOnline" class="wide big online"><span>Gioca con gli amici</span><small id="onSub">stanze fino a 8, partita rapida, classifica</small></button>
@@ -197,7 +195,7 @@
 
     <footer class="menu-foot">
       <button id="btnSettings" class="link"><i class="ico gear"></i>Impostazioni</button>
-      <button id="btnHelp" class="link"><i class="ico help"></i>Come si gioca</button>
+      <button id="btnHelp" class="link"><i class="ico help"></i>Come funziona</button>
       <button id="btnInfo" class="link"><i class="ico info"></i>Info</button>
     </footer>
   </div>
@@ -362,32 +360,11 @@
     <label class="toggle"><input type="checkbox" id="mute"><span></span>Senza audio</label>
   </div>
 
-  <div class="menu-panel" id="menuHelp" hidden>
+  <div class="menu-panel wide" id="menuHelp" hidden>
     <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Come si gioca</h2>
-    <button id="btnSchool2" class="line wide">Rifai i primi passi</button>
-    <div class="help mt2">
-      <p><b>Muovi</b> mouse, touchpad o dito: la racchetta ti segue, l'altezza è automatica. La palla si colpisce da sola quando arriva sulla racchetta. <b>P</b> = pausa.</p>
-      <p><b>Mira</b>: l'anello mostra dove la racchetta incontrerà la palla, il mirino sul tavolo dove la manderai. Col bordo destro della racchetta la palla va a sinistra e viceversa.</p>
-      <p><b>Il gesto decide il colpo</b> (si combinano):</p>
-      <ul>
-        <li>fermo → <b>blocco</b></li>
-        <li>avanti → <b>topspin</b>, più forte = più veloce</li>
-        <li>palla <span class="red">rossa</span> (alta) + avanti → <b>schiacciata</b></li>
-        <li>indietro → <b>taglio</b>; piano su palla corta → <b>smorzata</b></li>
-        <li>di lato → <b>effetto laterale</b>, in diagonale → <b>tiro a giro</b></li>
-        <li><b class="gold">Colpo perfetto</b>: palla al centro della racchetta, nel punto più alto del rimbalzo, con un gesto deciso → più veloce e con più effetto</li>
-      </ul>
-      <p><b>Servizio</b>: tieni premuto (mouse, spazio o levetta sul telefono), trascina per l'effetto e guarda l'anteprima, rilascia.</p>
-      <p><b>Arcade</b>: giocando bene si carica la barra <b>SUPER</b>. Quando è piena premi <b>E</b>, <b>Shift</b>, il tasto destro del mouse o il pulsante SUPER: il colpo dopo è speciale e il gesto sceglie quale. Avanti = <b>Fulmine</b> (velocissimo), di lato = <b>Boomerang</b> (curva enorme), indietro = <b>Fantasma</b> (sparisce dopo la rete).</p>
-      <p><b>Mappa</b>: nove luoghi della Serpentara, ognuno con un campione e un mini-gioco. Fino a 6 stelle per luogo.</p>
-      <p><b>Palazzi</b>: scegli casa tua sulla mappa, poi conquista i palazzi vicini giocando sul loro tetto (tasto <b>C</b> per il prossimo). Il grado, da I a V, dice quanto è forte chi difende; alcuni tetti hanno una regola speciale, come il vento o il blackout. Le vie sono quelle vere; il numero del palazzo lo dà il gioco, non è il civico.</p>
-      <p><b>Collezione</b>: racchette, aure, scie, palline, tavoli, esultanze e titoli in cinque rarità, che si aprono salendo di livello. Quelli più rari si sbloccano solo con le <b>imprese</b>. Le racchette all'inizio sono spente: vincendo con loro si accendono (forma II) e poi arrivano al massimo (forma III). Ogni oggetto aggiunge punti <b>Aura</b> al profilo.</p>
-      <p><b>Segnali</b>: dopo ogni partita sulla mappa compaiono delle figurine. Tasto <b>R</b> o pulsante "Segnali" per trovarle, un tocco per raccoglierle. Con una serie completa si sbloccano premi speciali.</p>
-      <p><b>Sfida del giorno</b>: ogni giorno un mini-gioco con le stesse palle per tutti. Con "Sfida un amico" mandi un link: giocherà le tue stesse palle.</p>
-      <p><b>Torneo</b>: otto giocatori, partite a 7. Si apre dopo quattro campioni battuti.</p>
-      <p>Scia: <span class="c-top">arancio</span> topspin, <span class="c-back">azzurro</span> taglio, <span class="c-side">viola</span> laterale. A 11, con 2 punti di scarto.</p>
-    </div>
+    <h2>Come funziona</h2>
+    <div class="tabs" id="helpTabs"><button data-h="colpi">Colpi</button><button data-h="modi">Modalità</button><button data-h="premi">Premi</button></div>
+    <div id="helpBody" class="help"></div>
   </div>
 
   <div class="menu-panel" id="menuInfo" hidden>
@@ -396,7 +373,7 @@
     <div class="help">
       <p><b>Serpentara Smash</b> <span id="version"></span> — ping pong 3D neon ambientato nel quartiere Serpentara di Roma, con fisica reale di effetti, rimbalzi e rete.</p>
       <p>Si può installare come app: dal menu del browser scegli "Installa" o "Aggiungi a schermata Home". Funziona anche senza internet.</p>
-      <p><b>Privacy</b>: progressi e impostazioni restano su questo dispositivo. Il gioco non usa account e non manda dati a nessun server.</p>
+      <p><b>Privacy</b>: progressi e impostazioni restano su questo dispositivo, senza account. Da soli si gioca senza mandare niente a nessuno. Online il nome che hai scelto, il codice della stanza e i punteggi passano da un server che mette in contatto i giocatori, e la partita va dritta da un dispositivo all'altro: come in ogni gioco con collegamento diretto, i due dispositivi vedono l'indirizzo di rete l'uno dell'altro.</p>
       <p><b>Ideato da</b> Davisco · Instagram <a href="https://www.instagram.com/davisco8095" target="_blank" rel="noopener">@davisco8095</a></p>
       <p><b>Crediti</b>: grafica 3D con Three.js (licenza MIT). Caratteri Orbitron e Chakra Petch (SIL Open Font License 1.1). Suoni e musica generati dal gioco stesso.</p>
       <p><b>Mappa</b>: dati cartografici © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Open Database License). Terreno: TINITALY/1.1 DEM, INGV, Tarquini e altri (2023), <a href="https://doi.org/10.13127/tinitaly/1.1" target="_blank" rel="noopener">doi:10.13127/tinitaly/1.1</a>, licenza CC BY 4.0 (quote ricampionate e modificate). Elaborazione: progetto Serpentara 3D. <b>Album</b>: notizie sugli artisti dalle voci di Wikipedia in italiano (CC BY-SA 4.0), riassunte.</p>

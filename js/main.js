@@ -9,6 +9,7 @@ import { hostRoom, joinRoom, normCode, quickMatch, watchLobby, watchRoom } from 
 import * as Ro from './roomui.js';
 import * as Ladder from './ladder.js';
 import * as Roof from './roof.js';
+import * as Guide from './guide.js';
 import { cleanDecor } from './decor.js';
 import { Watch } from './watch.js';
 import { profile, save as saveProfile, tierOf, startRanked, finishRanked, settlePending, noteOpponent, board, skinById, tourWin } from './profile.js';
@@ -208,7 +209,8 @@ function showMenuPage(id) {
   if (id === 'menuRank') renderRank();
   if (id === 'menuTour') renderTour();
   if (id === 'menuMain') { showRank(); showTourProg(); }
-  renderPage(id);
+  if (id === 'menuHelp') Guide.renderHelp();
+  renderPage(id); if (id === 'menuMain') Guide.renderPath();
 }
 const tierHtml = (r) => `<i class="tier ${tierOf(r).cls}"></i>`;
 function showRank() { $('rankChip').innerHTML = `${tierHtml(profile.rating)}${profile.rating}`; }
@@ -358,9 +360,9 @@ function cpuReact(k, delay = 600) {
 
 const TRAIN_HINT = { allenamento: 'Rispondi e colpisci i bersagli', bersagli: 'Colpisci i bersagli: quelli di fila valgono di più', angoli: 'Bersagli piccoli, vicino ai bordi', corsie: 'Manda la palla nella corsia accesa',
   banchi: 'Accendi tutti i banchi: taglio per i vicini, topspin per i lontani', arco: 'Accendi tutto il semicerchio', precisione: 'Più vicino al centro, più punti', smash: 'Palla alta: spingi forte in avanti', muro: 'La palla torna sempre: tienila in gioco', treno: 'Ogni palla arriva un po\' prima' };
-const schoolHint = () => { const S = STEPS[game.tr.step]; return S ? `${S.title}: ${S.text}` : ''; };
 const hooks = {
-  step: (k) => { A.play('milestone'); if (STEPS[k]) { banner(STEPS[k].title, STEPS[k].text, 3.2); hint(schoolHint()); } },
+  step: (k, skip) => { A.play('milestone'); if (STEPS[k]) banner(skip ? 'Ci torni dopo' : 'Ottimo', STEPS[k].title, 1.6); Guide.coach(game); },
+  wrong: (t) => Guide.coach(game, t),
   state: () => { if (game && game.mode === 'watch') { $('name0').textContent = game.names[0]; $('name1').textContent = game.names[1]; updateScore(); } },
   sound: (t, v, d) => { A.play(t, v, d); rec.event(t, v, d); },
   fx: (t, d) => {
@@ -398,7 +400,7 @@ const hooks = {
   armed: (p) => { if (p === game.me) { A.play('charged'); hint('SUPER armato: il prossimo colpo è speciale. Avanti, di lato o indietro?'); } },
   target: (d) => {
     renderer.fx('target', d);
-    if (d.school) { A.play('target', 0.7); floatText(d.n > 0 ? `Bene! Ancora ${d.n}` : 'Perfetto', d.x, 0.15, d.z, 'pts'); return; }
+    if (d.school) { Guide.coach(game); A.play('target', 0.7); floatText(d.n > 0 ? `Bene! Ancora ${d.n}` : 'Perfetto', d.x, 0.15, d.z, 'pts'); return; }
     if (d.quiet) { if (d.combo % 5 === 0) { A.play('milestone'); floatText(String(d.combo), d.x, 0.2, d.z, 'pts gold'); } return; }
     if (d.life) { A.play('lost'); banner(game.tr.left > 1 ? `${game.tr.left - 1} ${game.tr.left === 2 ? 'vita' : 'vite'}` : 'Ultimo errore', '', 0.8); return; }
     if (d.full) { A.play('milestone'); banner('Tutti accesi!', '+500', 1.1, 'gold'); return; }
@@ -417,6 +419,7 @@ const hooks = {
     saveResume();
     hint('');
     updateScore();
+    if (!mine && game.mode === 'cpu') Guide.tip(reason);
     // replay dei punti spettacolari (solo contro il computer)
     const special = lastLabel && SPECIAL.has(lastLabel.text) && lastLabel.p === w;
     if (game.mode === 'cpu' && settings.replay && (game.rallyHits >= 8 || special) && rec.t > 0.8) replayAt = 0.7;
@@ -433,7 +436,7 @@ const hooks = {
     $('rally').classList.remove('show');
     renderer.heat = 0;
     A.setMusicIntensity(game.mode === 'training' ? 0.4 : 0.22); A.setTense(game.mode !== 'training' && matchPoint(game));
-    if (game.mode === 'training') { hint(game.type === 'scuola' ? schoolHint() : TRAIN_HINT[game.type] || ''); return; }
+    if (game.mode === 'training') { hint(TRAIN_HINT[game.type] || ''); Guide.coach(game, $('coach').className === 'note' ? $('coachP').textContent : ''); return; }
     if (game.mode === 'watch') hint(`Serve ${game.names[server]}`);
     else if (server === game.me) hint(input.mode === 'touch' ? 'Tocca: servizio base · Levetta: con effetto'
       : 'Tieni premuto, trascina per l\'effetto, rilascia per servire');
@@ -554,8 +557,8 @@ function trainingOver() {
   if (game.type === 'scuola') {
     const first = !Pr.state.seen.school, r = {};
     if (first) { Pr.state.seen.school = 1; Pr.reward(r, 40, 30, 1); }
-    $('endTitle').textContent = 'Sei pronto!'; $('endText').textContent = '5 colpi';
-    $('endNote').textContent = `Adesso ${TOUR[0].name} ti aspetta al campo di Sant'Ugo.`;
+    $('endTitle').textContent = 'Sei pronto!'; $('endText').textContent = 'I colpi li sai';
+    Guide.coach(null); $('endNote').textContent = Pr.palCount() ? `Adesso ${TOUR[0].name} ti aspetta al campo di Sant'Ugo.` : 'Adesso scegli casa tua: il primo palazzo è gratis.';
     $('btnAgain').textContent = 'Vai alla mappa'; game.toMap = true;
     showRewards(first ? r : null); $('end').hidden = false; A.play('win'); return;
   }
@@ -610,7 +613,7 @@ function aimColor(st) {
   return { r: c[0] / m, g: c[1] / m, b: c[2] / m };
 }
 function updateServeUi() {
-  const mine = game && game.phase === 'serve' && game.server === game.me && !game.paused && game.cd <= 0 && game.mode !== 'training' && game.mode !== 'watch';
+  const mine = game && game.phase === 'serve' && game.server === game.me && !game.paused && game.cd <= 0 && game.mode !== 'watch';
   $('aimPad').classList.toggle('show', !!mine);
   $('aimPad').classList.toggle('touch', input.mode === 'touch');
   if (!mine) { if (prevAim) { renderer.setPreview(null); prevAim = null; } $('aimPad').classList.remove('on'); return; }
@@ -771,6 +774,7 @@ function startGame(mode, opts = {}) {
   game.lvl = foe ? foe.cpu.base : opp ? opp.base : settings.level; game.pal = pal; game.law = law; game.room = opts.room || 0; game.arena = on;
   if (game.room && mode === 'training') game.until = performance.now() + 100000;   // in gara nessuno deve aspettare troppo
   if (opts.s0) game.score = opts.s0.slice();
+  if (mode === 'online') Pr.state.seen.online = 1;
   if (mode === 'online') { game.hold = !opts.resume; game.holdT = performance.now(); game.rdyMe = game.rdyOp = false; }
   game.low = 0; game.perfRow = game.perfBest = 0; game.kmh = 0;
   game.tour = opp && !cup ? tour : -1; game.cup = !!cup;
@@ -810,7 +814,7 @@ function startGame(mode, opts = {}) {
   $('hud').hidden = false;
   $('hud').classList.toggle('training', mode === 'training');
   $('emoteBar').hidden = mode !== 'online';
-  $('emoteList').hidden = true;
+  $('emoteList').hidden = true; Guide.coach(game);
   $('pts1').classList.remove('low');
   document.body.classList.add('playing');
   A.setMood(moodNow()); A.setMusicIntensity(0.22);
@@ -860,7 +864,7 @@ function leave(toRoom) {
   $('aimPad').classList.remove('show');
   updateScore();
   document.body.classList.remove('playing');
-  $('hud').hidden = true; $('pause').hidden = true; $('end').hidden = true;
+  $('hud').hidden = true; $('pause').hidden = true; $('end').hidden = true; Guide.coach(null);
   const wasOnline = online0; online0 = false; const roof = !!was && !!was.night; $('raceBoard').hidden = true;
   $('lobby').hidden = false; showMenuPage(toRoom === true ? 'menuRoom' : wasOnline ? 'menuOnline' : roof ? 'menuRoof' : 'menuMain');
   A.setMood('menu'); A.setTense(false);
@@ -1010,12 +1014,14 @@ if (duelIn) {
   $('btnDuelNo').addEventListener('click', done);
 }
 const school = () => startGame('training', { gesture: true, school: true });
-const schoolSeen = () => { Pr.state.seen.school = 1; Pr.save(); $('schoolBox').hidden = true; };
-$('btnSchool').addEventListener('click', () => { $('schoolBox').hidden = true; school(); });
-$('btnSchool2').addEventListener('click', school);
-$('btnSchoolNo').addEventListener('click', schoolSeen);
-$('schoolBox').hidden = !!Pr.state.seen.school || Pr.state.tot.games > 0 || Pr.totalStars() > 0 || !!duelIn;
-renderMain(); showTourProg();
+// i pulsanti del percorso e della guida portano dritti al punto
+function goTo(k) {
+  const pal = () => { openMap(); if (hub.active) { hub.select(null); hub.nextPalazzo(); } };
+  ({ school, casa: pal, vicino: pal, palazzi: pal, leo: () => openMap(0), mappa: () => openMap(Pr.nextPlace()), segnale: () => { openMap(); if (hub.active) { hub.select(null); hub.radar(); } }, serata: () => showMenuPage('menuRoof'), tetto: () => showMenuPage('menuRoof'),
+    amici: () => showMenuPage('menuOnline'), online: () => showMenuPage('menuOnline'), album: () => showMenuPage('menuAlbum'), veloce: () => showMenuPage('menuPlay'), giorno: () => $('btnDaily').click(), torneo: () => showMenuPage('menuCup'), allena: () => $('btnTrain').click(), imprese: () => showMenuPage('menuFeats') })[k]();
+}
+Guide.initGuide({ go: goTo, toast, touch: isTouch, refresh: () => renderMain() });
+renderMain(); Guide.renderPath(); showTourProg();
 let readyMe = -1, readyOp = -1;
 $('btnAgain').addEventListener('click', () => {
   if (!game) return;
@@ -1029,7 +1035,7 @@ $('btnAgain').addEventListener('click', () => {
   } else if (game.toNight) { startGame('cpu', { ...game.toNight, gesture: true, again: true, turn: 0 }); return; }
   else if (game.toPal) { leave(); return; }
   else if (game.toCup) { leave(); showMenuPage('menuCup'); return; }
-  else if (game.toMap) { leave(); openMap(Pr.nextPlace()); return; }
+  else if (game.toMap) { leave(); goTo(Pr.palCount() ? 'mappa' : 'casa'); return; }
   else { startGame(game.mode, { ...game.opts, again: true, gesture: true }); return; }
   lockOrAsk();
 });

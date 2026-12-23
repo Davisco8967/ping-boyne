@@ -16,17 +16,20 @@ export function mulberry(a) {
 // time = secondi a disposizione, balls = palle, lives = errori concessi
 export const GAMES = {
   allenamento: { time: 60 }, bersagli: { time: 45 }, angoli: { time: 45 }, corsie: { time: 45 }, banchi: { time: 75 }, arco: { time: 75 },
-  scuola: { steps: 5 },
+  scuola: { steps: 7 },
   precisione: { balls: 15 }, smash: { balls: 12 }, muro: { lives: 3 }, treno: { lives: 3 },
 };
 export const COUNTER = { time: 'Tempo', balls: 'Palle', lives: 'Vite', steps: 'Passo' };
-// Primi passi: un gesto alla volta, senza limiti di tempo né di errori.
+// Primi passi: un gesto alla volta, senza limiti di tempo. g = disegno del
+// gesto, no = cosa dire se il colpo è un altro. Dopo 8 tentativi si va avanti.
 export const STEPS = [
-  { title: 'Rispondi', text: 'Porta la racchetta davanti alla palla: la colpisci da solo. Rimandane 3.', n: 3, ok: () => true },
-  { title: 'Topspin', text: 'Mentre colpisci, spingi in avanti. Fanne 2.', n: 2, ok: (l) => /Topspin|SMASH|giro|topspin|PERFETTO/.test(l) },
-  { title: 'Taglio', text: 'Mentre colpisci, tira indietro verso di te. Fanne 2.', n: 2, ok: (l) => /Taglio|Smorzata/.test(l) },
-  { title: 'Effetto', text: 'Mentre colpisci, muovi deciso di lato: la palla curva. Fanne 2.', n: 2, ok: (l) => /laterale|giro/.test(l) },
-  { title: 'Schiacciata', text: 'Quando la palla diventa rossa, spingi forte in avanti. Fanne 1.', n: 1, ok: (l) => /SMASH/.test(l) },
+  { title: 'Rispondi', g: 'stay', text: 'Porta la racchetta davanti alla palla: la colpisce da sola. Non serve cliccare.', touch: 'Tieni il dito sullo schermo e porta la racchetta davanti alla palla: la colpisce da sola.', n: 3, ok: () => true, no: () => '' },
+  { title: 'Mira', g: 'aim', aim: true, text: 'Il mirino sul tavolo mostra dove andrà. La palla va dalla parte del bordo che la tocca: con il sinistro va a sinistra, con il destro a destra. Prendi i due bersagli.', n: 2, ok: () => true, no: () => 'Fuori bersaglio: sposta di più la racchetta di lato e guarda il mirino.' },
+  { title: 'Topspin', g: 'fwd', text: 'Mentre la palla arriva, spingi in avanti. Più spingi, più va veloce.', n: 2, ok: (l) => /opspin|SMASH|giro|PERFETTO/.test(l), no: (l) => (/Taglio|Smorzata/.test(l) ? 'Hai tirato indietro: qui si spinge in avanti.' : 'La racchetta era ferma: accompagna la palla in avanti.') },
+  { title: 'Taglio', g: 'back', text: 'Mentre la palla arriva, tira indietro verso di te. La palla rallenta e resta bassa.', n: 2, ok: (l) => /Taglio|Smorzata/.test(l), no: (l) => (/opspin|SMASH|giro|PERFETTO/.test(l) ? 'Hai spinto in avanti: qui si tira indietro.' : 'La racchetta era ferma: tira indietro proprio mentre la palla arriva.') },
+  { title: 'Effetto', g: 'side', text: 'Mentre colpisci, muovi deciso di lato: la palla curva in aria.', n: 2, ok: (l) => /laterale|giro/.test(l), no: () => 'Serve più movimento di lato, nel momento in cui la tocchi.' },
+  { title: 'Schiacciata', g: 'smash', smash: true, text: 'Le palle alte diventano rosse. Quando è rossa, spingi forte in avanti.', n: 1, ok: (l) => /SMASH/.test(l), no: () => 'Quasi: aspetta che sia rossa e spingi più forte.' },
+  { title: 'Servizio', g: 'serve', serve: true, text: 'Tieni premuto, trascina per scegliere l\'effetto e guarda l\'anteprima. Poi rilascia.', touch: 'Tieni premuta la levetta in basso, trascina per l\'effetto e rilascia. Con un tocco parte il servizio base.', n: 2, ok: () => true, no: () => '' },
 ];
 
 export class Training extends Game {
@@ -47,7 +50,8 @@ export class Training extends Game {
   }
 
   rnd(a, b) { return a + this.rand() * (b - a); }
-  get server() { return 1 - this.me; }   // il lanciapalle "serve" sempre
+  get server() { return this.lesson && this.lesson.serve ? this.me : 1 - this.me; }   // serve sempre il lanciapalle, tranne nella lezione sul servizio
+  get lesson() { return this.type === 'scuola' && this.tr ? STEPS[this.tr.step] : null; }
   get counter() { return this.tr.unit === 'time' ? Math.ceil(this.tr.time) : this.tr.unit === 'steps' ? Math.min(this.tr.step + 1, STEPS.length) : this.tr.left; }
 
   setup() {
@@ -116,7 +120,7 @@ export class Training extends Game {
     const b0 = { ...P.newBall(), x: rnd(-0.3, 0.3), y: 0.3, z: -d * (HL + 0.25) };
     const o = { tx: rnd(-0.5, 0.5), depth: rnd(0.75, 1.2), margin: 0.05, side: 0, cork: 0 };
     const k = this.rand();
-    if (this.type === 'smash' || (this.type === 'scuola' && tr.step === 4)) Object.assign(o, { speed: rnd(5, 5.8), top: rnd(60, 160), margin: rnd(0.42, 0.55), depth: rnd(0.8, 1.05), tx: rnd(-0.35, 0.35) });
+    if (this.type === 'smash' || (this.lesson && this.lesson.smash)) Object.assign(o, { speed: rnd(5, 5.8), top: rnd(60, 160), margin: rnd(0.42, 0.55), depth: rnd(0.8, 1.05), tx: rnd(-0.35, 0.35) });
     else if (this.type === 'treno') { const l = Math.min(1.6, tr.good / 45); Object.assign(o, { speed: rnd(7, 8.5) + l * 8, top: rnd(200, 420) + l * 420, tx: rnd(-0.35, 0.35) - 0.2 * l * Math.sign(o.tx || 1) }); }
     else if (this.type === 'scuola') { b0.y = 0.2; Object.assign(o, { speed: rnd(5.8, 6.3), top: -rnd(150, 210), tx: rnd(-0.18, 0.18), depth: rnd(0.9, 1), margin: 0.02 }); }
     else if (this.type === 'muro' || this.type === 'precisione') Object.assign(o, { speed: rnd(6.5, 8), top: rnd(120, 280), tx: rnd(-0.3, 0.3) });
@@ -146,6 +150,14 @@ export class Training extends Game {
 
   score_(pts, d) { this.tr.score += pts; this.hooks.target && this.hooks.target({ pts, combo: this.tr.combo, ...d }); }
 
+  // primi passi: avanti di uno, o un consiglio se il gesto non era quello
+  nextStep(skip = false) {
+    const tr = this.tr, d = P.dirOf(this.me), now = performance.now(); tr.step++; tr.done = 0; tr.fail = 0;
+    tr.targets = STEPS[tr.step] && STEPS[tr.step].aim ? [-1, 1].map((s, i) => ({ x: s * 0.33, z: d * 0.92, r: 0.26, gold: false, born: now + i * 120 })) : [];
+    this.hooks.step && this.hooks.step(tr.step, skip);
+  }
+  wrong(text) { const tr = this.tr; tr.fail = (tr.fail || 0) + 1; if (tr.fail >= 8) { this.nextStep(true); return; } this.hooks.wrong && this.hooks.wrong(text); }
+
   // regole dei mini-giochi al posto di quelle della partita
   rules(type, side) {
     const r = this.rally, me = this.me;
@@ -157,6 +169,8 @@ export class Training extends Game {
       else if (type === 'floor' || type === 'dead' || (type === 'table' && side !== me)) this.endShot(false, r.bounces[me] === 0);
       return;
     }
+    // il mio servizio rimbalza prima da me
+    if (r.serve && type === 'table' && side === me && !r.bounces[me]) { r.bounces[me]++; return; }
     // il mio colpo: dove rimbalza?
     if (type === 'table' && side !== me) { if (r.landed) return; r.landed = true; this.landed(); }
     else if (type === 'table' && side === me) this.endShot(false);
@@ -173,7 +187,9 @@ export class Training extends Game {
       case 'treno': tr.hits++; tr.combo = tr.good; this.score_(1, { ...at, small: true, quiet: true }); break;
       case 'scuola': {
         const S = STEPS[tr.step], l = this.lastLabel || '';
-        if (S && S.ok(l)) { tr.done++; tr.hits++; this.score_(0, { ...at, school: true, n: S.n - tr.done }); if (tr.done >= S.n) { tr.step++; tr.done = 0; this.hooks.step && this.hooks.step(tr.step); } }
+        const t = S && S.aim ? tr.targets.findIndex((q) => dist(q) < q.r) : 0;
+        if (S && S.ok(l) && t >= 0) { tr.done++; tr.hits++; if (S.aim) tr.targets.splice(t, 1); this.score_(0, { ...at, school: true, n: S.n - tr.done }); if (tr.done >= S.n) this.nextStep(); }
+        else if (S) this.wrong(S.no(l));
         break;
       }
       case 'smash': {
@@ -236,6 +252,7 @@ export class Training extends Game {
       tr.combo = 0;
       this.hooks.target && this.hooks.target({ miss: true, pts: 0, combo: 0, life: tr.unit === 'lives' });
       if (tr.unit === 'lives') tr.left--;
+      if (this.lesson) this.wrong(this.lesson.serve ? 'Non è entrata: trascina meno, o rilascia senza trascinare.' : this.rally && this.rally.hitter === this.me ? 'Fuori: spingi un po\' meno.' : 'Mancata: porta la racchetta dove cade la palla.');
     }
     if (tr.unit === 'balls' && !unfair) tr.left--;
     tr.shots++;
@@ -262,6 +279,6 @@ export class Training extends Game {
       const far = b.z * P.dirOf(this.me);
       if (far > HL + 0.22 || (b.vy < 0 && b.y < 0.16 && far > 0.2)) this.wall();
     }
-    if (this.phase === 'serve') { tr.feedT -= dt; if (tr.feedT <= 0) this.feed(); }
+    if (this.phase === 'serve' && this.server !== this.me) { tr.feedT -= dt; if (tr.feedT <= 0) this.feed(); }
   }
 }

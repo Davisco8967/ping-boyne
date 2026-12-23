@@ -171,7 +171,7 @@ CPU, quando è sotto pressione, a volte si difende alzando la palla.
 
 Su un telefono i gesti vengono amplificati, ma quelli più violenti sono compressi, così la
 botta esagerata resta rara. Il colore della scia mostra l'effetto (arancio topspin, azzurro taglio,
-viola laterale). Anche il punto d'impatto conta: col bordo destro la palla va a sinistra e
+viola laterale). Anche il punto d'impatto conta: col bordo destro la palla va a destra e
 viceversa.
 
 ### Servizio

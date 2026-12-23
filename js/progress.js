@@ -215,6 +215,7 @@ function load() {
     cup: { run: cupRun(cup.run), won: Math.max(0, Math.floor(num(cup.won))) },
     tot: { games: 0, wins: 0, smashes: 0, perfects: 0, aces: 0, longest: 0, top: 0, kmh: 0, smashM: 0, aceM: 0, perfRow: 0, back: 0, velvet: 0, viktor: 0, cupPure: 0, siege: 0, onW: 0, king: 0, derby: 0, fcup: 0, ...Object.fromEntries(Object.entries(obj(p.tot)).map(([k, v]) => [k, Math.max(0, num(v))])) },
     court: PLACES.some((q) => q.id === p.court) ? p.court : '', seen: obj(p.seen),
+    path: p.path && typeof p.path === 'object' ? { got: obj(p.path.got), off: !!p.path.off } : null,
     roofLaw: LAWS[p.roofLaw] && laws[p.roofLaw] ? p.roofLaw : '',
     decor: { own: Object.fromEntries(Object.keys(obj(obj(p.decor).own)).filter((k) => decorById(k)).map((k) => [k, 1])), on: Array.isArray(obj(p.decor).on) ? [...new Set(p.decor.on.filter((k) => decorById(k)))] : ['luci'] },
     dif: { best: Math.max(0, Math.floor(num(obj(p.dif).best))), tot: Math.max(0, Math.floor(num(obj(p.dif).tot))) },
