@@ -271,10 +271,10 @@ Prestazioni:
 - **Stanze** (`js/party.js` regole, `js/room.js` stato condiviso, `js/roomui.js` schermata): da 2 a
   8 persone con un codice di 5 lettere o un link. Cinque modalità:
   - **Uno contro uno**, col conto delle partite vinte;
-  - **Re del tavolo** (da 3): chi vince resta, vince chi arriva a 5 partite;
+  - **Re del tavolo**: chi vince resta, chi perde torna in fila, vince chi arriva a 5 partite;
   - **Derby dei palazzi**: Serpentara 1 contro Serpentara 2, ogni partita vale un palazzo;
   - **Torneo tra amici** (3-8): tabellone a eliminazione, chi è fuori guarda;
-  - **Gara a mini-giochi**: tutti insieme con le stesse palle, tre prove da 100 secondi al massimo.
+  - **Gara di mini-giochi**: tutti insieme con le stesse palle, tre prove da 100 secondi al massimo.
 
   Se chi ha creato la stanza esce, la guida passa a un altro e si continua.
 - **Partita rapida**: ti abbina a un altro giocatore che sta cercando in quel momento.

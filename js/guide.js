@@ -4,6 +4,7 @@
 import * as Pr from './progress.js';
 import { esc } from './menu.js';
 import { STEPS } from './training.js';
+import { MODES } from './party.js';
 
 const $ = (id) => document.getElementById(id);
 let ctx = null, tab = 'colpi', tipT = 0;
@@ -71,6 +72,7 @@ function show(t) {
 
 // ------------------------------------------------------------ guida
 const M = (id, name, what, win, go, btn) => ({ id, name, what, win, go, btn });
+const ROOMWIN = { duel: 'Esperienza e gettoni a ogni partita.', king: 'Il titolo Re del tavolo, se siete almeno in quattro.', derby: 'Il tavolo Derby, dopo cinque derby vinti.', cup: 'Un oggetto leggendario, se siete almeno in sei.', race: 'Esperienza e gettoni a ogni prova.' };
 export const MODES_GUIDE = [
   { g: 'Nel quartiere', l: [
     M('campioni', 'I nove campioni', 'Nove luoghi veri della Serpentara, ognuno con un campione che gioca a modo suo. Si affrontano in ordine, si vince a 11.', 'La racchetta del campione e fino a 3 stelle: meno punti subisci, più ne prendi.', 'mappa', 'Apri la mappa'),
@@ -82,15 +84,11 @@ export const MODES_GUIDE = [
   { g: 'Da solo, quando vuoi', l: [
     M('veloce', 'Partita veloce', 'Scegli avversario, campo e regole. Con le regole Arcade giocando bene si carica il SUPER: Fulmine, Boomerang o Fantasma.', 'Esperienza e gettoni.', 'veloce', 'Gioca'),
     M('giorno', 'Sfida del giorno', 'Un mini-gioco diverso ogni giorno, con le stesse palle per tutti. Puoi mandare un link: chi lo apre gioca la tua stessa prova e vede chi ha fatto meglio.', 'Stelle e gettoni; dopo sette giorni un titolo.', 'giorno', 'Gioca quella di oggi'),
-    M('torneo', 'Torneo del quartiere', 'Otto giocatori, partite a 7, chi perde esce. Si apre dopo quattro campioni battuti.', 'La coppa, e un\'esultanza d\'oro.', 'torneo', 'Vedi il torneo'),
-    M('allena', 'Allenamento', 'Bersagli per 60 secondi, senza avversario.', 'Il tuo record, e la mano più calda.', 'allena', 'Allenati'),
+    M('torneo', 'Torneo del quartiere', 'Otto giocatori, partite a 7, chi perde esce. Si apre dopo quattro campioni battuti.', '150 gettoni e, la prima volta, l\'esultanza Coppa.', 'torneo', 'Vedi il torneo'),
+    M('allena', 'Allenamento', 'Bersagli per 60 secondi, senza avversario.', 'Un record da battere.', 'allena', 'Allenati'),
   ] },
   { g: 'Con gli amici, in una stanza', l: [
-    M('duel', 'Uno contro uno', 'La sfida classica, da 2 persone. Si tiene il conto delle partite vinte finché avete voglia.', 'Esperienza, gettoni e imprese online.', 'online', 'Crea una stanza'),
-    M('king', 'Re del tavolo', 'Da 3 persone. Chi vince resta al tavolo, chi perde torna in fila e intanto guarda e fa il tifo.', 'Vince chi arriva prima a 5 partite.', 'online'),
-    M('derby', 'Derby dei palazzi', 'Serpentara 1 contro Serpentara 2. Ogni partita vale un palazzo vero, con la sua regola.', 'Vince la squadra che ne prende 3.', 'online'),
-    M('cup', 'Torneo tra amici', 'Tabellone a eliminazione, da 3 a 8 persone. Chi è fuori guarda le partite degli altri.', 'La coppa della serata.', 'online'),
-    M('race', 'Gara a mini-giochi', 'Tutti insieme nello stesso momento, con le stesse palle. Il punteggio degli altri lo vedi salire mentre giochi.', 'Tre prove: vince chi fa più punti in totale.', 'online'),
+    ...Object.entries(MODES).map(([id, m], i) => M(id, m.name, `${m.text} ${m.how}`, ROOMWIN[id], 'online', i ? '' : 'Crea una stanza')),
   ] },
   { g: 'Con chi trovi', l: [
     M('rapida', 'Partita rapida', 'Ti trova un avversario da sola. È classificata: se vinci sali, se perdi scendi.', 'Punti in classifica, dal Bronzo in su.', 'online', 'Vai online'),
