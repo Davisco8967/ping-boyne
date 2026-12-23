@@ -5,13 +5,13 @@
 //   /ws           collegamento sempre aperto con il banco → Hub
 //   /t/CODICE     una partita                             → Tavolo
 //   /r/CODICE     una stanza (/r/nuova la crea)           → Stanza
-//   /admin        moderazione, con la chiave ADMIN_KEY
+//   /admin        il pannello di chi gestisce il gioco, con la chiave ADMIN_KEY
 
 import { Hub } from './hub.js';
 import { Tavolo } from './tavolo.js';
 import { Stanza } from './stanza.js';
-import { ADMIN } from './admin.js';
-import { fail, hash, letters, sameSecret, wsSecret, refuse, CODE } from './util.js';
+import ADMIN from './admin.html';
+import { fail, hash, letters, token, sameSecret, wsSecret, refuse, CODE } from './util.js';
 export { Hub, Tavolo, Stanza };
 
 const WEUR = { locationHint: 'weur' }, LOCAL = /^(localhost|127\.0\.0\.1)$/, BODY = 48000;
@@ -25,6 +25,8 @@ export default {
     // ORIGINS (wrangler.toml): gli altri siti che possono usare il server, separati da virgola
     const list = (env.ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean), own = from === url.origin || (LOCAL.test(url.hostname) && !!from && LOCAL.test(new URL(from).hostname));
     if (from && !own && !list.includes(from)) return fail('Questo sito non può usare il server', 403);
+    // il pannello si usa solo da questo indirizzo, non dagli altri siti ammessi
+    if (from && !own && p.startsWith('/api/admin')) return fail('Non esiste', 404);
     const cors = (res) => { if (!from || res.status === 101) return res; const r = new Response(res.body, res); r.headers.set('Access-Control-Allow-Origin', from); r.headers.set('Vary', 'Origin'); for (const [k, v] of Object.entries(CORS)) r.headers.set(k, v); return r; };
     if (req.method === 'OPTIONS') return cors(new Response(null, { status: 204 }));
     try { return cors(await route(req, env, url, p)); } catch (e) { console.error(p, e && e.stack); return cors(fail('Il server ha avuto un problema, riprova tra poco', 500)); }
@@ -44,7 +46,12 @@ async function route(req, env, url, p) {
   // un'impronta che cambia ogni giorno e resta in memoria per pochi minuti.
   const ip = (await hash(`${Math.floor(Date.now() / 864e5)}|${env.ADMIN_KEY || 'serpentara'}|${net(req.headers.get('CF-Connecting-IP') || '')}`)).slice(0, 16);
   const pass = (o) => { const h = new Headers(req.headers); for (const k of ['x-ip', 'x-uid', 'x-name', 'x-code', 'x-new', 'x-admin']) h.delete(k); for (const [k, v] of Object.entries(o)) h.set(k, v); return new Request(req, { headers: h }); };
-  if (p === '/admin') return new Response(ADMIN, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'" } });
+  if (p === '/admin') {
+    // esegue solo lo script di questa pagina, riconosciuto da un numero che cambia ogni volta
+    const n = token();
+    return new Response(ADMIN.replaceAll('%NONCE%', n), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex',
+      'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${n}'; script-src 'nonce-${n}'; connect-src 'self'; font-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'` } });
+  }
   if (p === '/api/admin') {
     if (!env.ADMIN_KEY || String(env.ADMIN_KEY).length < 16) return fail('Moderazione spenta: imposta ADMIN_KEY (almeno 16 caratteri) nel pannello di Cloudflare', 403);
     const good = await sameSecret((req.headers.get('Authorization') || '').replace(/^Bearer /, ''), env.ADMIN_KEY);

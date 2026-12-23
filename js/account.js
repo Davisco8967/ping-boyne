@@ -88,11 +88,24 @@ async function run() {
     if (!checked) { const r = await api('leggi'); checked = true; if (r.data && r.v !== acc.v) join(r); else if (!r.data) { acc.v = 0; acc.base = null; } }
     for (let i = 0; i < 4 && acc && pending(); i++) {
       const mine = doc();
-      try { const r = await api('salva', { v: acc.v, data: mine }); acc.v = r.v; acc.base = r.data || mine; if (r.data) { apply(r.data); tell('progressi'); } } catch (e) { if (e.status !== 409) throw e; join(e.data); }
+      try { const r = await api('salva', { v: acc.v, data: mine }); acc.v = r.v; if (!r.data) acc.base = mine; else if (same(clean(mine), clean(doc()))) { acc.base = r.data; apply(r.data); tell('progressi'); } else { acc.base = mine; join(r); } } catch (e) { if (e.status !== 409) throw e; join(e.data); }
     }
     if (acc) { acc.ts = Date.now(); keep(); tell('salvato'); } return !!acc;
   } catch (e) { if (acc && !e.net && e.status !== 429) console.warn('Salvataggio non riuscito', e.message); later(e.status === 429 ? 120000 : 45000); return false; }
 }
+// ------------------------------------------------------------ regali
+// Il regalo lo mette il server nel salvataggio. Prima si manda quello che c'è
+// qui, poi si unisce la risposta: così non si perde né si conta due volte.
+export async function redeem(code) {
+  if (paused()) throw new Error('Finisci prima la partita'); let ok = await sync(); while (busy) ok = await busy;
+  if (!acc) throw new Error('Questo dispositivo non è più collegato all\'account'); if (!ok) throw new Error('Non riesco a parlare con il server: controlla la connessione e riprova.');
+  const job = api('riscatta', { code }).then((r) => { if (acc) join(r); return r.gift; });
+  busy = job.then(() => true, () => false).then((v) => { busy = null; if (again) { again = false; later(500); } return v; });
+  // risposta persa per strada: il regalo potrebbe essere già nell'account
+  try { return await job; } catch (e) { if (e.net) { checked = false; later(1500); } throw e; }
+}
+// prende dal server quello che è cambiato (un regalo arrivato da fuori)
+export async function pull() { checked = false; let ok = await sync(); while (busy) ok = await busy; return ok; }
 function join(r) { const d = merge(acc.base, doc(), r.data); acc.v = r.v; acc.base = r.data; apply(d); keep(); tell('progressi'); }
 // chiudendo la pagina: un ultimo salvataggio, senza aspettare la risposta
 function last() { if (!acc || stopped || busy || !checked || !pending()) return; const mine = doc(), v = acc.v; api('salva', { v, data: mine }, { last: true }).then((r) => { if (acc && acc.v === v) { acc.v = r.v; acc.base = r.data || mine; keep(); } }).catch(() => {}); }

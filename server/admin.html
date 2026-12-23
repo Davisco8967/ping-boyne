@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<!-- Serpentara Smash: il pannello di chi gestisce il gioco. Lo serve worker.js,
+     che mette al posto di %NONCE% un numero nuovo a ogni apertura. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#07051a">
+<title>Pannello · Serpentara Smash</title>
+<link rel="icon" href="/img/icon.svg">
+<style nonce="%NONCE%">
+@font-face { font-family: 'Orbitron'; font-weight: 700; font-display: swap; src: url(/fonts/orbitron-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-002F, U+0031-00FF, U+2000-22FF; }
+@font-face { font-family: 'Orbitron'; font-weight: 700; font-display: swap; src: url(/fonts/chakra-petch-latin-700-normal.woff2) format('woff2'); unicode-range: U+0030; }
+@font-face { font-family: 'Chakra Petch'; font-weight: 500; font-display: swap; src: url(/fonts/chakra-petch-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Chakra Petch'; font-weight: 600; font-display: swap; src: url(/fonts/chakra-petch-latin-600-normal.woff2) format('woff2'); }
+:root { color-scheme: dark; --bg: #07051a; --card: #110c2b; --up: #1a133d; --line: #2c2358; --line2: #4a3d85; --txt: #eeebff; --dim: #aca5d6; --cyan: #2ef2ff; --bar: #1fa8cf; --warn: #ffc65c; --bad: #ff8f9c; --good: #7dffb0;
+  --fd: 'Orbitron', system-ui, sans-serif; --fb: 'Chakra Petch', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--txt); font: 500 15px/1.45 var(--fb); }
+[hidden] { display: none !important; }
+h1, h2, h3, p { margin: 0; }
+h2 { font: 700 18px/1.25 var(--fd); } h3 { font: 600 14px/1.3 var(--fb); color: var(--dim); }
+small, .dim { color: var(--dim); font-size: 13px; }
+button, input, select { font: 600 15px/1.2 var(--fb); color: inherit; background: var(--up); border: 1px solid var(--line2); border-radius: 0; padding: 10px 13px; min-height: 42px; min-width: 0; }
+input, select { width: 100%; height: 44px; background: #0b0822; font-size: 16px; } input::placeholder { color: #8079ab; }
+button { cursor: pointer; touch-action: manipulation; } button:disabled { opacity: .5; cursor: default; }
+button.main { color: #041018; background: var(--cyan); border-color: var(--cyan); } button.bad { color: var(--bad); border-color: #7a3350; } button.flat { background: none; border-color: transparent; color: var(--cyan); padding: 8px 6px; }
+button.sm { min-height: 36px; padding: 7px 11px; font-size: 14px; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+@media (hover: hover) { button:not(.main):not(:disabled):hover { border-color: var(--cyan); } button.main:hover { background: #8af7ff; } tr.go:hover, .prow:hover { background: var(--up); } }
+
+#gate { max-width: 400px; margin: 0 auto; padding: 14vh 20px 40px; } #gate form { display: grid; gap: 12px; margin-top: 18px; } #gate h1 { font: 700 22px/1.2 var(--fd); }
+#app { max-width: 1080px; margin: 0 auto; padding: 0 16px 80px; }
+header { position: sticky; top: 0; z-index: 5; margin: 0 -16px 18px; padding: calc(env(safe-area-inset-top) + 10px) 16px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .brand h1 { font: 700 16px/1.2 var(--fd); }
+nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin: 4px -16px 0; padding: 0 10px; } nav::-webkit-scrollbar { display: none; }
+nav button { flex: 0 0 auto; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--dim); padding: 10px 10px; } nav button[aria-selected=true] { color: #fff; border-color: var(--cyan); }
+@media (max-width: 480px) { nav { padding: 0 8px; justify-content: space-between; } nav button { padding: 10px 7px; font-size: 14px; } }
+nav i { display: inline-block; min-width: 18px; margin-left: 6px; padding: 1px 5px; background: var(--warn); color: #201400; font: 700 12px/16px var(--fb); text-align: center; }
+.msg { min-height: 20px; font-size: 14px; color: var(--bad); } .ok { color: var(--good); }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.card { background: var(--card); border: 1px solid var(--line); padding: 14px; } .stack { display: grid; gap: 10px; } .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .grow { flex: 1 1 180px; } .mt { margin-top: 18px; }
+.empty { padding: 26px 14px; text-align: center; color: var(--dim); border: 1px dashed var(--line); }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; } .tile { background: var(--card); border: 1px solid var(--line); padding: 12px 14px; } .tile b { display: block; margin-top: 2px; font: 600 26px/1.15 var(--fb); }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin-top: 10px; } .chart { position: relative; } .chart svg { display: block; width: 100%; height: 150px; margin-top: 8px; overflow: visible; }
+.chart .bar { fill: var(--bar); } .chart .bar.on { fill: #7fd9f2; } .chart .ax { stroke: var(--line); stroke-width: 1; } .chart text { fill: var(--dim); font: 500 11px var(--fb); } .chart .hit { fill: transparent; }
+.tip { position: absolute; z-index: 2; pointer-events: none; padding: 6px 9px; background: #05040f; border: 1px solid var(--line2); font-size: 13px; white-space: nowrap; transform: translate(-50%, -100%); } .tip b { font-size: 15px; }
+
+table { width: 100%; border-collapse: collapse; } th { text-align: left; font: 600 12.5px var(--fb); color: var(--dim); padding: 6px 8px; border-bottom: 1px solid var(--line2); } td { padding: 8px; border-bottom: 1px solid var(--line); } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; }
+.prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; padding: 11px 12px; text-align: left; background: var(--card); border: 1px solid var(--line); border-top-width: 0; min-height: 0; font-weight: 500; } .prow:first-child { border-top-width: 1px; }
+.prow b { font-size: 16px; overflow-wrap: anywhere; } .prow .r { text-align: right; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; margin-left: 7px; padding: 1px 6px; font: 600 12px/17px var(--fb); border: 1px solid; vertical-align: 1px; } .tag.ban { color: var(--bad); } .tag.rev { color: var(--warn); } .tag.on { color: var(--good); } .tag.off { color: var(--dim); }
+.filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-bottom: 12px; } .filters input { grid-column: 1 / -1; } @media (min-width: 700px) { .filters { grid-template-columns: 2fr 1fr 1fr; } .filters input { grid-column: auto; } }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+
+dialog { width: min(680px, 100vw); max-width: 100vw; max-height: 100dvh; margin: auto; padding: 0; color: var(--txt); background: var(--card); border: 1px solid var(--line2); } dialog::backdrop { background: rgba(3, 2, 12, .78); }
+dialog.ask { width: min(460px, calc(100vw - 24px)); } .dh { position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px 16px; background: var(--card); border-bottom: 1px solid var(--line); } .dh h2 { overflow-wrap: anywhere; } .dh .tag { margin: 4px 7px 0 0; } .stack .prow + .row { margin-top: 6px; } .db { padding: 14px 16px calc(env(safe-area-inset-bottom) + 18px); display: grid; gap: 14px; }
+@media (max-width: 640px) { dialog.big { width: 100vw; height: 100dvh; margin: 0; border: 0; } }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 14px; } .facts div { min-width: 0; } .facts b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.list > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; } .list > div:first-child { border-top: 0; } .list span:last-child { text-align: right; color: var(--dim); flex: 0 0 auto; }
+label.f { display: grid; gap: 5px; } label.f > span, legend { font: 600 14px var(--fb); color: var(--dim); padding: 0; } fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+.picks { max-height: 260px; overflow-y: auto; margin-top: 8px; border: 1px solid var(--line); overscroll-behavior: contain; } .pick { display: flex; align-items: center; gap: 10px; padding: 8px 11px; min-height: 42px; cursor: pointer; border-top: 1px solid var(--line); } .pick:first-child { border-top: 0; } .pick input { width: 20px; height: 20px; min-height: 0; flex: 0 0 auto; padding: 0; accent-color: var(--cyan); } .pick span { flex: 1; min-width: 0; } .pick:has(input:checked) { background: var(--up); }
+.dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; } .q-Comune, .q- { background: #a9b4d6; } .q-Rara { background: #38d9ff; } .q-Epica { background: #c26bff; } .q-Leggendaria { background: #ffc53d; } .q-Mitica { background: #ff3d6e; }
+.code { font: 600 20px/1.2 var(--fb); letter-spacing: .08em; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; } .code.s { font-size: 16px; } .crow { display: grid; gap: 10px; } .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; padding: 10px 0 2px; } .codes .used { color: var(--dim); text-decoration: line-through; }
+summary { cursor: pointer; color: var(--cyan); padding: 6px 0; }
+#toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); z-index: 99; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 11px 16px; background: #05040f; border: 1px solid var(--cyan); } #toast.err { border-color: var(--bad); }
+</style>
+</head>
+<body>
+<div id="gate">
+  <h1>Pannello di Serpentara Smash</h1>
+  <form id="login">
+    <input type="text" name="username" value="pannello-serpentara" autocomplete="username" hidden>
+    <label class="f"><span>Chiave (quella che hai messo in ADMIN_KEY su Cloudflare)</span><input id="key" name="password" type="password" autocomplete="current-password" required></label>
+    <button class="main">Entra</button>
+    <p id="gmsg" class="msg" role="status"></p>
+  </form>
+</div>
+<div id="app" hidden>
+  <header>
+    <div class="brand"><h1>Pannello</h1><div class="row"><button class="flat" id="again">Aggiorna</button><button class="flat" id="out">Esci</button></div></div>
+    <nav role="tablist" id="tabs">
+      <button role="tab" data-t="home">Panoramica</button><button role="tab" data-t="people">Giocatori</button><button role="tab" data-t="gifts">Regali</button><button role="tab" data-t="reports">Segnalazioni<i id="nrep" hidden></i></button><button role="tab" data-t="log">Registro</button>
+    </nav>
+  </header>
+  <main id="view"></main>
+</div>
+<dialog id="person" class="big"></dialog>
+<dialog id="ask" class="ask"></dialog>
+<div id="toast" role="status" hidden></div>
+<script nonce="%NONCE%">
+'use strict';
+const $ = (id) => document.getElementById(id), view = $('view');
+// ogni cosa che finisce nella pagina passa da qui e diventa testo; "raw" è solo per l'HTML scritto in questo file
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const val = (v) => (Array.isArray(v) ? v.map(val).join('') : v && v.raw !== undefined ? v.raw : v === false || v === null || v === undefined ? '' : esc(v));
+const h = (t, ...v) => ({ raw: t.reduce((a, s, i) => a + s + (i < v.length ? val(v[i]) : ''), '') });
+const put = (el, x) => { el.innerHTML = val(x); };
+const N = (n) => Number(n).toLocaleString('it-IT'), D = (t) => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }), T = (t) => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const many = (n, one, more) => `${N(n)} ${n === 1 ? one : more}`;
+const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 90 ? 'adesso' : s < 3600 ? `${Math.round(s / 60)} min fa` : s < 5400 ? 'un\'ora fa' : s < 86400 ? `${Math.round(s / 3600)} ore fa` : s < 172800 ? 'ieri' : s < 2592000 ? `${Math.round(s / 86400)} giorni fa` : D(t); };
+
+let key = '', S = null, tab = 'home', timer = 0, idle = Date.now(), ticket = 0;
+async function call(op, body = {}) {
+  let r, j = {}; try { r = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify({ op, ...body }) }); j = await r.json(); } catch (e) { throw new Error('Il server non risponde: controlla la connessione.'); }
+  if (!r.ok) throw new Error(j.error || 'Qualcosa è andato storto'); return j;
+}
+let tt = 0; function toast(m, bad) { const e = $('toast'); e.textContent = m; e.className = bad ? 'err' : ''; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => { e.hidden = true; }, 3500); }
+const run = async (b, f) => { if (b && b.disabled) return; if (b) b.disabled = true; try { return await f(); } catch (e) { toast(e.message, true); } finally { if (b) b.disabled = false; } };
+
+// ------------------------------------------------------------ entrare e uscire
+$('login').addEventListener('submit', async (e) => {
+  e.preventDefault(); const b = e.target.querySelector('button'), k = $('key').value.trim(); $('gmsg').textContent = '';
+  if (!/^[\x21-\x7e]+$/.test(k)) { $('gmsg').textContent = 'La chiave può avere solo lettere senza accenti, numeri e simboli, senza spazi. Se quella su Cloudflare ne ha, cambiala.'; return; }
+  b.disabled = true; key = k; try { S = await call('stato'); $('gate').hidden = true; $('app').hidden = false; $('key').value = ''; idle = Date.now(); go('home', true); } catch (x) { key = ''; $('gmsg').textContent = x.message; } b.disabled = false;
+});
+const leave = () => location.reload(); $('out').addEventListener('click', leave);
+// lasciato aperto e dimenticato: dopo venti minuti si chiude da solo
+for (const n of ['pointerdown', 'keydown', 'scroll']) addEventListener(n, () => { idle = Date.now(); }, { passive: true, capture: true });
+setInterval(() => { if (key && Date.now() - idle > 12e5) leave(); }, 15000);
+
+// ------------------------------------------------------------ pagine
+const VIEW = { home, people, gifts, reports, log };
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) go(b.dataset.t); }); $('again').addEventListener('click', (e) => run(e.target, async () => { S = await call('stato'); await go(tab, true); toast('Aggiornato'); }));
+$('tabs').addEventListener('keydown', (e) => { const l = [...$('tabs').children], i = l.indexOf(document.activeElement), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d && i >= 0) { const b = l[(i + d + l.length) % l.length]; b.focus(); go(b.dataset.t); } });
+async function go(t, fresh) {
+  tab = t; const me = ++ticket; for (const b of $('tabs').children) { b.setAttribute('aria-selected', b.dataset.t === t); b.tabIndex = b.dataset.t === t ? 0 : -1; if (b.dataset.t === t) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  clearInterval(timer); if (!fresh) scrollTo(0, 0);
+  try { await VIEW[t](() => me === ticket, fresh); } catch (e) { if (me === ticket) { put(view, h`<p class="empty">${e.message}</p>`); } }
+}
+const badge = () => { $('nrep').hidden = !S.reports; $('nrep').textContent = S.reports; };
+
+// ------------------------------------------------------------ panoramica
+async function home(ok, fresh) {
+  if (!fresh) { S = await call('stato'); if (!ok()) return; } badge();
+  const today = S.days[S.days.length - 1], tile = (n, v, x) => h`<div class="tile"><small>${n}</small><b>${v}</b>${x ? h`<small>${x}</small>` : ''}</div>`;
+  put(view, h`<div class="tiles">${tile('Giocatori iscritti', N(S.users), today.made ? `${many(today.made, 'nuovo', 'nuovi')} oggi` : '')}${tile('Collegati adesso', N(S.on), today.peak ? `massimo di oggi: ${N(today.peak)}` : '')}${tile('Attivi in 7 giorni', N(S.week), '')}${tile('Partite in corso', N(S.live), `${many(today.games, 'finita', 'finite')} oggi`)}${tile('Codici regalo attivi', N(S.codes), `${many(today.gifts, 'regalo', 'regali')} oggi`)}${tile('Spazio usato', `${N(S.mb)} MB`, 'su 5.000 gratuiti')}</div>
+    <div class="charts">${chart('act', 'Giocatori attivi al giorno')}${chart('games', 'Partite online al giorno')}${chart('made', 'Account nuovi al giorno')}</div>
+    <details class="mt"><summary>Gli stessi numeri in una tabella</summary><div class="scroll"><table><thead><tr><th>Giorno</th><th class="n">Attivi</th><th class="n">Partite</th><th class="n">Nuovi</th><th class="n">Regali</th><th class="n">Massimo collegati</th></tr></thead><tbody>${[...S.days].reverse().filter((d) => d.day >= S.first).map((d) => h`<tr><td>${dl(d.day, 1)}</td><td class="n">${N(d.act)}</td><td class="n">${N(d.games)}</td><td class="n">${N(d.made)}</td><td class="n">${N(d.gifts)}</td><td class="n">${N(d.peak)}</td></tr>`)}</tbody></table></div></details>
+    ${S.review || S.ban ? h`<p class="mt dim">${[S.review ? many(S.review, 'giocatore in verifica', 'giocatori in verifica') : '', S.ban ? many(S.ban, 'sospeso', 'sospesi') : ''].filter(Boolean).join(', ')}. Li trovi in Giocatori, con il filtro.</p>` : ''}`);
+  view.querySelectorAll('.chart').forEach(live); timer = setInterval(async () => { if (document.hidden || tab !== 'home' || view.querySelector('details[open], .tip')) return; try { S = await call('stato'); if (tab === 'home' && ok()) go('home', true); } catch (e) { /* al prossimo giro */ } }, 60000);
+}
+const dl = (d, w) => new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', w ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short' });
+// un numero tondo appena sopra il massimo
+const round = (m) => { if (m <= 4) return 4; const p = 10 ** Math.floor(Math.log10(m)); return [1, 2, 4, 5, 10].map((k) => k * p).find((v) => v >= m); };
+const H = 150, X0 = 32, Y0 = 8, Y1 = 126;
+const chart = (k, name) => h`<div class="card chart" data-k="${k}"><h3>${name}</h3><svg tabindex="0" role="img" aria-label="${name}, ultimi 30 giorni: ${N(S.days.reduce((a, d) => a + d[k], 0))} in tutto. Usa le frecce per scorrere i giorni."></svg></div>`;
+function live(c) {
+  const svg = c.querySelector('svg'), k = c.dataset.k, v = S.days.map((d) => d[k]), n = v.length, m = round(Math.max(...v)), y = (q) => Y1 - (Y1 - Y0) * q / m; let W = 0, sw = 0, i = -1, tip = null;
+  // disegnato alla larghezza vera, così le scritte non si deformano
+  const draw = () => {
+    const q = Math.round(svg.clientWidth); if (!q || q === W) return; off(); W = q; sw = (W - X0) / n; const w = Math.max(2, Math.min(24, sw - 2)); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const bar = (q, j) => { if (!q) return ''; const x = X0 + sw * j + (sw - w) / 2, t = y(q), r = Math.min(4, w / 2, Y1 - t); return h`<path class="bar" data-i="${j}" d="M${x} ${Y1}V${t + r}Q${x} ${t} ${x + r} ${t}H${x + w - r}Q${x + w} ${t} ${x + w} ${t + r}V${Y1}Z"/>`; };
+    put(svg, h`${[m, m / 2, 0].map((q) => h`<line class="ax" x1="${X0}" x2="${W}" y1="${y(q)}" y2="${y(q)}"/><text x="${X0 - 7}" y="${y(q) + 4}" text-anchor="end">${N(q)}</text>`)}${v.map(bar)}<text x="${X0}" y="${H - 5}">${dl(S.days[0].day)}</text><text x="${W}" y="${H - 5}" text-anchor="end">oggi</text>`);
+  };
+  const off = () => { if (tip) tip.remove(); tip = null; i = -1; c.querySelectorAll('.bar.on').forEach((b) => b.classList.remove('on')); };
+  const on = (j) => {
+    j = Math.max(0, Math.min(n - 1, j)); if (j === i) return; off(); i = j; const b = c.querySelector(`.bar[data-i="${j}"]`), half = c.offsetWidth / 2; if (b) b.classList.add('on');
+    tip = document.createElement('div'); tip.className = 'tip'; put(tip, h`<b>${N(v[j])}</b> ${dl(S.days[j].day, 1)}`); c.append(tip); const r = svg.getBoundingClientRect(), o = c.getBoundingClientRect(), t = Math.min(half, tip.offsetWidth / 2 + 4);
+    tip.style.left = Math.max(t, Math.min(o.width - t, r.left - o.left + X0 + sw * (j + .5))) + 'px'; tip.style.top = r.top - o.top + y(v[j]) - 8 + 'px';
+  };
+  const at = (e) => { const x = e.clientX - svg.getBoundingClientRect().left; if (x < X0) off(); else on(Math.floor((x - X0) / sw)); };
+  svg.addEventListener('pointermove', at); svg.addEventListener('pointerdown', at); svg.addEventListener('pointerleave', off); svg.addEventListener('blur', off);
+  svg.addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); on(i < 0 ? n - 1 : i + d); } if (e.key === 'Escape') off(); });
+  draw(); new ResizeObserver(draw).observe(svg);
+}
+
+// ------------------------------------------------------------ giocatori
+let F = { name: '', f: 'tutti', sort: 'visto', page: 0 }, ft = 0;
+const tags = (u) => [u.on ? h`<span class="tag on">${u.s === 'partita' ? 'in partita' : 'collegato'}</span>` : '', u.ban ? h`<span class="tag ban">sospeso</span>` : '', u.review ? h`<span class="tag rev">in verifica</span>` : ''];
+const prow = (u, x) => h`<button class="prow" data-p="${u.uid}"><span><b>${u.name}</b>${tags(u)}</span><span class="r">${N(u.rating)} punti</span><small>${x || `visto ${ago(u.seen)}, iscritto il ${D(u.created)}`}</small><small class="r">${N(u.w)} vinte, ${N(u.l)} perse</small></button>`;
+async function people(ok) {
+  const opt = (l, v) => l.map(([k, n]) => h`<option value="${k}"${k === v ? h` selected` : ''}>${n}</option>`);
+  put(view, h`<div class="filters"><input id="fq" type="search" placeholder="Cerca un nome" aria-label="Cerca un nome" value="${F.name}" autocomplete="off"><select id="ff" aria-label="Mostra">${opt([['tutti', 'Tutti'], ['collegati', 'Collegati adesso'], ['nuovi', 'Iscritti da poco'], ['verifica', 'In verifica'], ['sospesi', 'Sospesi']], F.f)}</select><select id="fs" aria-label="Ordina">${opt([['visto', 'Ultimi visti'], ['punti', 'Più punti'], ['partite', 'Più partite'], ['iscritti', 'Ultimi iscritti'], ['nome', 'In ordine di nome']], F.sort)}</select></div><div id="plist"></div>`);
+  $('fq').addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(() => { F.name = $('fq').value; F.page = 0; list(); }, 300); });
+  $('ff').addEventListener('change', () => { F.f = $('ff').value; F.page = 0; list(); }); $('fs').addEventListener('change', () => { F.sort = $('fs').value; F.page = 0; list(); }); await list(ok);
+}
+let lt = 0; async function list() {
+  const me = ++lt; let r; try { r = await call('giocatori', F); } catch (e) { toast(e.message, true); return; } const el = $('plist'); if (me !== lt || !el) return; const last = Math.max(0, Math.ceil(r.total / r.size) - 1);
+  put(el, h`<p class="dim">${many(r.total, 'giocatore', 'giocatori')}</p>${r.list.length ? h`<div class="mtl">${r.list.map((u) => prow(u))}</div>` : h`<p class="empty">Nessun giocatore con questi filtri.</p>`}${last ? h`<div class="pager"><button data-pg="-1"${r.page ? '' : h` disabled`}>Prima</button><span class="dim">Pagina ${r.page + 1} di ${last + 1}</span><button data-pg="1"${r.page < last ? '' : h` disabled`}>Dopo</button></div>` : ''}`);
+}
+view.addEventListener('click', (e) => { const p = e.target.closest('[data-p]'), g = e.target.closest('[data-pg]'); if (p) run(p, () => person(p.dataset.p)); if (g) { F.page += +g.dataset.pg; list(); scrollTo(0, 0); } });
+
+const PD = $('person'); let P = null;
+const nameOf = (k) => { const g = S.gifts.find((x) => x.id === k); return g ? g.name : k; }, inside = (c) => [c.tokens ? `${N(c.tokens)} gettoni` : '', ...c.items.map(nameOf)].filter(Boolean).join(', ');
+async function person(uid) {
+  P = await call('giocatore', { uid }); const u = P, s = u.save, sec = (t, l, none) => h`<section><h3>${t}</h3>${l.length ? h`<div class="list">${l}</div>` : h`<p class="dim">${none}</p>`}</section>`, fact = (n, v) => h`<div><small>${n}</small><b>${v}</b></div>`;
+  put(PD, h`<div class="dh"><div><h2>${u.name}</h2>${tags(u)}</div><button class="sm" data-x>Chiudi</button></div><div class="db">
+    ${u.ban ? h`<p class="msg">Sospeso ${u.until ? `fino al ${T(u.until)}` : 'senza scadenza'}${u.why ? `: ${u.why.toLowerCase()}` : ''}.</p>` : ''}
+    <div class="row"><button class="main" data-o="regala">Manda un regalo</button>${u.ban ? h`<button data-o="riammetti">Riammetti</button>` : h`<button class="bad" data-o="sospendi">Sospendi</button>`}<button data-o="verifica">${u.review ? 'Sblocca i punti' : 'Ferma i punti'}</button></div>
+    <div class="facts">${fact('Punti', `${N(u.rating)}${u.pos ? `, ${u.pos}º` : ''}`)}${fact('Record', N(u.best))}${fact('Classificate', `${N(u.w)} vinte, ${N(u.l)} perse`)}${fact('Vittorie online', N(u.cups.onW))}${s ? [fact('Livello', s.level), fact('Gettoni', N(s.tokens)), fact('Partite in tutto', `${N(s.games)}, ${N(s.wins)} vinte`), fact('Palazzi', s.pal), fact('Campioni battuti', s.champ)] : ''}${fact('Amici', u.friends)}${fact('Iscritto', D(u.created))}${fact('Visto', ago(u.seen))}${u.sus ? fact('Partite strane di fila', u.sus) : ''}</div>
+    ${s ? '' : h`<p class="dim">Non ha ancora salvato progressi. Un regalo gli arriva al primo salvataggio.</p>`}
+    ${u.reports.length ? sec('Segnalazioni ricevute', u.reports.map((r) => h`<div><span>${r.why}<br><small>da ${r.by}${r.done ? ', chiusa' : ''}</small></span><span>${D(r.ts)}</span></div>`)) : ''}
+    ${sec('Ultime partite online', u.games.map((g) => h`<div><span>${g.won ? 'Vinta' : 'Persa'} ${g.s} con ${g.op}${g.off ? ' (abbandono)' : ''}${g.odd ? h`<br><small>segni strani: ${g.odd}</small>` : ''}</span><span>${g.ranked ? (g.d > 0 ? '+' : '') + g.d : 'amichevole'}<br>${T(g.ts)}</span></div>`), 'Nessuna negli ultimi 90 giorni.')}
+    ${sec('Regali', u.gifts.map((g) => h`<div><span>${inside(g)}<br><small>${g.code ? 'codice ' + g.code : 'mandato da te'}${g.done ? '' : ', in attesa del primo salvataggio'}</small></span><span>${D(g.ts)}</span></div>`), 'Ancora nessuno.')}
+    ${sec('Dispositivi collegati', u.devices.map((d) => h`<div><span>${d.label}</span><span>usato ${ago(d.seen)}</span></div>`), 'Nessuno.')}
+    <section><h3>Altro</h3><div class="row"><button class="sm" data-o="nome">Togli il nome</button><button class="sm" data-o="azzera">Azzera i punti</button><button class="sm bad" data-o="elimina">Elimina l'account</button></div></section></div>`);
+  if (!PD.open) PD.showModal(); PD.scrollTop = 0;
+}
+PD.addEventListener('click', (e) => {
+  if (e.target === PD || e.target.closest('[data-x]')) { PD.close(); return; } const b = e.target.closest('[data-o]'); if (!b) return; const u = P, o = b.dataset.o, act = async (op, body, m) => { await call(op, { uid: u.uid, ...body }); toast(m); };
+  const after = async (gone) => { if (gone) PD.close(); else await person(u.uid); if (tab === 'people') list(); if (tab === 'reports') go('reports', true); };
+  run(b, async () => {
+    if (o === 'regala') { if (await giftTo(u)) await after(); return; }
+    if (o === 'riammetti') { await act('sospendi', { on: false }, `${u.name} può tornare a giocare online`); return after(); }
+    if (o === 'verifica') { await act('verifica', { on: !u.review }, u.review ? 'Punti sbloccati' : 'Punti fermi: può giocare, ma non sale né scende'); return after(); }
+    if (o === 'sospendi') { const v = await ask({ title: `Sospendi ${u.name}`, text: 'Non potrà giocare online, né usare amici e classifica. Il resto del gioco funziona ancora. La durata e il motivo compaiono nel suo account.', ok: 'Sospendi', bad: true, form: h`<div class="two"><label class="f"><span>Per quanto</span><select name="days"><option value="1">1 giorno</option><option value="7" selected>7 giorni</option><option value="30">30 giorni</option><option value="0">Finché non lo riammetto</option></select></label><label class="f"><span>Motivo</span><select name="why"><option value="">Non dirlo</option>${Object.entries(S.why).map(([k, n]) => h`<option value="${k}">${n}</option>`)}</select></label></div>` }); if (v) { await act('sospendi', { on: true, days: +v.days, why: v.why }, `${u.name} è sospeso`); await after(); } return; }
+    if (o === 'nome') { if (await ask({ title: 'Togli il nome', text: `${u.name} diventerà "Ospite" con quattro lettere a caso e potrà sceglierne subito un altro.`, ok: 'Togli il nome' })) { await act('nome', {}, 'Nome tolto'); await after(); } return; }
+    if (o === 'azzera') { if (await ask({ title: 'Azzera i punti', text: `${u.name} riparte da 1000 punti, con zero vittorie e zero sconfitte in classifica. Non si può annullare.`, ok: 'Azzera', bad: true })) { await act('azzera', {}, 'Punti azzerati'); await after(); } return; }
+    if (o === 'elimina') { const v = await ask({ title: `Elimina ${u.name}`, text: 'Si cancellano subito progressi, amici, punti e regali. Non si può annullare. Per confermare scrivi il suo nome.', ok: 'Elimina per sempre', bad: true, form: h`<label class="f"><span>Nome</span><input name="name" autocomplete="off" required></label>` }); if (v) { await act('elimina', { name: v.name }, 'Account eliminato'); await after(true); } }
+  });
+});
+
+// ------------------------------------------------------------ domanda di conferma
+const AD = $('ask'); let answer = null;
+function ask({ title, text, form, ok = 'Conferma', bad, ready }) {
+  put(AD, h`<form method="dialog"><div class="dh"><h2>${title}</h2></div><div class="db">${text ? h`<p>${text}</p>` : ''}${form || ''}<p class="msg" id="amsg" role="status"></p><div class="row"><button class="${bad ? 'bad' : 'main'} grow" value="ok">${ok}</button><button type="button" class="grow" data-no>Annulla</button></div></div></form>`);
+  AD.classList.toggle('big', !!ready); AD.showModal(); if (ready) ready(AD); return new Promise((r) => { answer = r; });
+}
+const settle = (v) => { const f = answer; answer = null; if (AD.open) AD.close(); if (f) f(v); };
+AD.addEventListener('submit', (e) => { e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)); v.items = [...f.querySelectorAll('.picks input:checked')].map((i) => i.value); if (f.querySelector('.picks') && !v.items.length && !(+v.tokens > 0)) { $('amsg').textContent = 'Metti almeno dei gettoni o un oggetto.'; return; } settle(v); });
+AD.addEventListener('click', (e) => { if (e.target.closest('[data-no]')) settle(null); }); AD.addEventListener('cancel', (e) => { e.preventDefault(); settle(null); });
+
+// ------------------------------------------------------------ che cosa si regala
+const giftForm = () => { const kinds = [...new Set(S.gifts.map((g) => g.kind))]; return h`<div class="two"><label class="f"><span>Gettoni</span><input name="tokens" type="number" inputmode="numeric" min="0" max="${S.maxTok}" step="1" placeholder="0"></label></div>
+  <fieldset><legend>Oggetti <span id="pn"></span></legend><div class="two"><input id="pq" type="search" placeholder="Cerca un oggetto" aria-label="Cerca un oggetto" autocomplete="off"><select id="pk" aria-label="Tipo"><option value="">Tutti i tipi</option>${kinds.map((k) => h`<option>${k}</option>`)}</select></div><div class="picks">${S.gifts.map((g) => h`<label class="pick" data-n="${g.name.toLowerCase()}" data-kind="${g.kind}"><input type="checkbox" value="${g.id}"><i class="dot q-${g.r}"></i><span>${g.name}</span><small>${[g.kind, g.r.toLowerCase()].filter(Boolean).join(', ')}</small></label>`)}</div></fieldset>
+  <label class="f"><span>Messaggio per chi lo riceve (facoltativo)</span><input name="note" maxlength="90" autocomplete="off" placeholder="Buon compleanno!"></label>`; };
+function giftReady(d) {
+  const L = [...d.querySelectorAll('.pick')], f = () => { const q = d.querySelector('#pq').value.trim().toLowerCase(), k = d.querySelector('#pk').value; for (const l of L) l.hidden = !((!k || l.dataset.kind === k) && l.dataset.n.includes(q)); };
+  const c = () => { const n = L.filter((l) => l.querySelector('input').checked).length; d.querySelector('#pn').textContent = n ? `(${n} scelti)` : ''; for (const l of L) { const i = l.querySelector('input'); i.disabled = !i.checked && n >= S.maxItems; } };
+  d.querySelector('#pq').addEventListener('input', f); d.querySelector('#pk').addEventListener('change', f); d.querySelector('.picks').addEventListener('change', c); d.querySelector('#pq').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+}
+async function giftTo(u) { const v = await ask({ title: `Un regalo per ${u.name}`, form: giftForm(), ok: 'Manda', ready: giftReady }); if (!v) return false; await call('regala', { uid: u.uid, tokens: +v.tokens || 0, items: v.items, note: v.note }); toast(`Regalo mandato a ${u.name}`); return true; }
+
+// ------------------------------------------------------------ codici regalo
+const link = (c) => `${location.origin}/#regalo=${c}`, spell = (c) => (c.length === 10 && /^[A-HJ-NP-Z2-9]+$/.test(c) ? `${c.slice(0, 5)}-${c.slice(5)}` : c);
+const copy = async (t, m) => { try { await navigator.clipboard.writeText(t); toast(m); } catch (e) { toast('Non riesco a copiare: tieni premuto sul testo', true); } };
+let C = [];
+const stateOf = (c) => (c.off ? 'fermo' : c.exp && c.exp < Date.now() ? 'scaduto' : c.max && c.used >= c.max ? 'finito' : '');
+async function gifts(ok) {
+  C = (await call('codici')).list; if (!ok()) return; const lots = [...C.reduce((m, c) => m.set(c.lot, [...(m.get(c.lot) || []), c]), new Map()).values()];
+  put(view, h`<div class="head"><h2>Codici regalo</h2><button class="main" id="mk">Crea un codice</button></div>${lots.length ? h`<div class="stack">${lots.map(lot)}</div>` : h`<p class="empty">Non ci sono ancora codici. Creane uno e mandalo a chi vuoi: lo riscatta dal gioco, in Profilo, Account.</p>`}`);
+}
+function lot(l) {
+  const c = l[0], one = l.length === 1, used = l.reduce((a, x) => a + x.used, 0), st = l.every((x) => stateOf(x)) ? stateOf(c) || 'finito' : '', off = l.every((x) => x.off);
+  const uses = one ? (c.max ? `${N(c.used)} su ${N(c.max)}` : `${N(c.used)}, senza limite`) : `${N(used)} su ${c.max ? N(c.max * l.length) : 'senza limite'}`;
+  return h`<div class="card crow" data-lot="${c.lot}"><div class="row"><span class="code grow">${one ? spell(c.code) : `${l.length} codici`}</span>${st ? h`<span class="tag off">${st}</span>` : h`<span class="tag on">attivo</span>`}</div><div><b>${inside(c)}</b>${c.note ? h`<br><small>"${c.note}"</small>` : ''}<br><small>Riscattati: ${uses}. Creato il ${D(c.created)}${c.exp ? `, scade il ${D(c.exp)}` : ''}.</small></div>
+    <div class="row">${st ? '' : h`<button class="sm main" data-c="manda">Manda</button><button class="sm" data-c="copia">${one ? 'Copia' : 'Copia tutti'}</button>`}${used ? h`<button class="sm" data-c="chi">Chi l'ha usato</button>` : ''}<button class="sm" data-c="${off ? 'attiva' : 'ferma'}">${off ? 'Riattiva' : 'Ferma'}</button>${l.some((x) => !x.used) ? h`<button class="sm bad" data-c="via">${used ? 'Elimina i non usati' : 'Elimina'}</button>` : ''}</div>
+    ${one ? '' : h`<details><summary>Vedi i codici</summary><div class="codes">${l.map((x) => h`<span class="code s${stateOf(x) ? ' used' : ''}">${spell(x.code)}</span>`)}</div></details>`}</div>`;
+}
+const words = (l) => (l.length === 1 ? `Hai un regalo su Serpentara Smash: ${inside(l[0])}. Apri ${link(l[0].code)} oppure usa il codice ${spell(l[0].code)}.` : l.filter((x) => !stateOf(x)).map((x) => `${spell(x.code)}  ${link(x.code)}`).join('\n'));
+const send = async (l) => { const t = words(l); if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } } await copy(t, 'Messaggio copiato: incollalo dove vuoi'); };
+view.addEventListener('click', (e) => {
+  if (e.target.id === 'mk') { run(e.target, make); return; } const b = e.target.closest('[data-c]'); if (!b) return; const id = b.closest('[data-lot]').dataset.lot, l = C.filter((c) => c.lot === id), o = b.dataset.c;
+  run(b, async () => {
+    if (o === 'manda') return send(l); if (o === 'copia') return copy(l.length === 1 ? spell(l[0].code) : l.filter((x) => !stateOf(x)).map((x) => spell(x.code)).join('\n'), l.length === 1 ? 'Codice copiato' : 'Codici copiati');
+    if (o === 'chi') { const r = await call('codice-chi', { lot: id }); put(PD, h`<div class="dh"><h2>Chi l'ha riscattato</h2><button class="sm" data-x>Chiudi</button></div><div class="db"><div class="list">${r.list.map((x) => h`<div><span>${x.name}${l.length > 1 ? h`<br><small>${spell(x.code)}</small>` : ''}</span><span>${T(x.ts)}</span></div>`)}</div></div>`); PD.showModal(); return; }
+    if (o === 'via' && !(await ask({ title: 'Elimina i codici non usati', text: 'Chi ha ricevuto il codice e non l\'ha ancora usato non potrà più farlo.', ok: 'Elimina', bad: true }))) return;
+    if (o === 'via') await call('codice-via', { lot: id }); else await call('codice-stato', { lot: id, off: o === 'ferma' }); toast(o === 'via' ? 'Eliminato' : o === 'ferma' ? 'Fermato: nessuno può più usarlo' : 'Di nuovo attivo'); await go('gifts', true);
+  });
+});
+async function make() {
+  const v = await ask({ title: 'Crea un codice regalo', ok: 'Crea', ready: (d) => { giftReady(d); const n = d.querySelector('[name=n]'), k = d.querySelector('[name=code]'); const f = () => { k.disabled = +n.value > 1; k.placeholder = k.disabled ? 'A caso, uno diverso per ognuno' : 'A caso'; }; n.addEventListener('input', f); f(); const x = d.querySelector('[name=exp]'), t = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10); x.min = t; },
+    form: h`${giftForm()}<div class="two"><label class="f"><span>Quante persone</span><select name="max"><option value="1">Una sola</option><option value="5">5</option><option value="10">10</option><option value="50">50</option><option value="100">100</option><option value="0">Tutti, una volta a testa</option></select></label><label class="f"><span>Quanti codici diversi</span><input name="n" type="number" inputmode="numeric" min="1" max="100" value="1" required></label><label class="f"><span>Parola scelta da te</span><input name="code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" pattern="[A-Za-z0-9 \\-]*" title="Solo lettere e numeri"></label><label class="f"><span>Scade il (facoltativo)</span><input name="exp" type="date"></label></div><p class="dim">Lasciando vuota la parola il codice è a caso e nessuno può indovinarlo. Una parola facile, tipo NATALE, la può provare chiunque: va bene per i regali aperti a tutti.</p>` });
+  if (!v) return; const r = await call('codice-nuovo', { tokens: +v.tokens || 0, items: v.items, note: v.note, max: +v.max, n: +v.n || 1, code: v.code || '', exp: v.exp ? new Date(v.exp + 'T23:59:59').getTime() : 0 });
+  toast(r.codes.length === 1 ? `Creato: ${spell(r.codes[0])}` : `Creati ${r.codes.length} codici`); await go('gifts', true); scrollTo(0, 0);
+}
+
+// ------------------------------------------------------------ segnalazioni e registro
+async function reports(ok) {
+  const r = await call('segnalazioni'); if (!ok()) return; S.reports = r.list.length; badge();
+  put(view, h`<div class="head"><h2>Segnalazioni</h2></div>${r.list.length ? h`<div class="stack">${r.list.map((x) => h`<div>${prow(x.who, `${x.why}, segnalato da ${x.by} il ${T(x.ts)}`)}<div class="row"><button class="sm" data-r="${x.id}">Segna come vista</button></div></div>`)}</div>` : h`<p class="empty">Nessuna segnalazione da guardare.</p>`}`);
+}
+view.addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (b) run(b, async () => { await call('chiudi', { id: +b.dataset.r }); await go('reports', true); }); });
+const OPS = { sospendi: 'Sospensione', verifica: 'Punti', azzera: 'Punti azzerati', nome: 'Nome tolto', regala: 'Regalo', elimina: 'Account eliminato', codici: 'Codici creati', 'codice-ferma': 'Codice fermato', 'codice-riattiva': 'Codice riattivato', 'codice-via': 'Codice eliminato' };
+async function log(ok) {
+  const r = await call('registro'); if (!ok()) return;
+  put(view, h`<div class="head"><h2>Registro</h2></div><p class="dim">Tutto quello che è stato fatto da qui, per un anno. ${r.bad ? `Negli ultimi 7 giorni qualcuno ha provato a entrare con una chiave sbagliata ${many(r.bad, 'volta', 'volte')}.` : 'Nessun tentativo di entrare con una chiave sbagliata negli ultimi 7 giorni.'}</p>${r.list.length ? h`<div class="card list mt">${r.list.map((x) => h`<div><span><b>${OPS[x.op] || x.op}</b>${x.name ? `: ${x.name}` : ''}${x.what ? h`<br><small>${x.what}</small>` : ''}</span><span>${T(x.ts)}</span></div>`)}</div>` : h`<p class="empty mt">Ancora niente.</p>`}`);
+}
+</script>
+</body>
+</html>

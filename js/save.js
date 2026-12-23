@@ -54,7 +54,7 @@ const sort = (v) => (Array.isArray(v) ? v.map(sort) : v && typeof v === 'object'
 export const MAX_XP = 210000;                    // livello 99
 const XP_MIN = 120, XP_FREE = 2500;              // esperienza al minuto (il doppio di chi gioca benissimo) e margine
 const need = (l) => 80 + 40 * l;
-const levelOf = (xp) => { let l = 1; while (xp >= need(l) && l < 99) { xp -= need(l); l++; } return l; };
+export const levelOf = (xp) => { let l = 1; while (xp >= need(l) && l < 99) { xp -= need(l); l++; } return l; };
 const PRICE = new Map(ITEMS.filter((i) => i.price).map((i) => [i.id, i.price])), DPRICE = new Map(DECOR.filter((d) => d.price).map((d) => [d.id, d.price]));
 const FEAT_MAX = Object.keys(RARITY).length * 800;
 const ID = /^(?!__)[a-zA-Z0-9:_/.-]{1,40}$/;
@@ -62,19 +62,22 @@ const flat = (o, max, f = (v) => Math.max(0, Math.min(1e7, num(v)))) => { const 
 const one = () => 1;
 
 // next = quello che manda il gioco, prev = quello che c'era ({ data, ts } o
-// null), online = i conteggi del server. Restituisce { data, fixed: [...] }.
-export function check(next, prev, online = {}, now = Date.now()) {
+// null), online = i conteggi del server, gift = quello che il server ha regalato
+// ({ tokens, items }). Restituisce { data, fixed: [...] }.
+export function check(next, prev, online = {}, now = Date.now(), gift = { tokens: 0, items: [] }) {
   const n = obj(obj(next).p), o = prev ? obj(obj(prev.data).p) : null, fixed = [], p = {};
   p.xp = Math.max(0, Math.min(MAX_XP, Math.floor(num(n.xp))));
   if (o) { const top = num(o.xp) + XP_FREE + Math.max(0, now - prev.ts) / 60000 * XP_MIN; if (p.xp > top) { p.xp = Math.floor(top); fixed.push('esperienza'); } }
-  p.owned = {}; let spent = 0; for (const k of Object.keys(obj(n.owned))) if (PRICE.has(k)) { p.owned[k] = 1; spent += PRICE.get(k); }
-  const dec = obj(n.decor), own = {}; for (const k of Object.keys(obj(dec.own))) if (DPRICE.has(k)) { own[k] = 1; spent += DPRICE.get(k); }
+  p.owned = {}; const free = new Set(gift.items); let spent = 0; for (const k of Object.keys(obj(n.owned))) if (!free.has(k) && PRICE.has(k)) { p.owned[k] = 1; spent += PRICE.get(k); }
+  const dec = obj(n.decor), own = {}; for (const k of Object.keys(obj(dec.own))) if (!free.has('decor:' + k) && DPRICE.has(k)) { own[k] = 1; spent += DPRICE.get(k); }
+  // i regali li conosce solo il server: ci sono sempre, qualunque cosa dica il gioco
+  for (const k of free) { const d = k.startsWith('decor:') ? k.slice(6) : ''; if (!(d ? obj(dec.own)[d] : obj(n.owned)[k])) fixed.push('regali'); if (d) own[d] = 1; else p.owned[k] = 1; }
   p.decor = { own, on: Array.isArray(dec.on) ? [...new Set(dec.on.filter((k) => DECOR.some((d) => d.id === k)))] : ['luci'] };
   // gettoni avuti in tutto: non possono superare di molto quello che si guadagna
   // insieme a quell'esperienza
   p.tokens = Math.max(0, Math.floor(num(n.tokens)));
   p.feats = flat(n.feats, 80, one);
-  const cap = 2 * p.xp + 25 * levelOf(p.xp) + Math.min(FEAT_MAX * 3, Object.keys(p.feats).length * 800) + 1500; if (p.tokens + spent > cap) { p.tokens = Math.max(0, Math.floor(cap - spent)); fixed.push('gettoni'); }
+  const cap = 2 * p.xp + 25 * levelOf(p.xp) + Math.min(FEAT_MAX * 3, Object.keys(p.feats).length * 800) + 1500 + gift.tokens; if (p.tokens + spent > cap) { p.tokens = Math.max(0, Math.floor(cap - spent)); fixed.push('gettoni'); }
   p.days = Math.min(4000, Math.max(0, Math.floor(num(n.days)))); p.cards = flat(n.cards, 200, one); p.laws = flat(n.laws, 20, one); p.known = n.known ? flat(n.known, 200, one) : null; p.seen = flat(n.seen, 60);
   p.pal = flat(n.pal, 200, (v) => Math.max(0, Math.min(3, Math.floor(num(v))))); p.mast = flat(n.mast, 60); p.forms = flat(n.forms, 60, (v) => Math.max(1, Math.min(3, Math.floor(num(v)))));
   p.ch = {}; for (const [k, v] of Object.entries(obj(n.ch)).slice(0, 20)) if (ID.test(k)) p.ch[k] = { best: Math.max(0, Math.min(1e6, num(obj(v).best))), stars: Math.max(0, Math.min(3, Math.floor(num(obj(v).stars)))) };

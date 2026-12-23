@@ -29,12 +29,24 @@ npx wrangler deploy
 Scrivi l'indirizzo del server in `js/server.js`, alla riga `ADDRESS`. I due siti useranno gli stessi
 account e la stessa classifica.
 
-### Moderazione
+### Il pannello di chi gestisce il gioco
 
-Nel pannello, in **Settings → Variables and Secrets**, aggiungi un *Secret* chiamato `ADMIN_KEY` con una
-frase lunga almeno 16 caratteri (meglio 30, a caso). Non scriverla mai nel repository. La pagina `/admin` mostra segnalazioni e giocatori in verifica: si può
-cambiare un nome offensivo, fermare o riammettere i punti, sospendere un account. Senza `ADMIN_KEY` è
-spenta.
+Su Cloudflare, in **Settings → Variables and Secrets**, aggiungi un *Secret* chiamato `ADMIN_KEY`: una
+password di almeno 16 caratteri (meglio 30, a caso), solo lettere senza accenti, numeri e simboli, senza
+spazi. Non scriverla mai nel repository. Poi apri `/admin` in fondo all'indirizzo del gioco ed entra con
+quella. Senza `ADMIN_KEY` il pannello è spento.
+
+- **Panoramica**: iscritti, collegati, partite, giocatori attivi giorno per giorno.
+- **Giocatori**: tutti gli account, con ricerca e filtri. Aprendone uno si vedono partite, progressi,
+  regali e segnalazioni; si può mandare un regalo, sospendere (per un tempo o senza scadenza), fermare o
+  azzerare i punti, togliere un nome offensivo, eliminare l'account.
+- **Regali**: codici con gettoni e oggetti. Si decide quante persone possono usarli, se scadono e con che
+  messaggio arrivano; se ne possono creare fino a 100 diversi in una volta. Ogni persona riscatta un
+  codice una volta sola. Chi riceve il link trova il codice già scritto.
+- **Segnalazioni** e **Registro**: chi è stato segnalato e tutto quello che è stato fatto dal pannello.
+
+Chi conosce la chiave può fare tutto questo: se pensi che l'abbia vista qualcun altro, cambiala su
+Cloudflare e quella vecchia smette di funzionare.
 
 ### Impostazioni facoltative
 
@@ -58,7 +70,8 @@ Il gioco è su `http://localhost:8787`. Per moderare in prova, metti `ADMIN_KEY=
   `js/shots.js`, tiene il punteggio, aspetta 45 secondi chi cade, trasmette agli spettatori.
 - `stanza.js` (**Stanza**, una per gruppo): applica le regole di `js/party.js`; i risultati arrivano
   dai tavoli, non dai giocatori.
-- `admin.js`: la pagina di moderazione. `util.js`: pezzi comuni.
+- `admin.html`: il pannello. `regia.js`: quello che si può fare da lì. `regali.js`: codici e regali.
+- `util.js`: pezzi comuni.
 
 I tre oggetti sono Durable Object: quando nessuno parla dormono e non consumano.
 
@@ -70,7 +83,10 @@ I tre oggetti sono Durable Object: quando nessuno parla dormono e non consumano.
 | Impronta (hash) della chiave e dei dispositivi collegati, tipo di dispositivo | finché esiste l'account o il dispositivo resta collegato |
 | Progressi del gioco | finché esiste l'account |
 | Amici, blocchi, segnalazioni | finché servono |
+| Regali ricevuti | finché esiste l'account |
 | Partite (chi, punteggio, data) | 90 giorni |
+| Conteggi del giorno (quanti giocatori, partite, account nuovi), senza nomi | sempre |
+| Azioni fatte dal pannello | un anno |
 
 Mai: email, telefono, età, posizione, indirizzo di rete. La chiave vera non è scritta da nessuna
 parte: se si perde e non ci sono altri dispositivi collegati l'account non si recupera. "Elimina
@@ -93,6 +109,11 @@ gioco diventa pubblico, il nome di chi lo gestisce e un contatto vanno scritti n
 - **Pagina**: esegue solo codice del sito stesso (Content-Security-Policy), non si può incorniciare in un
   altro sito; gli altri siti non possono usare il server.
 - **Indirizzi di rete**: il collegamento diretto si apre solo tra amici già aggiunti, e si può spegnere.
+
+- **Regali**: li mette il server nel salvataggio, una volta sola per account. I codici a caso hanno 50 bit
+  e dopo 10 errori bisogna aspettare; una parola scelta a mano la può indovinare chiunque.
+- **Pannello**: funziona solo dall'indirizzo del server, dopo 8 chiavi sbagliate si ferma per mezz'ora e i
+  tentativi compaiono nel registro. Si chiude da solo dopo 20 minuti senza usarlo.
 
 ## Contro chi bara
 

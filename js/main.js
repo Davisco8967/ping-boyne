@@ -28,7 +28,7 @@ import * as Pr from './progress.js';
 import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks, unlocking } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '2.0';
+const VERSION = '2.1';
 // con il server del gioco (server.js) o senza: stesse funzioni, si sceglie qui
 const SRV = Acc.on, { hostRoom, joinRoom, quickMatch, watchLobby, watchRoom } = SRV ? On : Net, { normCode } = Net;
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
@@ -84,7 +84,7 @@ const hub = new Hub(renderer, {
 let fromPal = '';              // palazzo da cui si è partiti
 const vetrina = new Vetrina(renderer); renderer.vetrina = vetrina;
 // oggetti appena ottenuti: si presentano uno alla volta
-function presentNew(then) { const n = Pr.takeNew(); if (!n.length) { if (then) then(); return; } hub.locked = true; showUnlocks(n, () => { hub.locked = false; if (then) then(); }); }
+function presentNew(then) { if (AccUi.gifting()) { if (then) then(); return; } const n = Pr.takeNew(); if (!n.length) { if (then) then(); return; } hub.locked = true; showUnlocks(n, () => { hub.locked = false; if (then) then(); }); }
 renderer.hub = hub;
 function loadMap(again) {
   const prog = $('tourProg');
@@ -1378,7 +1378,7 @@ async function join(code) {
 const tabId = (() => { let t = ''; try { t = sessionStorage.getItem('ss-tab') || ''; if (!t) { t = Math.random().toString(36).slice(2, 6); sessionStorage.setItem('ss-tab', t); } } catch (e) { t = Math.random().toString(36).slice(2, 6); } return `${profile.pid}-${t}`; })();
 let roomTok = null;
 const roomId = tabId;
-AccUi.init({ toast, showPage: showMenuPage, hub: On.hub, SAY: On.SAY, name: () => (settings.name || '').trim(), setName: (n) => { settings.name = n; save(); }, busy: () => !!game, tier: tierHtml, rank: () => showRank(), enterRoom: (c) => { if (Ro.active()) Ro.leaveRoom(); enterRoom(c); }, room: () => Ro.current(), openRoom: () => { online0 = true; audioOn(); if (!Ro.active()) Ro.openRoom(); }, touch: isTouch, sound: (n) => A.play(n),
+AccUi.init({ toast, showPage: showMenuPage, hub: On.hub, SAY: On.SAY, name: () => (settings.name || '').trim(), setName: (n) => { settings.name = n; save(); }, busy: () => !!game, covered: () => document.body.classList.contains('unlocking') || document.body.classList.contains('intro'), whenReady: (f) => f(), tier: tierHtml, rank: () => showRank(), enterRoom: (c) => { if (Ro.active()) Ro.leaveRoom(); enterRoom(c); }, room: () => Ro.current(), openRoom: () => { online0 = true; audioOn(); if (!Ro.active()) Ro.openRoom(); }, touch: isTouch, sound: (n) => A.play(n),
   refresh: () => { renderMain(); showRank(); showTourProg(); applyLook(); if (hub.ready) hub.refresh(); presentNew(); } });
 On.cfg.look = () => ({ skin: mySkin(), aura: myAura(), form: Pr.formOf(Pr.equipped('skin').id), direct: settings.direct });
 Ro.initRoom({

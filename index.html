@@ -246,6 +246,7 @@
     <div class="coll-list">
       <div id="shopTabs" class="tabs"></div>
       <div id="shopGrid" class="items"></div>
+      <button id="shopGift" class="line wide" hidden>Hai un codice regalo?</button>
       <p class="small-t left">I gettoni si guadagnano giocando, non si comprano. Per ogni oggetto vedi subito come si ottiene e quanto è difficile.</p>
     </div>
   </div>
@@ -415,6 +416,7 @@
 </div>
 
 <div id="invite" class="invite" role="alertdialog" aria-labelledby="inviteText" hidden><span id="inviteText"></span><button id="inviteYes" class="primary">Entra</button><button id="inviteNo" class="ghost">Dopo</button></div>
+<div id="gift" class="overlay sheet" role="dialog" aria-modal="true" aria-labelledby="giftTitle" hidden><div class="card small"><svg class="gbox" viewBox="0 0 96 84" aria-hidden="true"><path d="M12 34h72v42H12z"/><path d="M6 20h84v14H6z"/><path class="rib" d="M48 20v56M48 20C40 4 24 4 26 14c1 5 12 6 22 6zM48 20C56 4 72 4 70 14c-1 5-12 6-22 6z"/></svg><h3 id="giftTitle">Hai ricevuto un regalo</h3><p id="giftNote"></p><div id="giftList"></div><button id="giftOk" class="primary wide big">Prendi</button></div></div>
 <div id="sheet" class="overlay sheet" hidden><div class="card small" id="sheetBody"></div></div>
 
 <div id="end" class="overlay" hidden>

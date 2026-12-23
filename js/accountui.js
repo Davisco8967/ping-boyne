@@ -7,9 +7,11 @@ import { nameError, tidy } from './names.js';
 import { qrSvg } from './qr.js';
 import { esc } from './menu.js';
 import { profile, tierOf } from './profile.js';
+import { DECOR } from './items.js';
+import * as Pr from './progress.js';
 
 const $ = (id) => document.getElementById(id);
-let ctx = null, next = null, why = '', view = '', F = null, who = null, code = null, codeT = 0, askN = 0, held = null, ladTab = 'tutti', entered = null;
+let ctx = null, next = null, why = '', view = '', F = null, who = null, code = null, codeT = 0, askN = 0, held = null, ladTab = 'tutti', entered = null, giftCode = '', gifts = [], giftOn = false;
 const WHY = { nome: 'Nome offensivo', scorretto: 'Si comporta male', trucco: 'Gioca con un trucco' };
 const SOFT = { '': 'collegato', partita: 'in partita', stanza: 'in una stanza' };
 const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 90 ? 'adesso' : s < 3600 ? `${Math.round(s / 60)} minuti fa` : s < 86400 ? (s < 5400 ? 'un\'ora fa' : `${Math.round(s / 3600)} ore fa`) : s < 172800 ? 'ieri' : `${Math.round(s / 86400)} giorni fa`; };
@@ -29,14 +31,18 @@ export function init(c) {
   H.on('richiesta', (m) => { ctx.toast(`${m.name} vuole essere tuo amico`); askN++; load(); }); H.on('amici', () => load());
   H.on('stato', (m) => { const f = F && F.friends.find((x) => x.uid === m.uid); if (f) { f.on = m.on; f.s = m.s; drawFriends(); } });
   H.on('ciao', (m) => { askN = m.asks | 0; badge(); if (!$('menuOnline').hidden) load(); }); H.on('nuovoDisp', () => { ctx.toast('Dispositivo collegato'); code = null; clearInterval(codeT); if (view === 'codice') view = ''; Acc.refresh().then(draw).catch(() => {}); });
+  $('giftOk').addEventListener('click', closeGift); $('shopGift').hidden = false; $('shopGift').addEventListener('click', () => openGift());
+  H.on('regalo', () => Acc.refresh().catch(() => {}));
   H.on('invitato', () => ctx.toast('Invito mandato')); H.on('no', (m) => { if (m.why) ctx.toast(m.why); });
   H.on('+fine', (m) => { if (m.why === 'sospeso' || m.why === 'versione') ctx.toast(ctx.SAY[m.why]); else if (m.why === 'altrove') setTimeout(() => H.start(), 60000); });
   Acc.onChange((w) => {
-    if (w === 'progressi') ctx.refresh(); if (w === 'dati') ctx.rank(); if (w === 'fuori' && !entered) ctx.toast('Questo dispositivo non è più collegato all\'account');
+    if (w === 'progressi') ctx.refresh(); if (w === 'dati') { ctx.rank(); queueGifts(Acc.info().gifts); } if (w === 'fuori' && !entered) ctx.toast('Questo dispositivo non è più collegato all\'account');
     if (w === 'entrato' || w === 'fuori') { F = null; view = ''; } if (['entrato', 'fuori', 'nome', 'salvato', 'chiave', 'dati'].includes(w)) draw();
   });
   // arrivo da un QR: si collega solo se la persona conferma
   const k = /(?:^|[#&])entra=([A-Za-z0-9]{8})\b/.exec(location.hash); if (k) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* pagina da file */ } entered = k[1].toUpperCase(); view = 'conferma'; setTimeout(() => ctx.showPage('menuAccount'), 0); }
+  // arrivo dal link di un regalo: il codice è già scritto, manca solo il tocco
+  const g = /(?:^|[#&])regalo=([A-Za-z0-9-]{6,24})\b/.exec(location.hash); if (g) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* pagina da file */ } setTimeout(() => ctx.whenReady(() => openGift(g[1])), 0); }
   if (Acc.account()) { Acc.refresh().catch(() => {}); Acc.later(1200); } ctx.rank(); draw();
 }
 
@@ -77,6 +83,7 @@ const firstTouch = () => { const i = $('menuAccount').hidden ? $('accGate') : $(
 let typeT = 0;
 function typing(e) {
   const f = e.target.closest('form'); if (!f) return; if (e.target.name === 'codice') { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); e.target.value = v.length > 4 ? v.slice(0, 4) + ' ' + v.slice(4) : v; return; }
+  if (e.target.name === 'regalo') { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''); return; }
   if (f.dataset.f !== 'crea') return; const n = tidy(e.target.value), m = firstTouch(); clearTimeout(typeT); if (n.length < 3) { msg(m, ''); return; } const err = nameError(n); if (err) { msg(m, err, true); return; } msg(m, '');
   typeT = setTimeout(async () => { try { const r = await Acc.api('nome', { name: n }, { open: true }); if (tidy(e.target.value) === n) msg(m, r.ok ? 'Libero' : r.error, !r.ok); } catch (x) { /* lo dirà il pulsante */ } }, 450);
 }
@@ -88,6 +95,7 @@ async function submit(e) {
   if (f.dataset.f === 'chiave') await go(async () => arrived(await Acc.login(v.username, v.password)));
   if (f.dataset.f === 'salvata') { Acc.keySeen(); offerSave(v); done(); }
   if (f.dataset.f === 'rinomina') await go(async () => { const r = await Acc.rename(tidy(v.nome)); ctx.setName(r.name); view = ''; ctx.toast('Nome cambiato'); await Acc.refresh(); draw(); });
+  if (f.dataset.f === 'regalo') await go(async () => { const c = v.regalo.replace(/-/g, ''); if (c.length < 6) throw new Error('Il codice ha almeno 6 lettere o numeri'); giftOn = true; try { const r = await Acc.redeem(c); view = ''; giftCode = ''; gifts.push(r); draw(); giftOn = false; showGift(); } catch (x) { giftOn = false; throw x; } });
   if (f.dataset.f === 'elimina') await go(async () => { await Acc.remove(v.nome); view = ''; ctx.toast('Account eliminato. I progressi restano solo qui.'); ctx.showPage('menuMain'); });
 }
 // Chrome ed Edge: propone lui di ricordare la chiave
@@ -107,7 +115,7 @@ async function click(e) {
   if (a === 'scarica') { const u = URL.createObjectURL(new Blob([`Serpentara Smash\r\n\r\nNome: ${acc.name}\r\nChiave: ${Acc.showKey(acc.key)}\r\n\r\nServe per rientrare nel tuo account da un altro dispositivo.\r\nNon darla a nessuno: chi ce l'ha può giocare al posto tuo.\r\n`], { type: 'text/plain' })), l = document.createElement('a'); l.href = u; l.download = 'serpentara-smash-chiave.txt'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
   if (a === 'dopo') done();
   if (a === 'chiave') { view = 'chiave'; draw(); } if (a === 'chiaveNuova') { if (!confirm('La chiave di prima smetterà di funzionare. Ne creo una nuova?')) return; await t(async () => { await Acc.newKey(); view = 'chiave'; draw(); }); }
-  if (a === 'codice') await t(newCode); if (a === 'chiudi') { view = ''; clearInterval(codeT); code = null; draw(); }
+  if (a === 'regalo') openGift(); if (a === 'codice') await t(newCode); if (a === 'chiudi') { view = ''; clearInterval(codeT); code = null; draw(); }
   if (a === 'nome') { view = 'nome'; draw(); const i = $('accBody').querySelector('input[name=nome]'); if (i) i.focus(); } if (a === 'via') { view = 'elimina'; draw(); }
   if (a === 'salva') await t(async () => { if (await Acc.sync()) ctx.toast('Progressi salvati'); else ctx.toast('Non riesco a salvare adesso: riprovo da solo tra poco.'); draw(); });
   if (a === 'esci') { if (!acc.keyOk) { ctx.toast('Prima salva la chiave, altrimenti non potrai rientrare'); view = 'chiave'; draw(); return; } if (confirm('Esci dall\'account su questo dispositivo? I progressi restano nell\'account.')) await t(() => Acc.logout()); }
@@ -119,10 +127,12 @@ function accountHtml(a) {
   const i = Acc.info(), dev = i ? i.devices : [], card = (t, p, b) => `<section class="acard"><div><b>${t}</b><p>${p}</p></div>${b}</section>`;
   const link = `${location.origin}${location.pathname}#entra=${code ? code.v : ''}`;
   return `<div class="acc full"><div class="ahead">${ctx.tier(profile.rating)}<div><h3>${esc(a.name)}</h3><small>${profile.rating} punti, ${tierOf(profile.rating).name}${i && i.pos ? ` · ${i.pos}º in classifica` : ''}</small></div><button class="line" data-a="nome">Cambia nome</button></div>
+  ${i && i.ban ? `<p class="awarn">Questo account è sospeso ${i.until ? `fino al ${new Date(i.until).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}` : 'e non può giocare online'}${i.why ? `. Motivo: ${esc(i.why.toLowerCase())}` : ''}. Il resto del gioco funziona come sempre.</p>` : ''}
   ${i && i.review ? '<p class="awarn">Il tuo punteggio è in verifica: alcune partite sono sembrate strane al server. Intanto puoi giocare, ma i punti non cambiano.</p>' : ''}
   ${view === 'nome' ? `<form data-f="rinomina" class="inform"><label class="fld"><span>Nome nuovo</span><input name="nome" maxlength="14" value="${esc(a.name)}" autocomplete="off" spellcheck="false"></label><p class="note">${i && i.renameIn > 0 ? `Potrai cambiarlo tra ${Math.ceil(i.renameIn / 864e5)} giorni.` : 'Si può cambiare una volta a settimana. Quello vecchio resta riservato a te per due.'}</p><p id="accMsg" class="amsg" role="status"></p><div class="row"><button class="line">Cambia</button><button type="button" class="ghost" data-a="chiudi">Annulla</button></div></form>` : ''}
   ${card('Progressi', Acc.pending() ? 'C\'è qualcosa di nuovo da salvare.' : Acc.savedAt() ? `Al sicuro nell'account. Ultimo controllo: ${ago(Acc.savedAt())}.` : 'Si salvano da soli dopo ogni partita.', '<button class="line" data-a="salva">Salva adesso</button>')}
   ${view === 'codice' && code ? `<section class="acard qr"><div class="qrimg">${qrSvg(link, 'Codice QR per collegare un altro dispositivo')}</div><div><b>Collega un altro dispositivo</b><p>Inquadra il QR con il telefono, oppure apri il gioco dall'altra parte, scegli "Ho già un account" e scrivi:</p><strong class="bigcode">${code.v.slice(0, 4)} ${code.v.slice(4)}</strong><p id="codeLeft" class="note"></p><button class="ghost" data-a="chiudi">Chiudi</button></div></section>` : card('Collega un altro dispositivo', 'Per ritrovare progressi, amici e punti sul telefono o su un altro computer.', '<button class="line accent" data-a="codice">Collega</button>')}
+  ${view === 'regalo' ? `<form data-f="regalo" class="inform" autocomplete="off"><label class="fld"><span>Codice regalo</span><input name="regalo" maxlength="24" value="${esc(giftCode)}" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"></label><p id="accMsg" class="amsg" role="status"></p><div class="row"><button class="primary">Riscatta</button><button type="button" class="ghost" data-a="chiudi">Annulla</button></div></form>` : card('Codice regalo', 'Se te ne hanno dato uno, qui lo trasformi in gettoni e oggetti.', '<button class="line" data-a="regalo">Scrivi il codice</button>')}
   ${card('La tua chiave', a.key ? (a.keyOk ? 'Serve per rientrare se perdi tutti i dispositivi.' : '<span class="warn">Non l\'hai ancora salvata.</span>') : 'Per sicurezza non è scritta qui. Se l\'hai persa puoi crearne un\'altra.', a.key ? '<button class="line" data-a="chiave">Mostra</button>' : '<button class="line" data-a="chiaveNuova">Creane una</button>')}
   <section class="acard list"><b>Dispositivi collegati</b>${dev.map((d) => `<div class="drow"><span>${esc(d.label)}${d.me ? ' <em>questo</em>' : `<small>usato ${ago(d.seen)}</small>`}</span>${d.me ? '' : `<button class="ghost" data-a="stacca" data-id="${d.id}">Scollega</button>`}</div>`).join('') || '<p class="note">Un attimo…</p>'}${dev.length > 2 ? '<button class="ghost" data-a="staccaTutti">Scollega tutti gli altri</button>' : ''}${i && i.young ? `<p class="note">Questo dispositivo è collegato da poco. Per sicurezza potrà cambiare la chiave, scollegare gli altri o eliminare l'account tra ${Math.ceil(i.young / 36e5)} ore; entrando con la chiave si può subito.</p>` : ''}</section>
   <div class="row afoot"><button class="ghost" data-a="esci">Esci da questo dispositivo</button><button class="ghost" data-a="via">Elimina l'account</button></div>
@@ -150,7 +160,29 @@ export async function invite(uid, c) {
 export function inviteList() { const r = ctx.room(); if (!F) { if (!inviteList.t) { inviteList.t = 1; load(); } return ''; } return F.friends.filter((f) => f.on && f.s !== 'partita' && r && r.S && !r.S.order.includes(f.uid)).slice(0, 6).map((f) => `<div class="man free"><i class="on yes"></i><span><b>${esc(f.name)}</b><small>collegato</small></span><button class="line" data-inv="${f.uid}">Invita</button></div>`).join(''); }
 function showInvite() { if (!held || Date.now() - held.at > 90000) { closeInvite(); return; } if (ctx.busy()) return; $('inviteText').innerHTML = `<b>${esc(held.name)}</b> ti invita nella sua stanza`; $('invite').hidden = false; ctx.sound('go'); clearTimeout(showInvite.t); showInvite.t = setTimeout(closeInvite, 45000); }
 function closeInvite() { held = null; $('invite').hidden = true; clearTimeout(showInvite.t); }
-export function free() { if (held) setTimeout(showInvite, 1200); }
+export function free() { if (held) setTimeout(showInvite, 1200); if (gifts.length) setTimeout(showGift, 1600); }
+
+// ------------------------------------------------------------ regali
+export function openGift(c = '') { if (c) giftCode = c.toUpperCase(); if (need(() => openGift(), 'Scegli un nome per ritirare il regalo')) return; ctx.showPage('menuAccount'); view = 'regalo'; draw(); const i = $('accBody').querySelector('input[name=regalo]'); if (i) { i.scrollIntoView({ block: 'center' }); if (!ctx.touch || !giftCode) i.focus(); } }
+// prima si apre il regalo, poi si vedono gli oggetti uno per uno
+export const gifting = () => giftOn;
+async function queueGifts(l) {
+  const n = (l || []).filter((g) => !gifts.some((x) => x.id === g.id)); if (!n.length || giftOn) return;
+  giftOn = true; const ok = await Acc.pull().catch(() => false); giftOn = false; if (!ok) return; gifts.push(...n.filter((g) => !gifts.some((x) => x.id === g.id))); showGift();
+}
+function showGift() {
+  if (!gifts.length || !$('gift').hidden) return; if (ctx.busy()) return;
+  if (ctx.covered()) { clearTimeout(showGift.t); showGift.t = setTimeout(showGift, 1200); return; }
+  const g = gifts[0], K = Object.fromEntries(Pr.KINDS.map((k) => [k.id, k.one])); giftOn = true;
+  const row = (k) => { const d = k.startsWith('decor:') && DECOR.find((x) => x.id === k.slice(6)), it = !d && Pr.itemById(k); if (!d && !it) return ''; const had = it && Pr.state.known && Pr.state.known[k]; return `<div class="gi" style="--r:${it ? Pr.RARITY[it.r].col : '#a9b4d6'}"><b>${esc((d || it).name)}</b><small>${d ? 'Per il tuo tetto' : `${K[Pr.kindOf(k)]}, ${Pr.RARITY[it.r].name.toLowerCase()}`}${had ? ', ce l\'avevi già' : ''}</small></div>`; };
+  $('giftNote').textContent = g.note || ''; $('giftNote').hidden = !g.note; $('giftList').innerHTML = (g.tokens ? `<div class="gi tk"><b><i class="coin"></i>${g.tokens.toLocaleString('it-IT')}</b><small>gettoni</small></div>` : '') + g.items.map(row).join('');
+  $('gift').hidden = false; ctx.sound('win'); $('giftOk').focus({ preventScroll: true });
+}
+function closeGift() {
+  const g = gifts.shift(); $('gift').hidden = true; giftOn = false; if (!g) return; Acc.api('visto', { id: g.id }).catch(() => {});
+  for (const k of g.items) if (k.startsWith('decor:') && !Pr.state.decor.on.includes(k.slice(6))) Pr.decorToggle(k.slice(6));
+  ctx.refresh(); if (gifts.length) setTimeout(showGift, 600);
+}
 
 // ------------------------------------------------------------ una persona
 export function person(uid, name) { if (!Acc.on || !uid || !Acc.account() || uid === Acc.account().uid) return; who = { uid, name }; sheet(''); }
