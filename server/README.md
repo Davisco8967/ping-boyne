@@ -7,7 +7,7 @@ cominciare e non chiede una carta.
 
 1. Crea un account gratuito su [dash.cloudflare.com](https://dash.cloudflare.com/sign-up).
 2. Nel pannello apri **Workers & Pages**, poi **Create** e scegli di importare un repository da
-   GitHub. Autorizza Cloudflare e scegli `ping-boyne`.
+   GitHub. Autorizza Cloudflare e scegli `serpentara-smash`.
 3. Lascia tutto com'è (`wrangler.toml` contiene già le impostazioni, il comando di pubblicazione è
    `npx wrangler deploy`) e conferma. Dopo un minuto il gioco è su
    `https://serpentara-smash.<tuo-nome>.workers.dev`.
