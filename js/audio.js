@@ -7,7 +7,7 @@
 //   con il riverbero del palazzetto.
 // - Interfaccia e jingle dei punti; la musica è in music.js.
 
-import { Music } from './music.js';
+import { Music, bakeAll } from './music.js';
 
 let ctx = null;
 let master, sfxBus, musicBus, uiBus, revIn, comp;
@@ -296,9 +296,19 @@ export function startMusic() {
   music.mood = mood;
   // prima bastano gli strumenti del menu, gli altri arrivano mentre si gioca
   const m = music; m.load().catch((e) => console.warn('Musica non disponibile', e));
-  m.start(ctx.currentTime + 0.6);
+  if (!filming) m.start(ctx.currentTime + 0.6);
   beatTimer = setInterval(() => { if (ctx.state === 'running') m.schedule(ctx.currentTime + 0.2); }, 40);
 }
+// Filmato d'apertura: la musica è scritta apposta e fa da orologio alle immagini.
+let filming = false;
+export const prepareMusic = () => bakeAll();
+export function holdMusic(v) { filming = v; }
+export const begun = () => !!ctx;
+export const audible = () => !!ctx && ctx.state === 'running';
+export function filmMusic(pos) { if (music && audible()) music.film(pos, ctx.currentTime + 0.05); }
+// a che punto è quello che si sente adesso (null = la musica non va)
+export function filmTime() { if (!music || !audible()) return null; const p = music.filmAt(ctx.currentTime); return p === null ? null : p - Math.min(0.25, ctx.outputLatency || ctx.baseLatency || 0); }
+export function filmEnd() { filming = false; if (!music) return; if (music.mood === 'film') music.filmEnd(ctx.currentTime); else if (!music.on) music.start(ctx.currentTime + 0.3); }
 export function setMood(v) { mood = v; if (music) music.set(v); }
 export function setMusicIntensity(v) { if (music) music.T = clamp(v, 0, 1); }
 export function setTense(v) { if (music) music.tense = v; }

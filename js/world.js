@@ -64,7 +64,14 @@ export const hash = (i) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.54
 // non si sposta di un pixel, ma vince di sicuro su quello a cui è appoggiato.
 // PAD: rettangolo del campo dove il quartiere non si disegna.
 const COMMON = `uniform vec3 fogC; uniform float fogD, time, lod, glow, pxm; uniform vec2 pad; uniform sampler2D area;
-  vec3 fogMix(vec3 c, vec3 w){ float d = length(w - cameraPosition); return mix(c, fogC, 1.0 - exp(-fogD * fogD * d * d)); }
+  #ifndef PAD
+    uniform vec3 wake;      // filmato: la luce si allarga da (x, y) fino a z metri
+  #endif
+  vec3 fogMix(vec3 c, vec3 w){ float d = length(w - cameraPosition);
+    #ifndef PAD
+      float wd = length(w.xz - wake.xy) - wake.z; c = mix(c * (1.0 + 2.2 * exp(-abs(wd) * 0.018)), fogC + c * 0.035, smoothstep(-70.0, 0.0, wd));
+    #endif
+    return mix(c, fogC, 1.0 - exp(-fogD * fogD * d * d)); }
   const vec3 MINE = vec3(0.42, 1.0, 0.04), CS1 = vec3(1.0, 0.045, 0.58), CS2 = vec3(0.02, 0.78, 1.0);
   vec3 tint(float z){ return z < 0.5 ? CS1 : (z < 1.5 ? CS2 : vec3(0.22, 0.10, 0.95)); }
   // luce al suolo (r = neon della S1, g = neon della S2, a = lampioni) e
@@ -320,7 +327,7 @@ export class World {
   // uniformi condivise da tutti i materiali di una scena (mappa o campo)
   uniforms(fogD, lod) {
     return { own: { value: this.own }, mine: { value: screen(0x5d8f1f) }, fogC: { value: screen(FOG) }, area: { value: this.area }, fogD: { value: fogD }, time: { value: 0 }, lod: { value: lod }, glow: { value: 0 },
-      pxm: { value: 0.001 }, pad: { value: new THREE.Vector2(0, 0) }, px: { value: 0.001 }, wall: { value: WALL.map(screen) }, roof: { value: ROOF.map(screen) } };
+      pxm: { value: 0.001 }, wake: { value: new THREE.Vector3(0, 0, 1e6) }, pad: { value: new THREE.Vector2(0, 0) }, px: { value: 0.001 }, wall: { value: WALL.map(screen) }, roof: { value: ROOF.map(screen) } };
   }
 
   async load(progress = () => {}) {

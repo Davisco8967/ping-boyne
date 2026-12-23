@@ -371,8 +371,11 @@ link d'invito.
 - `manifest.webmanifest` e `sw.js`: il sito si installa come app e funziona senza rete
   (contro il computer e in allenamento). A ogni nuova versione conviene cambiare il nome
   della cache in `sw.js` (`CACHE`).
-- `img/`: icone dell'app (la S è la traiettoria a effetto della pallina) e `og.jpg`,
-  l'anteprima che compare quando si condivide il link.
+- `img/`: icone dell'app (la S è la traiettoria a effetto della pallina) e `copertina.jpg`
+  (1200×630), l'anteprima che compare quando si manda il link su WhatsApp e simili. WhatsApp
+  legge solo indirizzi completi: se cambia il dominio vanno aggiornati i tag `og:` in cima a
+  `index.html`. Le anteprime restano in memoria per giorni: per cambiare copertina conviene
+  dare un nome nuovo al file.
 - `fonts/`: Orbitron e Chakra Petch, inclusi nel sito (licenza SIL OFL 1.1, testi accanto).
 - Le impostazioni restano nel browser (`localStorage`). L'account, facoltativo, esiste solo con il
   server del gioco: vedi `server/README.md`, dove c'è anche l'elenco esatto di quello che conserva.
@@ -394,7 +397,9 @@ link d'invito.
 - `js/album.js`: figurine; `js/progress.js`: progressi, negozio, missioni, torneo
 - `js/menu.js`: pagine del menu (album, negozio, torneo, profilo, premi)
 - `map/`: modello e dati della mappa (vedi sopra)
-- `js/audio.js`: suoni sintetizzati, riverbero, musica generativa
+- `js/audio.js`: suoni sintetizzati, riverbero; `js/music.js`: musica generativa e colonna sonora del filmato
+- `js/film.js`: filmato d'apertura, girato dal vivo dal gioco a tempo con la musica. Parte da solo la
+  prima volta (non per chi entra in una stanza o rientra in partita) e si rivede da Info
 - `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC), partita rapida, lista
   partite, trasmissione per gli spettatori, rientro, ricollegamento automatico
 - `js/party.js`, `js/room.js`, `js/roomui.js`: stanze e modalità di gruppo

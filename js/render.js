@@ -1436,6 +1436,7 @@ export class Renderer {
 
   updateCamera(game, dt) {
     const cam = this.camera;
+    if (this.filmCam && game) { this.filmCam(cam, dt); return; }
     const w = window.innerWidth, h = window.innerHeight;
     if (!game && this.show) {
       const S = this.show; S.v *= Math.exp(-3 * dt); S.a += S.v * dt + dt * 0.07; const r = h > w ? 27 : 18, y = h > w ? 14 : 9.4;
@@ -1517,13 +1518,13 @@ export class Renderer {
     if (this.vetrina && this.vetrina.on) { this.r.toneMappingExposure = 1; this.watchPerf(dt); this.dirty = false; this.vetrina.frame(dt); return; }
     const map = !game && this.hub && this.hub.visible && !this.show;
     this.busy = game ? game.phase === 'rally' : map && this.hub.active && this.hub.moving();
-    if (map && !this.hub.active) {
+    if (map && !this.hub.active && !this.hub.film) {
       this.idleAcc = (this.idleAcc || 0) + dt;
       // se la tela è appena stata ridimensionata è vuota: va ridisegnata subito
       if (this.idleAcc < (this.qName === 'bassa' || this.scale < 0.95 ? 0.03 : 0.0145) && !this.dirty) return;
       dt = Math.min(0.1, this.idleAcc); this.idleAcc = 0;
     } else if (game || map) this.watchPerf(dt);
-    if (this.pendingQ && (!game || game.phase !== 'rally')) {
+    if (this.pendingQ && (!game || game.phase !== 'rally') && !(this.hub && this.hub.film)) {
       const q = this.pendingQ; this.pendingQ = null;
       this.scale = 0.85; this.perf.ceil = 1; this.perf.skip = 1;
       this.applyQuality(q);

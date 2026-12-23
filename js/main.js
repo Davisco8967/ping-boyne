@@ -9,6 +9,7 @@ import * as Net from './net.js';
 import * as On from './online.js';
 import * as Acc from './account.js';
 import * as AccUi from './accountui.js';
+import { Film } from './film.js';
 import { Room } from './room.js';
 import * as Ro from './roomui.js';
 import * as Roof from './roof.js';
@@ -28,7 +29,7 @@ import * as Pr from './progress.js';
 import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks, unlocking } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '2.1';
+const VERSION = '2.2';
 // con il server del gioco (server.js) o senza: stesse funzioni, si sceglie qui
 const SRV = Acc.on, { hostRoom, joinRoom, quickMatch, watchLobby, watchRoom } = SRV ? On : Net, { normCode } = Net;
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
@@ -89,10 +90,11 @@ renderer.hub = hub;
 function loadMap(again) {
   const prog = $('tourProg');
   hub.load((k) => { if (!hub.ready) prog.textContent = `${Math.round(k * 100)}%`; })
-    .then(() => { hub.visible = true; showTourProg(); hub.refresh(); if (game) dressCourt(); else renderer.prepareCourt(hub.world, PLACES[courtIndex()]); })
+    .then(() => { hub.visible = true; showTourProg(); hub.refresh(); if (game) dressCourt(); else if (filmWait) return filmReady(); else renderer.prepareCourt(hub.world, PLACES[courtIndex()]); })
     .catch((e) => {
       console.error('Mappa non caricata', e); showTourProg();
       // rete instabile: un secondo tentativo, poi resta l'elenco dei campioni
+      if (again && filmWait) filmOver();
       if (!again) setTimeout(() => { hub.world.layers.length = 0; loadMap(true); }, 4000);
     });
 }
@@ -102,6 +104,40 @@ function openMap(focus) {
   if (typeof focus === 'number' && focus >= 0) hub.focus(focus);
 }
 function closeMap() { hub.setActive(false); $('lobby').hidden = false; showMenuPage('menuMain'); }
+// ------------------------------------------------------------ filmato d'apertura
+// Parte da solo la prima volta. Non per chi sta entrando in una stanza (qualcuno
+// aspetta) o rientrando in una partita, né per chi ha chiesto meno movimento.
+const film = new Film({ renderer, hub, vetrina, audio: A, el: { root: $('film'), cap: $('filmCap'), word: $('filmWord'), flash: $('filmFlash'), veil: $('filmVeil'), logo: $('filmLogo'), skip: $('filmSkip'), sound: $('filmSound') },
+  on: { start: () => { Pr.state.seen.film = 1; Pr.save(); A.setVolume('music', settings.music === DEFAULTS.music ? 0.6 : settings.music); }, end: () => filmOver() } });
+let filmWait = false, warming = null, filmT = 0; const afterFilm = [];
+function filmGate() {                                            // schermo nero finché tutto è pronto
+  filmWait = true; A.holdMusic(true); document.body.classList.add('intro'); $('film').hidden = false; $('film').className = 'gate'; $('filmGo').hidden = $('filmTip').hidden = true; $('filmLoad').textContent = 'Accendo il quartiere';
+  clearTimeout(filmT); filmT = setTimeout(() => { if (filmWait && !warming) filmOver(); }, 30000);      // rete troppo lenta: si gioca, il filmato la prossima volta
+}
+async function filmReady() {
+  if (!filmWait) return; const wait = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
+  try { film.prepare(); } catch (e) { console.error('Filmato non disponibile', e); reportError(e); filmOver(); return; }
+  await Promise.all([wait(A.prepareMusic().catch(() => {}), 9000), wait(renderer.compiling || 0, 6000), wait(document.fonts ? document.fonts.ready : 0, 3000)]); if (filmWait) warming = film.warm();
+}
+function filmOpen() {                                            // tutto pronto: serve un tocco, se no il browser non fa sentire niente
+  clearTimeout(filmT); if (A.audible()) { filmGo(); return; }
+  $('filmLoad').textContent = ''; $('filmGo').hidden = $('filmTip').hidden = false; $('filmGo').focus({ preventScroll: true }); filmT = setTimeout(filmGo, 4500);
+}
+async function filmGo() {
+  if (!filmWait) return; filmWait = false; clearTimeout(filmT); for (let i = 0; i < 30 && !A.audible() && A.begun(); i++) await new Promise((r) => setTimeout(r, 20));
+  film.start(A.audible());
+}
+function filmOver() {
+  const was = filmWait; filmWait = false; warming = null; clearTimeout(filmT); if (was && film.ready) { film.running = true; film.last = null; film.stop(); return; }
+  $('film').classList.add('out'); document.body.classList.remove('intro'); A.holdMusic(false); A.filmEnd(); if (A.begun()) A.setVolume('music', settings.music); setTimeout(() => { if (!film.running && !filmWait) $('film').hidden = true; }, 950);
+  applyLook(); if (hub.ready) renderer.prepareCourt(hub.world, PLACES[courtIndex()]); afterFilm.splice(0).forEach((f) => setTimeout(f, 500));
+}
+function playFilm() { if (game || !hub.ready) { toast('La mappa non è ancora pronta: riprova tra un momento'); return; } audioOn(); filmGate(); filmReady(); }
+{ const q = new URLSearchParams(location.search); if (!Pr.state.seen.film && !reduceMotion && !['stanza', 'join', 'watch'].some((k) => q.has(k)) && !/[#&]entra=/.test(location.hash) && !Ro.returning() && !localStorage.getItem('pingboyne-resume')) filmGate(); }
+$('filmGate').addEventListener('click', () => { if ($('filmGo').hidden) return; audioOn(); filmGo(); });      // va bene un tocco ovunque $('btnFilm').addEventListener('click', playFilm);
+$('filmSkip').addEventListener('click', () => { Pr.state.seen.film = 1; Pr.save(); if (film.running) film.stop(); else filmOver(); });
+$('film').addEventListener('pointerup', (e) => { if (!film.running || film.sound || e.target.closest('#filmSkip')) return; audioOn(); let n = 0; const go = () => { if (!film.listen() && ++n < 40) setTimeout(go, 25); }; go(); });
+window.addEventListener('keydown', (e) => { if (!film.running && !filmWait) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('filmSkip').click(); } }, true);
 renderer.shakeOn = settings.shake;
 const input = new Input(canvas, renderer);
 const isTouch = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
@@ -1378,7 +1414,7 @@ async function join(code) {
 const tabId = (() => { let t = ''; try { t = sessionStorage.getItem('ss-tab') || ''; if (!t) { t = Math.random().toString(36).slice(2, 6); sessionStorage.setItem('ss-tab', t); } } catch (e) { t = Math.random().toString(36).slice(2, 6); } return `${profile.pid}-${t}`; })();
 let roomTok = null;
 const roomId = tabId;
-AccUi.init({ toast, showPage: showMenuPage, hub: On.hub, SAY: On.SAY, name: () => (settings.name || '').trim(), setName: (n) => { settings.name = n; save(); }, busy: () => !!game, covered: () => document.body.classList.contains('unlocking') || document.body.classList.contains('intro'), whenReady: (f) => f(), tier: tierHtml, rank: () => showRank(), enterRoom: (c) => { if (Ro.active()) Ro.leaveRoom(); enterRoom(c); }, room: () => Ro.current(), openRoom: () => { online0 = true; audioOn(); if (!Ro.active()) Ro.openRoom(); }, touch: isTouch, sound: (n) => A.play(n),
+AccUi.init({ toast, showPage: showMenuPage, hub: On.hub, SAY: On.SAY, name: () => (settings.name || '').trim(), setName: (n) => { settings.name = n; save(); }, busy: () => !!game, covered: () => document.body.classList.contains('unlocking') || document.body.classList.contains('intro'), whenReady: (f) => { if (filmWait || film.running) afterFilm.push(f); else f(); }, tier: tierHtml, rank: () => showRank(), enterRoom: (c) => { if (Ro.active()) Ro.leaveRoom(); enterRoom(c); }, room: () => Ro.current(), openRoom: () => { online0 = true; audioOn(); if (!Ro.active()) Ro.openRoom(); }, touch: isTouch, sound: (n) => A.play(n),
   refresh: () => { renderMain(); showRank(); showTourProg(); applyLook(); if (hub.ready) hub.refresh(); presentNew(); } });
 On.cfg.look = () => ({ skin: mySkin(), aura: myAura(), form: Pr.formOf(Pr.equipped('skin').id), direct: settings.direct });
 Ro.initRoom({
@@ -1495,6 +1531,7 @@ function frame(now) {
     if (frameErrors <= 3) console.error('Errore nel fotogramma', e);
     if (frameErrors === 1) reportError(e);
     if (replay) try { endReplay(); } catch (e2) { replay = null; }
+    if (film.running || filmWait) try { if (film.running) film.stop(); else filmOver(); } catch (e2) { film.running = filmWait = false; warming = null; document.body.classList.remove('intro'); $('film').hidden = true; }   // il filmato non deve mai impedire di giocare
   }
   if (firstFrame) { firstFrame = false; $('loading').classList.add('done'); setTimeout(() => $('loading').remove(), 700); }
 }
@@ -1513,6 +1550,9 @@ function evenDt(raw) {
 function step(now) {
   const dt = Math.min(evenDt((now - last) / 1000), 0.1);
   last = now;
+  if (film.running) { film.step(dt); return; }
+  if (warming) { if (warming.next().done) { warming = null; filmOpen(); } return; }
+  if (filmWait) return;
   if (hold > 0) {
     // 4-3: si vede la copertura · 2: primo fotogramma del campo · 1: via
     hold--; if (hold === 1) renderer.render(game, 0); if (hold === 0) $('wipe').className = ''; return;
@@ -1559,4 +1599,4 @@ function reportError(e) {
 
 
 // per i test automatici
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.PB = { get room() { return Ro.current(); }, get game() { return game; }, input, renderer, get link() { return link; }, rec, get replay() { return replay; }, get replayAt() { return replayAt; } };
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.PB = { film, playFilm, get room() { return Ro.current(); }, get game() { return game; }, input, renderer, get link() { return link; }, rec, get replay() { return replay; }, get replayAt() { return replayAt; } };

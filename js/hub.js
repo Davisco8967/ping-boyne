@@ -594,6 +594,13 @@ export class Hub {
     cam.updateMatrixWorld();
   }
 
+  // telecamera libera, per il filmato d'apertura
+  shoot([x, y, z], [a, b, c], fov) {
+    const cam = this.camera; cam.position.set(x, Math.max(y, this.heightAt(clamp(x, -1000, 1000), clamp(z, -900, 900)) + 6), z); if (cam.view && cam.view.enabled) cam.clearViewOffset(); cam.lookAt(a, b, c);
+    const d = Math.hypot(x - a, y - b, z - c); cam.fov = fov; cam.near = clamp(d * 0.03, 2, 60); cam.far = d * 4 + 7500; this.R.r.getDrawingBufferSize(this.size); cam.aspect = this.size.x / this.size.y;
+    this.U.pxm.value = this.U.px.value = 2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)) / this.size.y; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  }
+
   // Foto 3D di un punto del quartiere, per le figurine dell'album.
   photo([x, y, z, lift], card) {
     const W = 300, H = 190, r = this.R.r, rt = this.photoRT || (this.photoRT = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }));
@@ -625,7 +632,8 @@ export class Hub {
   frame(dt) {
     const C = this.cam, K = this.keys;
     this.U.time.value += dt;
-    if (!this.active) {
+    if (this.film) this.film(dt);
+    else if (!this.active) {
       C.yaw += dt * 0.035; const k = Math.min(1, dt);
       C.dist += (Math.min(1080, dmax()) - C.dist) * k; C.pitch += (0.62 - C.pitch) * k; C.tx += (-40 - C.tx) * k * 0.5; C.tz += (-120 - C.tz) * k * 0.5;
     } else {
@@ -645,7 +653,7 @@ export class Hub {
         if (K.has('+')) this.zoom(Math.exp(-dt * 1.6)); if (K.has('-')) this.zoom(Math.exp(dt * 1.6));
       }
     }
-    this.place(dt); if (this.grab && dt > 0) this.drag(dt);
+    if (!this.film) { this.place(dt); if (this.grab && dt > 0) this.drag(dt); }
     this.zoneMat.resolution.set(this.size.x, this.size.y);
     this.world.detail(this.model, this.camera.position, this.R.qName === 'bassa');
     for (const b of this.beams) { const u = this.U.time.value * 0.16 + b.userData.k * 2.1; b.rotation.set(Math.sin(u) * 0.34, 0, Math.cos(u * 0.8) * 0.34); }

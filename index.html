@@ -8,11 +8,21 @@
 <meta name="theme-color" content="#05040f">
 <title>Serpentara Smash — ping pong neon</title>
 <meta name="description" content="Serpentara Smash: ping pong 3D neon ambientato nel quartiere Serpentara di Roma. Fisica reale degli effetti, campioni da battere, allenamento e arcade. Nel browser, gratis.">
+<!-- anteprima dei link (WhatsApp, Telegram, Instagram…): qui gli indirizzi devono essere completi -->
 <meta property="og:type" content="website">
-<meta property="og:title" content="Serpentara Smash — ping pong neon">
-<meta property="og:description" content="Il ping pong della Serpentara: effetti veri, schiacciate e campioni del quartiere. Nel browser, gratis.">
-<meta property="og:image" content="img/og.jpg">
+<meta property="og:site_name" content="Serpentara Smash">
+<meta property="og:locale" content="it_IT">
+<meta property="og:url" content="https://serpentara-smash.crossy-vimercati-server.workers.dev/">
+<meta property="og:title" content="Serpentara Smash">
+<meta property="og:description" content="Il ping pong al neon della Serpentara. Conquista i palazzi e sfida gli amici online: si gioca subito, gratis.">
+<meta property="og:image" content="https://serpentara-smash.crossy-vimercati-server.workers.dev/img/copertina.jpg">
+<meta property="og:image:secure_url" content="https://serpentara-smash.crossy-vimercati-server.workers.dev/img/copertina.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Un campo da ping pong al neon davanti ai palazzi della Serpentara, di notte">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://serpentara-smash.crossy-vimercati-server.workers.dev/img/copertina.jpg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/icon-180.png">
@@ -72,6 +82,15 @@
 <div id="loading">
   <div class="logo"><span class="w1">SERPENTARA</span><span class="w2">SMASH</span></div>
   <div class="bar"><i></i></div>
+</div>
+
+<div id="film" aria-label="Filmato d'apertura" hidden>
+  <div id="filmVeil"></div><i class="fbar t"></i><i class="fbar b"></i><div id="filmFlash"></div>
+  <div id="filmWord" class="fword" aria-hidden="true"></div>
+  <div id="filmCap" class="fcap" role="status"><b></b><small></small></div>
+  <div id="filmLogo" class="flogo" hidden><div class="logo"><span class="w1">SERPENTARA</span><span class="w2">SMASH</span></div><small>Tocca a te</small></div>
+  <div id="filmGate"><div class="logo"><span class="w1">SERPENTARA</span><span class="w2">SMASH</span></div><p id="filmLoad" role="status">Accendo il quartiere</p><button id="filmGo" class="primary big" hidden>Inizia</button><small id="filmTip" hidden>Meglio con l'audio acceso</small></div>
+  <button id="filmSound" class="line" hidden>Tocca per l'audio</button><button id="filmSkip" class="ghost">Salta</button>
 </div>
 
 <div id="toast" role="status"></div>
@@ -392,6 +411,7 @@
     <h2>Info</h2>
     <div class="help">
       <p><b>Serpentara Smash</b> <span id="version"></span> — ping pong 3D neon ambientato nel quartiere Serpentara di Roma, con fisica reale di effetti, rimbalzi e rete.</p>
+      <button id="btnFilm" class="line wide">Rivedi il filmato d'apertura</button>
       <p>Si può installare come app: dal menu del browser scegli "Installa" o "Aggiungi a schermata Home". Funziona anche senza internet.</p>
       <div class="nosrv"><p><b>Privacy</b>: progressi e impostazioni restano su questo dispositivo, senza account. Da soli si gioca senza mandare niente a nessuno. Online il nome che hai scelto, il codice della stanza e i punteggi passano da un server che mette in contatto i giocatori, e la partita va dritta da un dispositivo all'altro: come in ogni gioco con collegamento diretto, i due dispositivi vedono l'indirizzo di rete l'uno dell'altro.</p></div>
       <div class="srvonly"><p><b>Privacy</b>: per giocare da soli non serve niente e non parte nessun dato. L'account è facoltativo e chiede solo un nome inventato.</p>

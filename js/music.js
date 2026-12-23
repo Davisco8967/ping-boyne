@@ -2,7 +2,8 @@
 // Nessun file audio. Gli strumenti si preparano una volta sola in sottofondo
 // (OfflineAudioContext) e poi si suonano come campioni: suono ricco, costo
 // minimo durante la partita.
-// Quattro atmosfere (menu e mappa, partita, tetto, finale) con lo stesso tema.
+// Quattro atmosfere (menu e mappa, partita, tetto, finale) con lo stesso tema, più
+// la colonna sonora del filmato d'apertura, scritta battuta per battuta (film.js).
 // Gli strati entrano con l'intensità dello scambio; i cambi cadono a tempo.
 
 const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -61,6 +62,11 @@ const INST = {
 const MIX = { sub: 0.36, kick: 0.5, thump: 0.42, bass: 0.42, reese: 0.46, boom: 0.4, tom: 0.7, pad: 1.45, pluck: 1.75, glass: 1.5, keys: 1.25, lead: 1.35, hat: 1.7, ohat: 1.5, shaker: 1.6, snare: 0.85, clap: 1.05, rim: 1.1, crash: 0.8, rise: 0.8 };
 const FIRST = ['pad', 'glass', 'keys', 'pluck', 'sub', 'thump', 'shaker', 'rim'];
 
+// strumenti pronti: si preparano una volta sola, anche prima che l'audio sia permesso
+const BANK = {}; let baking = null;
+export function bakeAll() {
+  return baking || (baking = (async () => { for (const n of [...FIRST, ...Object.keys(INST).filter((k) => !FIRST.includes(k))]) { const d = INST[n], z = []; for (const m of d.z || [0]) z.push([m, await bake(d, m)]); BANK[n] = z; } })().catch((e) => { baking = null; throw e; }));
+}
 function bake(def, m) {
   const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext, sr = def.sr || 44100, c = new OC(def.ch || 1, Math.ceil(def.sec * sr), sr);
   def.make(c, m ? hz(m) : 0, c.destination);
@@ -82,12 +88,13 @@ const MOODS = {
   match: { bpm: 114, prog: ['Am', 'AmG', 'F', 'G', 'Dm', 'F', 'Am', 'E'], swing: 0 },
   roof: { bpm: 93, prog: ['Dm9', 'G13', 'C9', 'Am9', 'Dm9', 'G13', 'Em7', 'A7'], swing: 0.22 },
   final: { bpm: 126, prog: ['Am', 'Am', 'Bb', 'Am', 'Dm', 'Bb', 'E', 'E'], swing: 0 },
+  film: { bpm: 120, prog: ['Am', 'Am', 'Am', 'F', 'C', 'G', 'Dm', 'E'], swing: 0 },
 };
 const on = (p, s) => p.charCodeAt(s) === 120;        // 'x...x...' → colpo sul passo s
 
 export class Music {
   constructor(ctx, dest, send) {
-    const c = this.c = ctx; this.S = {}; this.on = false;
+    const c = this.c = ctx; this.S = BANK; this.on = false;
     this.out = G(c, 0, dest); this.lp = F(c, 'lowpass', 18000, 0.3, this.out);
     if (send) G(c, 0.16, send); this.rev = G(c, 1, send || this.lp);
     this.duck = G(c, 1, this.lp); this.drums = G(c, 0.9, this.lp);
@@ -97,10 +104,15 @@ export class Music {
     this.dl.connect(this.dr); this.dr.connect(fb); this.dl.connect(P(c, -0.6, wet)); this.dr.connect(P(c, 0.6, wet)); this.echo = hp;
     this.mood = 'menu'; this.want = null; this.I = 0; this.T = 0; this.tense = false; this.step = 0; this.next = 0; this.lead = 0; this.pass = 0; this.cue = null; this.rest = 0;
   }
-  async load() {
-    const names = [...FIRST, ...Object.keys(INST).filter((k) => !FIRST.includes(k))];
-    for (const n of names) { const d = INST[n], z = []; for (const m of d.z || [0]) z.push([m, await bake(d, m)]); this.S[n] = z; }
+  load() { return bakeAll(); }
+  // filmato: parte da un punto qualsiasi (pos, in secondi) e dice a che punto è
+  film(pos, t) {
+    const g = this.out.gain; this.mood = 'film'; this.want = this.cue = null; this.rest = this.lead = this.pass = this.I = 0; this.tempo(t); this.step = Math.ceil(pos / this.d - 0.01); this.next = t + Math.max(0, this.step * this.d - pos); this.on = true;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(1, t + 0.06);
   }
+  filmAt(t) { return this.on && this.mood === 'film' ? this.step * this.d - (this.next - t) : null; }
+  // e poi si torna alla musica del menu, con una dissolvenza
+  filmEnd(t) { if (this.mood !== 'film') return; const g = this.out.gain; this.mood = 'menu'; this.want = null; this.lead = this.pass = this.I = 0; this.tempo(t); this.step = 0; this.next = t + 0.9; g.cancelScheduledValues(t); g.setTargetAtTime(0.0001, t, 0.16); g.setTargetAtTime(1, t + 0.9, 0.9); }
   start(t) { if (this.on) return; this.on = true; this.next = t; this.tempo(t); this.out.gain.cancelScheduledValues(t); this.out.gain.setTargetAtTime(1, t, 1.2); }
   stop(t) { this.on = false; this.out.gain.cancelScheduledValues(t); this.out.gain.setTargetAtTime(0, t, 0.4); }
   tempo(t) { this.d = 60 / MOODS[this.mood].bpm / 4; this.dl.delayTime.setValueAtTime(this.d * 3, t); this.dr.delayTime.setValueAtTime(this.d * 3, t); }
@@ -134,7 +146,10 @@ export class Music {
 
   schedule(until) {
     if (!this.on) return;
-    if (this.next < until - 0.5) this.next = until - 0.15;     // dopo una pausa lunga non si recuperano le note perse
+    if (this.next < until - 0.5) {                             // dopo una pausa lunga non si recuperano le note perse
+      if (this.mood === 'film') { const k = Math.ceil((until - 0.15 - this.next) / this.d); this.next += k * this.d; this.step += k; }      // il filmato va a tempo con la musica: resta allineato
+      else this.next = until - 0.15;
+    }
     while (this.next < until) {
       const s = this.step % 16, M = MOODS[this.mood];
       if (this.cue && s % 4 === 0) { this.finale(this.next, this.cue); this.cue = null; }
@@ -146,6 +161,7 @@ export class Music {
   }
   beat(s, b, t, M) {
     // sale in fretta, scende con calma
+    if (this.mood === 'film') { this.film_(s, t, this.d); return; }
     this.I += (this.T - this.I) * (this.T > this.I ? 0.14 : 0.05);
     if (s === 0 && b === 0) this.pass++;
     this.arpF.frequency.setTargetAtTime(1300 + Math.pow(this.I, 1.3) * 9000, t, 0.3);
@@ -206,6 +222,57 @@ export class Music {
     } else { if (on('x..x......x.....', s)) this.kick(t, s ? 0.45 : 0.7, 'thump', 0.35); if (s % 4 === 0) this.play('reese', t, 0.13, { m: ch[0], dur: 1.5 * d, r: 0.05 }); if (s === 12) this.play('tom', t, 0.2, { to: this.drums, rev: 0.5 }); }
     if (s % 2 === 0 || I > 0.45) this.play('pluck', t, s % 6 === 0 ? 0.19 : 0.12, { m: ch[1][(s * 3 + b) % 4] + (s % 6 === 0 ? 12 : 0), pan: Math.sin(s) * 0.5, echo: 0.25, to: this.arpF });
     this.solo(s, b, t, I, d, DARK, 'lead', 0.18);
+  }
+  // Filmato d'apertura, 120 al minuto: una battuta = due secondi.
+  // 0-1 palla nel buio · 2-5 il quartiere si accende · 6-7 i luoghi · 8-11 lo
+  // scambio · 12-13 i palazzi · 14-15 gli oggetti · 16-17 gli amici · 18-21 il titolo
+  film_(s, t, d) {
+    const n = Math.floor(this.step / 16), CH = ['Am', 'Am', 'Am', 'F', 'C', 'G', 'Dm', 'E', 'Am', 'AmG', 'F', 'G', 'Dm', 'F', 'Am', 'E', 'F', 'G', 'C', 'F', 'C', 'C'][Math.min(21, n)], ch = K[CH], D = { to: this.drums };
+    const arp = (g, up = 0) => this.play('pluck', t, g, { m: ch[1][[0, 2, 3, 1, 2, 3, 0, 2, 3, 2, 1, 3, 2, 0, 3, 2][s]] + (s > 7 ? 12 : 0) + up, pan: Math.sin(s * 1.3) * 0.85, echo: 0.4, rev: 0.2, to: this.arpF });
+    // dinamica: piano, attesa, botta, respiro, gran finale
+    if (s === 0 && (n === 8 || n === 18)) this.out.gain.setValueAtTime(1.2, Math.max(0, t - 0.004));
+    else if (s === 0) this.out.gain.setTargetAtTime([1, 0.95, 0.72, 0.6, 0.64, 0.68, 0.74, 0.78, 1.18, 1.18, 1.18, 1.18, 1.24, 1.24, 1.24, 1.24, 0.72, 0.74, 1.25, 1.1, 1, 0.9][Math.min(21, n)], t, n === 3 ? 0.4 : 0.02);
+    const theme = (inst, g, b, o = {}) => this.tune(THEME, s, b, t, d, (m, l) => this.play(inst, t, g, { m: m + (o.up || 0), dur: l * 0.94 + (o.tail || 0), a: 0.012, r: o.r || 0.16, rev: o.rev || 0.35, echo: 0.4, pan: o.pan }));
+    const open = (hz) => this.arpF.frequency.setTargetAtTime(hz, t, 0.4), roll = (from) => { if (s >= from) this.play('snare', t, 0.1 + (s - from) / (16 - from) * 0.34, { to: this.drums, rate: 1 + (s - from) * 0.02 }); };
+    if (n < 2) {                                              // solo un respiro sotto i rimbalzi
+      if (s === 0) { this.play('sub', t, 0.3 + n * 0.12, { m: 33, dur: 15 * d, a: 0.5, r: 0.6 }); ch[1].forEach((m, i) => this.play('pad', t, 0.045 + n * 0.05, { m: m - 12, dur: 15 * d, a: 1.1, r: 1, rev: 0.6, pan: (i - 1.5) * 0.3 })); }
+      if (s % 8 === 4 && (n || s > 8)) this.play('glass', t, 0.08, { m: n ? 88 : 81, dur: 1.4, r: 0.9, rev: 0.9, echo: 0.5, pan: s > 8 ? 0.4 : -0.4 });
+      if (n === 1 && s === 0) this.play('rise', t, 0.2, { ...D, rate: 2.2 / (16 * d), rev: 0.4 });
+    } else if (n < 6) {                                       // la luce si allarga
+      if (s === 0) { this.pads(ch, t, d, 0.15, n === 2 ? 0.04 : 0.3); this.play('sub', t, 0.4, { m: ch[0], dur: 14 * d, a: 0.02, r: 0.4 }); }
+      if (n === 2 && s === 0) { this.play('boom', t, 0.6, D); this.play('crash', t, 0.3, { ...D, rev: 0.6 }); }
+      open(900 + (n - 2) * 1500 + s * 60); if (s % 2 === 0 || n > 3) arp(0.1 + (n - 2) * 0.02); theme('glass', 0.17, n - 2, { tail: 0.8, r: 0.8, rev: 0.6 });
+      if (n > 3) { if (on('x.....x...x.....', s)) this.kick(t, 0.55, 'thump', 0.3); if (s % 2) this.play('shaker', t, 0.13, { ...D, pan: -0.3 }); if (s === 8) this.play('rim', t, 0.2, { ...D, rev: 0.6 }); }
+      if (n === 5) roll(12);
+    } else if (n < 8) {                                       // un luogo ogni due tempi, un colpo per ogni stacco
+      if (s === 0) this.pads(ch, t, d, 0.13, 0.05); open(5200);
+      if (s % 8 === 0) { this.play('boom', t, 0.32, D); this.play('clap', t, 0.4, { ...D, rev: 0.5 }); this.play('tom', t, 0.4, { ...D, rate: s ? 1.25 : 1, rev: 0.3 }); }
+      if (s % 4 === 0 && !(n === 7 && s > 11)) this.kick(t, 0.72); if (s % 4 === 2) this.play('hat', t, 0.2, D); arp(0.15);
+      if (!(n === 7 && s > 11) && on('..xx..xx..xx..xx', s)) this.play('bass', t, 0.38, { m: ch[0] });
+      if (n === 7 && s === 0) this.play('rise', t, 0.42, { ...D, rate: 2.2 / (14 * d), rev: 0.3 }); if (n === 7 && s < 14) roll(8); if (n === 7 && s === 14) this.out.gain.setTargetAtTime(0.02, t, 0.012);      // silenzio, poi la botta
+    } else if (n < 16) {                                      // tutto dentro, con il tema
+      const b = n - 8, still = n === 11 && s > 7;              // la palla sale: la musica trattiene il fiato fino alla schiacciata
+      if (s === 0) { this.pads(ch, t, d, 0.12, 0.03); if (n % 4 === 0) { this.play('crash', t, 0.42, { ...D, rev: 0.35 }); this.play('boom', t, n === 12 ? 0.75 : 0.5, D); } } open(9500);
+      if (still) { if (s === 8) this.play('rise', t, 0.4, { ...D, rate: 2.2 / (8 * d), rev: 0.4 }); if (s === 14) this.play('snare', t, 0.5, { ...D, rev: 0.6 }); theme('glass', 0.2, b, { tail: 0.6, r: 0.6, up: 12 }); return; }
+      if (s % 4 === 0) this.kick(t, 0.82); if (on('..xx..xx..xx..xx', s)) this.play('bass', t, 0.5, { m: ch[0] + (s === 15 ? 12 : 0) });
+      this.play('hat', t, (s % 2 ? 0.11 : 0.18) + 0.04 * R(), { ...D, pan: s % 4 < 2 ? 0.55 : -0.5 }); if (s % 4 === 2) this.play('ohat', t, 0.18, { ...D, pan: -0.3 });
+      if (s % 8 === 4) { this.play('snare', t, 0.44, { ...D, rev: 0.35 }); this.play('clap', t, 0.28, { ...D, rev: 0.3 }); }
+      if (n > 13 && s % 8 === 0) this.play('tom', t, 0.5, { ...D, rate: 1 + (n - 14) * 0.2 + s * 0.02, rev: 0.4 });
+      arp(0.17); theme('lead', 0.19, b, { pan: -0.25 }); theme('glass', 0.13, b, { up: 12, pan: 0.6, r: 0.4 }); if (n > 11) theme('lead', 0.09, b, { up: 12, pan: 0.35 }); if (n === 15) roll(10);
+    } else if (n < 18) {                                      // respiro: botta e risposta tra destra e sinistra
+      const L = n === 16 ? [81, 77, 76, 72] : [79, 74, 83, 79];
+      if (s === 0) { this.pads(ch, t, d, 0.16, 0.25); this.play('sub', t, 0.42, { m: ch[0], dur: 12 * d, a: 0.02, r: 0.4 }); } open(4200);
+      if (s % 4 === 0) this.play('glass', t, 0.2, { m: L[s / 4], dur: 0.9, r: 0.6, rev: 0.6, echo: 0.5, pan: s % 8 ? 0.7 : -0.7 }); if (s % 2 === 0) arp(0.09);
+      if (on('x.....x.........', s)) this.kick(t, 0.6, 'thump', 0.3); if (s === 8) this.play('snare', t, 0.26, { ...D, rev: 0.7 }); if (s % 2) this.play('shaker', t, 0.13, D);
+      if (n === 17 && s === 0) this.play('rise', t, 0.45, { ...D, rate: 2.2 / (16 * d), rev: 0.3 }); if (n === 17) roll(12);
+    } else {                                                   // titolo
+      if (n === 18 && s === 0) { this.play('crash', t, 0.55, { ...D, rev: 0.6 }); this.play('boom', t, 0.9, D); this.play('kick', t, 0.7, D); [48, 55, 60, 64, 67, 72].forEach((m, i) => this.play('pad', t, 0.16, { m, dur: 15 * d, a: 0.02, r: 0.9, rev: 0.6, pan: (i - 2.5) * 0.2 })); this.play('sub', t, 0.5, { m: 36, dur: 14 * d, r: 0.6 }); }
+      else if (s === 0 && n < 21) { this.pads(ch, t, d, n === 20 ? 0.18 : 0.15, 0.1); this.play('sub', t, 0.44, { m: ch[0], dur: n === 20 ? 26 * d : 14 * d, a: 0.02, r: 1 }); }
+      const T = { 18: [[0, 72, 3], [3, 76, 3], [6, 79, 6], [12, 81, 2], [14, 79, 2]], 19: [[0, 77, 4], [4, 81, 4], [8, 84, 6], [14, 83, 2]], 20: [[0, 84, 14]] }[n];
+      if (T) for (const [k, m, l] of T) if (k === s) { this.play('lead', t, 0.2, { m, dur: l * d, r: 0.35, rev: 0.45, echo: 0.4 }); this.play('glass', t, 0.15, { m: m + 12, dur: l * d + 0.6, r: 0.6, rev: 0.6 }); }
+      if (n < 20) { open(8000); arp(0.12); if (s % 8 === 0 && (n > 18 || s)) this.kick(t, 0.6); if (s % 8 === 4) this.play('clap', t, 0.24, { ...D, rev: 0.5 }); if (s % 4 === 2) this.play('hat', t, 0.15, D); } else if (s % 2 === 0) { open(5000 - (n - 20) * 2500); arp(0.09 - (n - 20) * 0.04); }
+      if (n === 20 && s === 0) this.play('boom', t, 0.45, D);
+    }
   }
   // fine partita: accordo aperto e tema in maggiore, oppure una chiusura sospesa
   finale(t, won) {
