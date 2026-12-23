@@ -370,7 +370,8 @@ link d'invito.
 
 - `manifest.webmanifest` e `sw.js`: il sito si installa come app e funziona senza rete
   (contro il computer e in allenamento). A ogni nuova versione conviene cambiare il nome
-  della cache in `sw.js` (`CACHE`).
+  della cache in `sw.js` (`VERSION`). La pagina si salva sempre come `./`, mai come `index.html`: su
+  Cloudflare quello è un rimando, e una pagina salvata con un rimando non si riapre.
 - `img/`: icone dell'app (la S è la traiettoria a effetto della pallina) e `copertina.jpg`
   (1200×630), l'anteprima che compare quando si manda il link su WhatsApp e simili. WhatsApp
   legge solo indirizzi completi: se cambia il dominio vanno aggiornati i tag `og:` in cima a

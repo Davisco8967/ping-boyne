@@ -29,7 +29,7 @@ import * as Pr from './progress.js';
 import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks, unlocking } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '2.2';
+const VERSION = '2.2.1';
 // con il server del gioco (server.js) o senza: stesse funzioni, si sceglie qui
 const SRV = Acc.on, { hostRoom, joinRoom, quickMatch, watchLobby, watchRoom } = SRV ? On : Net, { normCode } = Net;
 const EMOTES = ['👍', '🔥', '😮', '🤝'];

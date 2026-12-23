@@ -3,10 +3,10 @@
 // versione ha la sua copia completa, così file vecchi e nuovi non si
 // mescolano mai: quando esce una versione nuova il browser la scarica in
 // sottofondo e la pagina propone di ricaricare.
-const VERSION = '2.2.0';
+const VERSION = '2.2.1';
 const CACHE = 'serpentara-' + VERSION;
 const FILES = [
-  './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'img/icon.svg', 'img/icon-192.png',
+  './', 'css/style.css', 'manifest.webmanifest', 'img/icon.svg', 'img/icon-192.png',
   'fonts/orbitron-latin-700-normal.woff2', 'fonts/orbitron-latin-900-normal.woff2', 'fonts/chakra-petch-latin-500-normal.woff2',
   'fonts/chakra-petch-latin-600-normal.woff2', 'fonts/chakra-petch-latin-700-normal.woff2',
   'js/main.js', 'js/game.js', 'js/training.js', 'js/physics.js', 'js/shots.js', 'js/cpu.js', 'js/input.js',
@@ -22,9 +22,25 @@ const FILES = [
   'map/mappa_hub.glb', 'map/zone.json', 'map/poi.json', 'map/strade.json', 'map/punti_luce.json',
 ];
 
+// La pagina si salva sempre come './': certi server (Cloudflare) da index.html
+// rimandano a '/', e il browser rifiuta di aprire una pagina salvata che è
+// arrivata da un rimando.
+const PAGE = './', BASE = new URL(PAGE, location).pathname;
+const plain = (r) => (r && r.redirected ? new Response(r.body, { status: r.status, statusText: r.statusText, headers: r.headers }) : r);
+
+// una versione vecchia ha salvato la pagina con il rimando dentro: non si apre più,
+// quindi quella nuova prende il suo posto senza aspettare
+async function stuck() {
+  for (const k of await caches.keys()) {
+    if (k === CACHE || !/^(pingboyne|serpentara)/.test(k)) continue;
+    const r = await (await caches.open(k)).match('index.html'); if (r && r.redirected) return true;
+  }
+  return false;
+}
+
 self.addEventListener('install', (e) => {
   // 'reload': scarica dal server, non dalla cache HTTP del browser
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(stuck).then((v) => { if (v) return self.skipWaiting(); }));
 });
 
 self.addEventListener('message', (e) => { if (e.data === 'skipWaiting') self.skipWaiting(); });
@@ -41,15 +57,15 @@ self.addEventListener('fetch', (e) => {
   if (/^\/(api\/|admin|ws|t\/|r\/)/.test(url.pathname)) return;      // server del gioco: sempre dal vivo
   e.respondWith(caches.open(CACHE).then(async (c) => {
     // pagina: la copia di questa versione (il parametro ?join=CODICE non conta)
-    const key = req.mode === 'navigate' ? 'index.html' : req;
-    const hit = await c.match(key, { ignoreSearch: req.mode === 'navigate' });
-    if (hit) return hit;
+    const page = req.mode === 'navigate' && (url.pathname === BASE || url.pathname === BASE + 'index.html');
+    const hit = await c.match(page ? PAGE : req, { ignoreSearch: page });
+    if (hit) return plain(hit);
     try {
       const res = await fetch(req);
-      if (res.ok && res.type === 'basic') c.put(req, res.clone());
+      if (res.ok && res.type === 'basic' && !res.redirected) c.put(req, res.clone());
       return res;
     } catch (err) {
-      return (await c.match('index.html')) || Response.error();
+      return (req.mode === 'navigate' && plain(await c.match(PAGE))) || Response.error();
     }
   }));
 });
