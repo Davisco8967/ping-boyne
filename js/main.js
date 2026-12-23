@@ -20,7 +20,7 @@ import * as Guide from './guide.js';
 import { cleanDecor } from './decor.js';
 import * as Day from './giorno.js';
 import { Watch } from './watch.js';
-import { profile, save as saveProfile, tierOf, startRanked, finishRanked, settlePending, noteOpponent, board, skinById, tourWin } from './profile.js';
+import { profile, save as saveProfile, tierOf, startRanked, finishRanked, settlePending, noteOpponent, board, tourWin } from './profile.js';
 import { TOUR } from './cpu.js';
 import { Hub } from './hub.js';
 import { PLAY, GRADES, LAWS, palazzoById, roofPlace, hashId } from './palazzi.js';
@@ -30,10 +30,10 @@ import { SKINS } from './look.js';
 import { PLACES } from './places.js';
 import { COUNTER, STEPS } from './training.js';
 import * as Pr from './progress.js';
-import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks, unlocking } from './menu.js';
+import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '2.3.1';
+const VERSION = '2.4';
 // con il server del gioco (server.js) o senza: stesse funzioni, si sceglie qui
 const SRV = Acc.on, { hostRoom, joinRoom, quickMatch, watchLobby, watchRoom } = SRV ? On : Net, { normCode } = Net;
 const EMOTES = ['👍', '🔥', '😮', '🤝'];

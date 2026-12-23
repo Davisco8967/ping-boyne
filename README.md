@@ -55,10 +55,10 @@ stanno nel profilo) e, per chi ha un account, anche sul server. I dati rovinati 
 all'avvio.
 
 - **Livello** da esperienza e **gettoni**: si guadagnano solo giocando. Nessun acquisto e
-  nessuna estrazione: i 97 oggetti della **Collezione** (racchette, aure, scie, palline, tavoli,
+  nessuna estrazione: i 98 oggetti della **Collezione** (racchette, aure, scie, palline, tavoli,
   esultanze, titoli) hanno un prezzo fisso o una condizione dichiarata.
 - **Rarità progressive**: comune, rara (dal livello 6), epica (14), leggendaria (24), mitica (35).
-  Una racchetta nuova è spenta e si accende vincendo con lei (forme I, II, III). Due oggetti di rarità
+  Una racchetta nuova è spenta e si accende vincendo con lei (forme I, II, III). Tre oggetti di rarità
   *d'autore* esistono solo se li regala chi gestisce il gioco, dal pannello.
 - **Imprese**: 57 obiettivi, ognuno sblocca un oggetto che non si compra; sei sono segrete.
 - **Medaglie** (`js/medals.js`): 15 conteggi di tutto quello che si fa, da sempre, in cinque gradi
@@ -67,7 +67,9 @@ all'avvio.
   registro della mappa; date e notizie sugli artisti verificate sulle voci di Wikipedia in
   italiano. Ogni serie completa sblocca un oggetto.
 - **Missioni**: tre al giorno, uguali per tutti.
-- **Sfida del giorno**: un mini-gioco con lo stesso seme per tutti, quindi le stesse palle.
+- **Sfida del giorno** (`js/giorno.js`, `js/replay.js`): un mini-gioco con lo stesso seme per tutti, quindi
+  le stesse palle, e una classifica visibile a tutti. Il gioco manda i colpi, non il punteggio: è il server
+  a rigiocarli e a contare i punti. Il giorno cambia a mezzanotte, ora di Roma.
 - **Sfida un amico**: il link `?sfida=luogo.seme.punti.nome` fa rigiocare le stesse palle a chi
   lo apre. Non serve un server (e il punteggio nel link si può falsare: è un gioco tra amici).
 - **Torneo del quartiere**: otto giocatori, tre turni a 7 punti, finale al Semicerchio. Si apre
@@ -77,6 +79,9 @@ all'avvio.
 
 Se il telefono toglie la grafica 3D al gioco (succede in secondo piano), la partita va in pausa,
 compare un avviso e tutto riparte da solo; dopo 6 secondi c'è il pulsante per ricaricare.
+
+Il tasto Indietro di Android e il tasto Esc fanno quello che fa la freccia: una pagina alla volta, e in
+partita mettono in pausa invece di uscire.
 
 ## Modalità
 
@@ -104,7 +109,8 @@ compare un avviso e tutto riparte da solo; dopo 6 secondi c'è il pulsante per r
   volta, con 20 gettoni ciascuna. Nelle prime partite un consiglio spiega perché si è perso il punto.
 - **Come funziona**: guida a colpi, modalità e premi, con i pulsanti per provarli.
 - **Il tuo tetto** (`js/roof.js`, `js/decor.js`): il palazzo scelto come casa è un campo da
-  arredare con 10 pezzi, con una regola della casa a scelta. La **serata sul tetto** è una serie di
+  personalizzare: 23 arredi, 6 pavimenti, 7 colori delle luci e 5 cieli, tutti con l'anteprima sul proprio
+  tetto prima di comprarli, più una regola della casa a scelta. Il campo segue i muri del palazzo vero. La **serata sul tetto** è una serie di
   ospiti sempre più forti a 3 punti; si può anche invitare qualcuno in una stanza su quel tetto. Si può
   cambiare casa: in un palazzo già conquistato, oppure ricominciando la conquista da un altro punto
   (si tiene tutto il resto; i palazzi ripresi danno metà dei gettoni).
@@ -320,6 +326,8 @@ Prestazioni:
 - **Indirizzi di rete**: la partita passa dal server e nessuno vede l'indirizzo dell'altro. Solo tra
   due che si sono aggiunti come amici, in stanza, racchette e colpi viaggiano anche diretti (meno
   ritardo); si può spegnere. Le altre difese sono descritte in `server/README.md`.
+- **Cadute di rete**: 45 secondi per rientrare in una partita, 50 per riprendere il posto in una stanza,
+  anche ricaricando la pagina.
 - **Amici, inviti, blocco, segnalazioni**; niente chat libera, solo reazioni.
 
 ### Senza server

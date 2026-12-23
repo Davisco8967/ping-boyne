@@ -47,10 +47,13 @@ bisogna premere **Deploy**.
 - **Account sviluppatore**: si assegna e si toglie dalla scheda di un giocatore. Nel suo Profilo compare
   una modalità prova con tutto sbloccato, separata dai progressi veri, e i comandi per le partite contro il
   computer. Online valgono le regole di tutti: le sue partite non contano e non compare in classifica.
-- **Regali**: codici con gettoni e oggetti. Gli oggetti *d'autore* (in cima alla lista) si possono avere
-  solo così: chi se li mette da solo non riesce a mostrarli agli altri. Si decide quante persone possono usarli, se scadono e con che
-  messaggio arrivano; se ne possono creare fino a 100 diversi in una volta. Ogni persona riscatta un
+- **Regali**: gettoni, esperienza e oggetti, senza limiti. Si mandano a una persona, a più persone o a tutto
+  un gruppo (tutti, attivi, collegati), oppure si crea un codice. Gli oggetti *d'autore* (in cima alla lista)
+  si possono avere solo così: chi se li mette da solo non riesce a mostrarli agli altri, il server li
+  controlla uno per uno. Per i codici si decide quante persone possono usarli, se scadono e con che
+  messaggio arrivano; se ne possono creare fino a 1000 diversi in una volta. Ogni persona riscatta un
   codice una volta sola. Chi riceve il link trova il codice già scritto.
+- **Sfida del giorno**: la classifica di oggi e di ieri; un punteggio strano si può togliere.
 - **Segnalazioni** e **Registro**: chi è stato segnalato e tutto quello che è stato fatto dal pannello.
 
 Chi conosce la chiave può fare tutto questo: se pensi che l'abbia vista qualcun altro, cambiala su
@@ -79,6 +82,7 @@ Il gioco è su `http://localhost:8787`. Per moderare in prova, metti `ADMIN_KEY=
 - `stanza.js` (**Stanza**, una per gruppo): applica le regole di `js/party.js`; i risultati arrivano
   dai tavoli, non dai giocatori.
 - `admin.html`: il pannello. `regia.js`: quello che si può fare da lì. `regali.js`: codici e regali.
+  `giorno.js`: la classifica della sfida del giorno, rigiocata con `js/replay.js`.
 - `util.js`: pezzi comuni.
 
 I tre oggetti sono Durable Object: quando nessuno parla dormono e non consumano.
@@ -93,6 +97,7 @@ I tre oggetti sono Durable Object: quando nessuno parla dormono e non consumano.
 | Amici, blocchi, segnalazioni | finché servono |
 | Regali ricevuti | finché esiste l'account |
 | Partite (chi, punteggio, data) | 90 giorni |
+| Punteggio nella sfida del giorno | 60 giorni |
 | Conteggi del giorno (quanti giocatori, partite, account nuovi), senza nomi | sempre |
 | Azioni fatte dal pannello | un anno |
 
@@ -121,14 +126,17 @@ gioco diventa pubblico, il nome di chi lo gestisce e un contatto vanno scritti n
 - **Regali**: li mette il server nel salvataggio, una volta sola per account. I codici a caso hanno 50 bit
   e dopo 10 errori bisogna aspettare; una parola scelta a mano la può indovinare chiunque.
 - **Pannello**: funziona solo dall'indirizzo del server, dopo 8 chiavi sbagliate si ferma per mezz'ora e i
-  tentativi compaiono nel registro. Si chiude da solo dopo 20 minuti senza usarlo.
+  tentativi compaiono nel registro (il conto resta anche se il server si riavvia). Si chiude da solo dopo
+  20 minuti senza usarlo.
 
 ## Contro chi bara
 
 Il server decide: palle, velocità ed effetti impossibili, punti inventati, tempi sbagliati, colpi di
 un altro, risultati falsi, abbinamenti ripetuti per gonfiare i punti. Non può escludere un programma
 che giochi *bene ma da umano*: in quel caso restano la verifica automatica sulle serie sospette e le
-segnalazioni. I progressi da soli (carriera, gettoni) si giocano sul dispositivo e vengono controllati
+segnalazioni. Chi riceve sempre la palla al rallentatore viene segnato ("lento"), ma senza fermargli i
+punti: può essere solo una rete pessima. Anche nella sfida del giorno un programma che gioca al posto tuo
+si può solo segnalare. I progressi da soli (carriera, gettoni) si giocano sul dispositivo e vengono controllati
 solo per plausibilità: danno oggetti estetici, mai vantaggi in partita.
 
 ## Limiti del piano gratuito

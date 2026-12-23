@@ -86,7 +86,7 @@ export class Hub {
   // Sopra i tetti: corsie di aeromobili, fari che spazzano il cielo e insegne
   // olografiche. Tutto il movimento è negli shader: per il processore è gratis.
   buildSkyway() {
-    const N = 90, pos = new Float32Array(N * 6), a = new Float32Array(N * 8), idx = []; let y0 = 0;
+    const N = 90, pos = new Float32Array(N * 6), a = new Float32Array(N * 8); let y0 = 0;
     const LANES = [[-640, -520, 620, 120, 96], [-560, 210, 640, -560, 118], [-120, -690, 60, 330, 104], [420, -690, 300, 250, 128]];
     for (let i = 0; i < N; i++) {
       const L = LANES[i % 4], back = hash(i * 9.1) < 0.5, len = Math.hypot(L[2] - L[0], L[3] - L[1]), side = back ? 9 : -9, nx = -(L[3] - L[1]) / len * side, nz = (L[2] - L[0]) / len * side;

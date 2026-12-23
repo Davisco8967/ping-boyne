@@ -303,7 +303,7 @@ function bell(freq, t, dur, gain) {
 
 // ------------------------------------------------------------ musica
 // Le atmosfere e gli strumenti stanno in music.js; qui solo l'orologio.
-let music = null, mood = 'menu', beatTimer = 0;
+let music = null, mood = 'menu';
 export function startMusic() {
   if (!ctx || music) return;
   music = new Music(ctx, musicBus, revIn);
@@ -311,7 +311,7 @@ export function startMusic() {
   // prima bastano gli strumenti del menu, gli altri arrivano mentre si gioca
   const m = music; m.load().catch((e) => console.warn('Musica non disponibile', e));
   if (!filming) m.start(ctx.currentTime + 0.6);
-  beatTimer = setInterval(() => { if (ctx.state === 'running' && (m.mood === 'film' || !(muted || vol.music < 0.01))) m.schedule(ctx.currentTime + ahead()); }, 40);      // senza musica non si calcola niente
+  setInterval(() => { if (ctx.state === 'running' && (m.mood === 'film' || !(muted || vol.music < 0.01))) m.schedule(ctx.currentTime + ahead()); }, 40);      // senza musica non si calcola niente
 }
 // Quanto prima si preparano le note: in partita poco, perché la musica segue lo
 // scambio; nei menu di più, così un caricamento non la interrompe.

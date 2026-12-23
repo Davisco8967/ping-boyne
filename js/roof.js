@@ -32,7 +32,7 @@ export function initRoof(c) {
       A.play('count', 0.6); render(); c.changed();
     } else if (b.dataset.none !== undefined) { trying = ''; Pr.decorClear(slot); A.play('count', 0.5); render(); c.changed(); }
     else if (b.dataset.slot !== undefined) { slot = b.dataset.slot; const was = trying; trying = ''; A.play('count', 0.4); render(); if (was) c.changed(); c.look(slot ? { slot } : null); }
-    else if (b.id === 'tryBuy') { const d = decorById(trying); if (d && Pr.decorBuy(d)) { trying = ''; A.play('win', 0.5); ctx.toast(d.name + ': è tuo, montato'); render(); c.changed(); } }
+    else if (b.id === 'tryBuy') { const d = decorById(trying); if (d && Pr.decorBuy(d)) { trying = ''; A.play('win', 0.5); ctx.toast('Comprato e montato: ' + d.name); render(); c.changed(); } }
     else if (b.id === 'tryOff') { trying = ''; A.play('count', 0.5); render(); c.changed(); c.look(slot ? { slot } : null); }
   });
 }

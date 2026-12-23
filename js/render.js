@@ -16,7 +16,7 @@ import { LineSegmentsGeometry } from './vendor/addons/lines/LineSegmentsGeometry
 import { LineMaterial } from './vendor/addons/lines/LineMaterial.js';
 import { screen } from './tone.js';
 import { TABLE, R, clamp } from './physics.js';
-import { Paddle, Aura, BALLS, ballTex, skinOf } from './look.js';
+import { Paddle, Aura, BALLS, ballTex } from './look.js';
 import { buildDecor, roofStyle } from './decor.js';
 
 const BALL_VIS = 0.028;     // raggio disegnato (un po' più grande del reale per vederla bene)
@@ -1780,7 +1780,7 @@ export class Renderer {
   }
 
   animateArena(dt) {
-    if (this.decor) this.decor.userData.tick(this.time); if (this.skyU.sk.value) { this.skyU.t.value = this.time % 3600; this.skyU.sd.value = game && this.camera.position.z < 0 ? -1 : 1; }
+    if (this.decor) this.decor.userData.tick(this.time); if (this.skyU.sk.value) { this.skyU.t.value = this.time % 3600; this.skyU.sd.value = !this.show && this.camera.position.z < 0 ? -1 : 1; }
     if (this.style && this.style.rainbow) { const h = this.time * 0.045, C = this.rails; C[0].color.setHSL(h % 1, 1, 0.55).multiplyScalar(1.7); C[1].color.setHSL((h + 0.5) % 1, 1, 0.55).multiplyScalar(1.7); C[2].color.setHSL((h + 0.25) % 1, 1, 0.55).multiplyScalar(1.4); C[3].color.setHSL((h + 0.75) % 1, 1, 0.55).multiplyScalar(1.4); this.platEdge.color.setHSL((h + 0.35) % 1, 1, 0.55).multiplyScalar(1.4); }
     // scritte LED che scorrono e lampeggiano col colore di chi fa punto
     for (let side = 0; side < 2; side++) {

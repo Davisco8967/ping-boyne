@@ -82,13 +82,13 @@ export const seriesOf = (c) => SERIES.find((s) => s.id === c.s);
 
 // Dove compare la figurina sulla mappa: [x, y, z, altezza sopra il punto].
 export function cardPos(c, world) {
-  let x, y, z;
-  if (c.poi) { const p = world.poi.get(c.poi); if (!p || !p.posizione) return null; [x, y, z] = p.posizione; }
-  else if (c.cx) { const q = world.complexes.find((k) => k.id === c.cx); if (!q) return null; [x, y, z] = q.baricentro; }
+  let x, z;
+  if (c.poi) { const p = world.poi.get(c.poi); if (!p || !p.posizione) return null; [x, , z] = p.posizione; }
+  else if (c.cx) { const q = world.complexes.find((k) => k.id === c.cx); if (!q) return null; [x, , z] = q.baricentro; }
   else {
     const pts = world.streets.filter((s) => s.nome === c.street).sort((a, b) => b.punti.length - a.punti.length)[0];
     if (!pts) return null;
-    [x, y, z] = pts.punti[pts.punti.length >> 1];
+    [x, , z] = pts.punti[pts.punti.length >> 1];
   }
   x = Math.max(-750, Math.min(850, x));
   const g = world.heightAt(x, z);

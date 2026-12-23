@@ -99,7 +99,7 @@ export class Referee {
 
   // Controlla un colpo e, se è buono, lo applica. Restituisce il motivo del no.
   check(p, m, t) {
-    const S = this.S, C = this.conf, serve = !!m.s, st = S.st[p];
+    const S = this.S, serve = !!m.s, st = S.st[p];
     if (!nums(m.b, 9) || !nums(m.pad, 3)) return 'dati';
     const pad = { x: m.pad[0], y: m.pad[1], z: m.pad[2] }, back = -P.dirOf(p);
     if (Math.abs(pad.x) > 2.2 || pad.z * back < -0.4 || pad.z * back > 4) return 'dati';

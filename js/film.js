@@ -13,7 +13,7 @@ import { PLACES, placeIndex } from './places.js';
 import { ITEMS, RARITY } from './items.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, k) => a + (b - a) * k, smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
-const out = (k) => 1 - (1 - clamp(k, 0, 1)) ** 3, mix3 = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
+const out = (k) => 1 - (1 - clamp(k, 0, 1)) ** 3;
 export const LEN = 43;
 
 // ------------------------------------------------------------ lo scambio

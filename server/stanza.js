@@ -10,7 +10,7 @@ import { PLACES } from '../js/places.js';
 import { palazzoById, LAWS } from '../js/palazzi.js';
 import { ITEMS, LEVELS } from '../js/items.js';
 import { may } from './regali.js';
-import { obj, int, str, pick, Limits, wsSecret, refuse, say, read, heartbeat, alive, letters, token, PROTO } from './util.js';
+import { obj, int, str, pick, Limits, refuse, say, read, heartbeat, alive, letters, token, PROTO } from './util.js';
 
 // GONE: un po' più dei 45 secondi che dà il tavolo per rientrare, così decide lui per primo
 const GONE = 50000, WAIT = 5000, NEXT = 10000, RACE = 125000, CHECK = 25000;

@@ -7,7 +7,6 @@
 // Gli strati entrano con l'intensità dello scambio; i cambi cadono a tempo.
 
 const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const R = Math.random;
 
 // ------------------------------------------------------------ strumenti

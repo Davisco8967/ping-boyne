@@ -11,7 +11,7 @@ import { Referee } from '../js/referee.js';
 import { LAWS } from '../js/palazzi.js';
 import { may } from './regali.js';
 import { replay } from '../js/replay.js';
-import { fail, obj, int, str, pick, Limits, wsSecret, accept, refuse, say, read, heartbeat, alive, PROTO } from './util.js';
+import { obj, int, str, pick, Limits, wsSecret, refuse, say, read, heartbeat, alive, PROTO } from './util.js';
 
 const BACK = 45000, SHOW = 40000, CHECK = 20000, KEEP = 10 * 60000, WATCHERS = 100, STALE = 10;
 // messaggi che passano da un giocatore all'altro così come sono
