@@ -258,6 +258,7 @@ function showMenuPage(id) {
   AccUi.page(id);
   if (id === 'menuOnline') { if (!lobbyW) lobbyW = watchLobby(renderRooms); }
   else if (lobbyW) { lobbyW.stop(); lobbyW = null; }
+  if (id !== 'menuRoof') Roof.stopTry();
   showRoof(id === 'menuRoof'); if (id === 'menuRoof') Roof.render();
   if (id === 'menuRank') renderRank();
   if (id === 'menuTour') renderTour(); if (id === 'menuDay') Day.renderDay();
@@ -346,22 +347,22 @@ function okCourt(c, code = '') {
 const courtRef = (a) => (!a ? null : a.b ? { b: a.b, law: a.law || '', ...(a.dec ? { dec: a.dec, own: a.own } : {}) } : { p: a.p });
 const AURAS = new Set(Pr.ITEMS.filter((i) => i.id.startsWith('aura:') && i.v !== 'base').map((i) => i.v));
 // arredi: i miei se si gioca a casa mia, quelli di chi ospita se sono a casa sua
-const myRoof = () => ({ list: Pr.decorOn(), who: myName(), pal: palazzoById(Pr.state.base) });
+const myRoof = (live) => ({ list: live ? Roof.shown() : Pr.decorOn(), who: myName(), pal: palazzoById(Pr.state.base) });
 function roofDecor() { const a = game.arena; if (a && a.dec) return { list: cleanDecor(a.dec), who: a.own, pal: palazzoById(a.b) }; return game.mode === 'cpu' && game.pal && game.pal.id === Pr.state.base ? myRoof() : null; }
 function dressCourt() { renderer.setCourt(hub.world, courtPlace()); renderer.setDecor(roofDecor()); }
 // pagina del tetto: dietro si vede il campo di casa, che si gira col dito
 function showRoof(on) {
   const p = palazzoById(Pr.state.base), live = on && !!p && hub.ready;
   document.body.classList.toggle('roofing', live);
-  if (live) { const q = roofPlace(hub.world, p); renderer.setCourt(hub.world, { ...q, law: null }); renderer.setDecor(myRoof()); renderer.setView(0, true); if (!renderer.show) wipe(); }
+  if (live) { const q = roofPlace(hub.world, p); renderer.setCourt(hub.world, { ...q, law: null }); renderer.setDecor(myRoof(true)); renderer.setView(0, true); if (!renderer.show) wipe(); }
   renderer.showCourt(live);
 }
-Roof.initRoof({ toast: (t) => toast(t), coin: '<i class="coin"></i>', changed: () => showRoof(true), map: () => { openMap(); if (hub.active) { hub.select(null); if (Pr.state.base) hub.focusPalazzo(Pr.state.base); else hub.nextPalazzo(); } },
+Roof.initRoof({ toast: (t) => toast(t), coin: '<i class="coin"></i>', changed: () => showRoof(true), look: (d) => renderer.lookCourt(d), map: () => { openMap(); if (hub.active) { hub.select(null); if (Pr.state.base) hub.focusPalazzo(Pr.state.base); else hub.nextPalazzo(); } },
   night: () => startGame('cpu', { gesture: true, night: 0 }), invite: () => { audioOn(); online0 = true; Ro.openRoom('', { court: 'tetto' }); } });
 {
   let gx = null; const L = $('lobby');
   L.addEventListener('pointerdown', (e) => { if (renderer.show && !e.target.closest('.menu-panel')) gx = e.clientX; });
-  window.addEventListener('pointermove', (e) => { if (gx !== null && renderer.show) { const d = (e.clientX - gx) / innerWidth; renderer.show.a -= d * 3.2; renderer.show.v = -d * 40; gx = e.clientX; } });
+  window.addEventListener('pointermove', (e) => { if (gx !== null && renderer.show) { const d = (e.clientX - gx) / innerWidth; renderer.show.look = undefined; renderer.show.a -= d * 3.2; renderer.show.v = -d * 40; gx = e.clientX; } });
   for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, () => { gx = null; });
 }
 $('btnRoof').addEventListener('click', () => showMenuPage('menuRoof'));

@@ -229,9 +229,8 @@
     </footer>
   </div>
 
-  <div class="menu-panel" id="menuPlay" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Partita veloce</h2>
+  <div class="menu-panel sub" id="menuPlay" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Partita veloce</h2></div>
     <div class="label">Regole</div>
     <div class="seg two" id="rules">
       <button data-r="classic">Classica</button><button data-r="arcade">Arcade <small>super colpi</small></button>
@@ -247,33 +246,28 @@
     <button id="btnTrain" class="line wide mt">Allenamento <small id="bestTrain">bersagli, 60 secondi</small></button>
   </div>
 
-  <div class="menu-panel wide" id="menuSuper" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Super colpi</h2>
+  <div class="menu-panel wide sub" id="menuSuper" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Super colpi</h2></div>
     <div id="superBody"></div>
   </div>
 
-  <div class="menu-panel" id="menuApp" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Installa il gioco</h2>
+  <div class="menu-panel sub" id="menuApp" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Installa il gioco</h2></div>
     <div id="appBody" class="appbody"></div>
   </div>
 
-  <div class="menu-panel wide" id="menuDev" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Sviluppatore</h2>
+  <div class="menu-panel wide sub" id="menuDev" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Sviluppatore</h2></div>
     <div id="devBody"></div>
   </div>
 
-  <div class="menu-panel roof" id="menuRoof" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Il tuo tetto</h2>
+  <div class="menu-panel roof sub" id="menuRoof" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Il tuo tetto</h2></div>
     <div id="roofBody"></div>
   </div>
 
-  <div class="menu-panel" id="menuDay" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Sfida del giorno</h2>
+  <div class="menu-panel sub" id="menuDay" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Sfida del giorno</h2></div>
     <div id="dayCard" class="daycard"></div>
     <button id="dayPlay" class="primary wide big">Gioca <span class="arr">&rarr;</span></button>
     <div id="dayBoard">
@@ -285,22 +279,20 @@
     </div>
   </div>
 
-  <div class="menu-panel wide" id="menuCup" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Torneo del quartiere</h2>
+  <div class="menu-panel wide sub" id="menuCup" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Torneo del quartiere</h2></div>
     <div id="cupBody"></div>
   </div>
 
-  <div class="menu-panel wide" id="menuAlbum" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Album <small id="albumCount"></small></h2>
+  <div class="menu-panel wide sub" id="menuAlbum" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Album <small id="albumCount"></small></h2></div>
     <div id="albumTabs" class="tabs"></div>
     <div id="albumInfo" class="lead"></div>
     <div id="albumGrid" class="cards"></div>
   </div>
 
   <div class="menu-panel wide coll" id="menuShop" hidden>
-    <div class="coll-top"><button class="back link" data-back>&larr; Indietro</button><span class="tok" id="shopTokens">0</span></div>
+    <div class="coll-top"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><span class="tok" id="shopTokens">0</span></div>
     <div class="coll-stage" id="collStage"></div>
     <div class="coll-info" id="collInfo"></div>
     <div class="coll-list">
@@ -311,26 +303,23 @@
     </div>
   </div>
 
-  <div class="menu-panel wide" id="menuFeats" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Imprese <small id="featCount"></small></h2>
+  <div class="menu-panel wide sub" id="menuFeats" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Imprese <small id="featCount"></small></h2></div>
     <div id="featHead"></div>
     <div id="featTabs" class="tabs wrap"></div>
     <div id="featList"></div>
   </div>
 
-  <div class="menu-panel" id="menuProfile" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Profilo</h2>
+  <div class="menu-panel sub" id="menuProfile" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Profilo</h2></div>
     <button id="btnAccount" class="wide big account" hidden></button>
     <label class="namefield" id="nameRow"><span>Nome</span><input id="nameInput" maxlength="14" placeholder="Giocatore" autocomplete="nickname" spellcheck="false"></label>
     <div id="profileBody"></div>
     <button id="btnDev" class="line wide mt" hidden>Strumenti sviluppatore</button>
   </div>
 
-  <div class="menu-panel wide" id="menuOnline" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Online</h2>
+  <div class="menu-panel wide sub" id="menuOnline" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Online</h2></div>
     <div id="accGate" hidden></div>
     <div id="onlineBody">
     <div class="two">
@@ -373,14 +362,13 @@
     </div>
   </div>
 
-  <div class="menu-panel" id="menuAccount" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Account</h2>
+  <div class="menu-panel sub" id="menuAccount" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Account</h2></div>
     <div id="accBody"></div>
   </div>
 
-  <div class="menu-panel wide" id="menuRoom" hidden>
-    <button class="back link" id="roomLeave">&larr; Esci dalla stanza</button>
+  <div class="menu-panel wide sub" id="menuRoom" hidden>
+    <div class="mhead"><button class="back txt" id="roomLeave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg> Esci dalla stanza</button></div>
     <div class="room-head"><div><small>Codice della stanza</small><b id="roomCodeB">-----</b></div><button id="roomInvite" class="line accent">Invita</button></div>
     <div id="roomStage"></div>
     <div id="roomPeople" class="people"></div>
@@ -391,16 +379,14 @@
     <div id="roomEmo" class="remo"></div>
   </div>
 
-  <div class="menu-panel" id="menuTour" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Carriera</h2>
+  <div class="menu-panel sub" id="menuTour" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Carriera</h2></div>
     <p class="small-t left">Nove campioni, uno per luogo. Si affrontano in ordine, e ognuno ti lascia una racchetta nuova.</p>
     <div id="tourList" class="tour-list"></div>
   </div>
 
-  <div class="menu-panel" id="menuRank" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Classifica</h2>
+  <div class="menu-panel sub" id="menuRank" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Classifica</h2></div>
     <div id="rankMe" class="rank-me"></div>
     <p class="small-t" id="rankText">Tu e i giocatori che hai incontrato. Partita rapida e partite pubbliche sono classificate; con un amico è amichevole.</p>
     <div class="seg" id="rankTabs" hidden><button data-l="tutti">Tutti</button><button data-l="amici">Amici</button></div>
@@ -409,9 +395,8 @@
     <div id="histList" class="rank-list"></div>
   </div>
 
-  <div class="menu-panel" id="menuSettings" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Impostazioni</h2>
+  <div class="menu-panel sub" id="menuSettings" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Impostazioni</h2></div>
     <div class="set">
       <label>Sensibilità <output id="sensOut">1.0</output></label>
       <input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="1">
@@ -442,16 +427,14 @@
     <label class="toggle srvonly"><input type="checkbox" id="directOpt"><span></span>Collegamento diretto con gli amici <small>meno ritardo; i due dispositivi vedono l'indirizzo di rete l'uno dell'altro</small></label>
   </div>
 
-  <div class="menu-panel wide" id="menuHelp" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Come funziona</h2>
+  <div class="menu-panel wide sub" id="menuHelp" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Come funziona</h2></div>
     <div class="tabs" id="helpTabs"><button data-h="colpi">Colpi</button><button data-h="modi">Modalità</button><button data-h="premi">Premi</button></div>
     <div id="helpBody" class="help"></div>
   </div>
 
-  <div class="menu-panel" id="menuInfo" hidden>
-    <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Crediti e info</h2>
+  <div class="menu-panel sub" id="menuInfo" hidden>
+    <div class="mhead"><button class="back" data-back aria-label="Indietro" title="Indietro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5.5 4.5 12l6.5 6.5"/></svg></button><h2>Crediti e info</h2></div>
     <a class="author" href="https://www.instagram.com/davisco8095" target="_blank" rel="noopener"><span class="mono">D</span><span><small>Ideato e creato da</small><b>Davisco</b><em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M17.5 6.5h.01"/></svg>@davisco8095</em></span></a>
     <div class="help">
       <p><b>Serpentara Smash</b> <span id="version"></span> — ping pong 3D neon ambientato nel quartiere Serpentara di Roma, con fisica reale di effetti, rimbalzi e rete.</p>

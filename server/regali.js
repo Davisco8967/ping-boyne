@@ -15,7 +15,7 @@ export const MAX_TOK = 999999999;
 const ONE = Object.fromEntries(KINDS.map((k) => [k.id, k.one]));
 // tutto quello che si può regalare: id → nome, tipo, rarità
 export const GIFTS = new Map([...ITEMS.filter((i) => !i.free).map((i) => [i.id, { id: i.id, name: i.name, kind: ONE[i.id.split(':')[0]], r: RARITY[i.r].name, col: RARITY[i.r].col, only: !!i.gift }]),
-  ...DECOR.filter((d) => !d.free).map((d) => ['decor:' + d.id, { id: 'decor:' + d.id, name: d.name, kind: 'Arredo del tetto', r: '', col: '#a9b4d6' }])]);
+  ...DECOR.filter((d) => !d.free).map((d) => ['decor:' + d.id, { id: 'decor:' + d.id, name: d.name, kind: d.slot ? 'Stile del tetto' : 'Arredo del tetto', r: '', col: '#a9b4d6' }])]);
 
 // esistono solo se li regala l'autore
 export const ONLY = new Set(ITEMS.filter((i) => i.gift).map((i) => i.id));

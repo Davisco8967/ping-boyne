@@ -19,7 +19,7 @@ const TITLES = new Set([...ITEMS.filter((i) => i.id.startsWith('title:') && i.v)
 const RARE = new Map(ITEMS.filter((i) => i.gift && i.v).map((i) => [i.v, i.id]));
 function person(p, own) {
   p = obj(p);
-  return { skin: may(own, 'skin:' + p.skin) ? str(p.skin, 24) : 'base', aura: str(p.aura, 24), form: int(p.form, 1, 3), lv: int(p.lv, 1, 99), title: TITLES.has(p.title) && may(own, RARE.get(p.title)) ? p.title : '', zona: p.zona === 'S1' || p.zona === 'S2' ? p.zona : '', base: palazzoById(p.base) ? p.base : '', law: pick(LAWS, p.law) ? p.law : '', dec: str(p.dec, 100).replace(/[^a-z,]/g, '') };
+  return { skin: may(own, 'skin:' + p.skin) ? str(p.skin, 24) : 'base', aura: str(p.aura, 24), form: int(p.form, 1, 3), lv: int(p.lv, 1, 99), title: TITLES.has(p.title) && may(own, RARE.get(p.title)) ? p.title : '', zona: p.zona === 'S1' || p.zona === 'S2' ? p.zona : '', base: palazzoById(p.base) ? p.base : '', law: pick(LAWS, p.law) ? p.law : '', dec: str(p.dec, 500).replace(/[^a-z,]/g, '') };
 }
 
 export class Stanza extends DurableObject {

@@ -17,7 +17,7 @@ import { LineMaterial } from './vendor/addons/lines/LineMaterial.js';
 import { screen } from './tone.js';
 import { TABLE, R, clamp } from './physics.js';
 import { Paddle, Aura, BALLS, ballTex, skinOf } from './look.js';
-import { buildDecor } from './decor.js';
+import { buildDecor, roofStyle } from './decor.js';
 
 const BALL_VIS = 0.028;     // raggio disegnato (un po' più grande del reale per vederla bene)
 const PAD_SCALE = 1.45;     // racchette un po' più grandi del reale (come in look.js)
@@ -353,17 +353,27 @@ export class Renderer {
     // transenne, luce del tavolo e onda del punto sono calcolati nello shader:
     // costa meno di un materiale vero con le ombre, e copre mezzo schermo.
     this.floorU = { fogC: { value: new THREE.Color() }, fogD: { value: 0 }, base: { value: screen(0x0b0922) }, c0: { value: new THREE.Color(0x2ef2ff) }, c1: { value: new THREE.Color(0xff3dcb) }, wc: { value: new THREE.Color() },
-      time: { value: 0 }, heat: { value: 0 }, wave: { value: 1 }, k: { value: 1 }, alpha: { value: 1 } };
+      time: { value: 0 }, heat: { value: 0 }, wave: { value: 1 }, k: { value: 1 }, alpha: { value: 1 }, fk: { value: 0 } };
     this.floorTop = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShaderMaterial({ uniforms: this.floorU,
       vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-      fragmentShader: `uniform vec3 fogC, base, c0, c1, wc; uniform float fogD, time, heat, wave, k, alpha; varying vec3 w;
+      fragmentShader: `uniform vec3 fogC, base, c0, c1, wc; uniform float fogD, time, heat, wave, k, alpha; uniform int fk; varying vec3 w;
         float rnd(vec2 p){ vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
         float lines(vec2 p, float s, float t){ vec2 g = abs(fract(p / s - 0.5) - 0.5) * s, a = fwidth(p) + 0.0001, l = 1.0 - smoothstep(vec2(t), t + a * 1.3, g); return max(l.x, l.y) * (1.0 - smoothstep(0.12, 0.5, max(a.x, a.y) / s)); }
         void main(){
           vec2 p = w.xz; vec3 V = normalize(w - cameraPosition); float gl = 1.0 + V.y, d = length(max(abs(p) - vec2(0.76, 1.37), 0.0)), near = smoothstep(-2.2, 2.2, p.y);
           vec3 neon = mix(c1, c0, near), col = base * (0.72 + 0.5 * rnd(floor(p) + 7.0)) * (1.0 - 0.72 * exp(-d * 2.6));
           float g1 = lines(p, 1.0, 0.004), g4 = lines(p - 2.0, 4.0, 0.012);
-          col += (vec3(0.22, 0.10, 0.95) * 0.13 * g1 + mix(vec3(0.22, 0.10, 0.95), neon, 0.6) * 0.42 * g4) * (1.0 + heat * 1.6);
+          if (fk == 0) col += (vec3(0.22, 0.10, 0.95) * 0.13 * g1 + mix(vec3(0.22, 0.10, 0.95), neon, 0.6) * 0.42 * g4) * (1.0 + heat * 1.6);
+          else {                                                  // pavimenti del tetto di casa (decor.js): scuri, la pallina si vede sempre
+            float sh = 1.0 - 0.72 * exp(-d * 2.6), px = max(fwidth(p.x), fwidth(p.y)); vec3 f;
+            if (fk == 1) { float i = floor(p.x / 0.24), y = p.y / 2.6 + rnd(vec2(i, 3.0)) * 5.0, j = floor(y); vec2 e = vec2(abs(fract(p.x / 0.24) - 0.5) * 0.24, abs(fract(y) - 0.5) * 2.6); float gap = max(smoothstep(0.112 - px, 0.118, e.x), smoothstep(1.294 - px, 1.298, e.y)) * (1.0 - smoothstep(0.05, 0.16, px)); f = mix(vec3(0.030, 0.013, 0.008), vec3(0.062, 0.028, 0.014), rnd(vec2(i, j + 9.0))) * (0.92 + 0.16 * sin(p.y * 7.0 + 9.0 * rnd(vec2(i, j)) + 2.0 * sin(p.x * 40.0)) * (1.0 - smoothstep(0.01, 0.05, px))); f *= 1.0 - 0.8 * gap; }
+            else if (fk == 2) { float st = clamp(sin(p.y * 3.14159 * 0.8) / max(fwidth(p.y) * 2.6, 0.02), -1.0, 1.0); f = vec3(0.006, 0.040, 0.016) * (1.0 + 0.24 * st) * (1.0 + (rnd(floor(p * 34.0)) - 0.5) * 0.8 * (1.0 - smoothstep(0.012, 0.05, px))); }
+            else if (fk == 3) { vec2 s = clamp(sin(p * 3.14159) / max(fwidth(p) * 3.3, vec2(0.02)), -1.0, 1.0); f = mix(vec3(0.007, 0.006, 0.020), vec3(0.060, 0.052, 0.110), 0.5 + 0.5 * s.x * s.y) + vec3(0.09, 0.035, 0.26) * 0.25 * gl * gl; }
+            else if (fk == 4) { vec2 q = p * 1.55, s = vec2(1.0, 1.7320508), a1 = mod(q, s) - s * 0.5, a2 = mod(q - s * 0.5, s) - s * 0.5, a = dot(a1, a1) < dot(a2, a2) ? a1 : a2, id = floor((q - a) * 2.0 + 0.5); a = abs(a); float b = 0.5 - max(a.x, dot(a, vec2(0.5, 0.8660254))), r1 = rnd(id + 5.0), on = smoothstep(0.80, 1.0, sin(time * 0.5 + r1 * 40.0) * 0.5 + 0.5) * step(0.35, r1); f = vec3(0.010, 0.008, 0.030) + neon * (0.30 * (1.0 - smoothstep(0.012, 0.012 + px * 2.4, b)) * (1.0 - smoothstep(0.10, 0.4, px)) + 0.085 * on * smoothstep(0.02, 0.16, b)) * (1.0 + heat); }
+            else if (fk == 5) { vec2 q = p * 1.5; float t = time * 0.35; for (int i = 0; i < 3; i++) q += vec2(sin(q.y * 1.3 + t + float(i)), cos(q.x * 1.5 - t * 0.8 + float(i) * 2.0)) * 0.45; float c = pow(max(1.0 - abs(sin(q.x + q.y * 0.7)), 0.0), 5.0); f = vec3(0.003, 0.030, 0.052) + vec3(0.02, 0.30, 0.42) * c * 0.34 + vec3(0.05, 0.10, 0.18) * 0.5 * gl * gl + vec3(0.10, 0.25, 0.32) * 0.35 * lines(p, 2.0, 0.008); }
+            else { vec2 q = p * 5.0, i = floor(q), e = fract(q) - 0.5; float s = rnd(i), o = rnd(i + 31.0); e -= (vec2(rnd(i + 3.0), rnd(i + 17.0)) - 0.5) * 0.6; float cl = 0.5 + 0.5 * sin(p.x * 0.55 + 1.6 * sin(p.y * 0.32) + 0.6 * sin(p.y * 1.1 + 2.0)); f = mix(vec3(0.004, 0.004, 0.018), vec3(0.050, 0.020, 0.095), cl * cl) + mix(vec3(0.7, 0.85, 1.0), vec3(1.0, 0.75, 0.55), o) * step(0.80, s) * (1.0 - smoothstep(0.03, 0.05 + px * 5.0, length(e))) * (0.30 + 0.20 * sin(time * (0.6 + o) + s * 60.0)) * (1.0 - smoothstep(0.05, 0.2, px)) + neon * 0.16 * g4; }
+            col = f * sh;
+          }
           col += neon * 0.10 * exp(-d * 1.25) * smoothstep(0.0, 0.25, d) + vec3(0.09, 0.035, 0.26) * 0.55 * gl * gl * gl;
           if (abs(p.x) < 4.0 && abs(p.y) < 7.0) {                // riflesso delle transenne luminose
             vec3 R = vec3(V.x, -V.y, V.z); float tz = (7.0 - (R.z < 0.0 ? -p.y : p.y)) / max(abs(R.z), 0.0005), tx = (4.0 - (R.x < 0.0 ? -p.x : p.x)) / max(abs(R.x), 0.0005), t = clamp(min(tz, tx), 0.0, 40.0), h = R.y * t;
@@ -627,10 +637,21 @@ export class Renderer {
     const s = this.scene;
     const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new THREE.Color(0x020110) }, hor: { value: new THREE.Color(0x1d0b40) }, glow: { value: new THREE.Color(0x6a1f7a) } },
+      uniforms: this.skyU = { top: { value: new THREE.Color(0x020110) }, hor: { value: new THREE.Color(0x1d0b40) }, glow: { value: new THREE.Color(0x6a1f7a) }, sk: { value: 0 }, sd: { value: 1 }, t: { value: 0 } },
       vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform vec3 top, hor, glow; varying vec3 d;
-        void main(){ float h = d.y; vec3 c = mix(hor, top, smoothstep(-0.02, 0.5, h)); c += glow * exp(-abs(h) * 16.0) * 0.45; gl_FragColor = vec4(c, 1.0); }`,
+      fragmentShader: `uniform vec3 top, hor, glow; uniform int sk; uniform float t, sd; varying vec3 d;
+        float h1(float n){ return fract(sin(n) * 43758.5453); }
+        float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float n = i.x + i.y * 57.0; return mix(mix(h1(n), h1(n + 1.0), f.x), mix(h1(n + 57.0), h1(n + 58.0), f.x), f.y); }
+        // cieli del tetto di casa (decor.js): si guarda verso -z
+        vec3 extra(vec3 v){
+          vec2 q = vec2(atan(v.x, -v.z), v.y); vec3 c = vec3(0.0);
+          if (sk == 1) { for (int i = 0; i < 2; i++) { float f = float(i), T = t / (6.0 + f * 3.7) + f * 0.4, n = floor(T) + f * 71.0, u = fract(T) * 7.0; vec2 a = vec2((h1(n) - 0.5) * 2.4, 0.30 + 0.34 * h1(n + 5.0)), g = normalize(vec2(h1(n + 9.0) > 0.5 ? 1.0 : -1.0, -0.42)); vec2 p = q - a - g * u * 0.55; float s = dot(p, g), l = abs(p.x * g.y - p.y * g.x); c += vec3(0.75, 0.88, 1.0) * step(s, 0.0) * exp(s * 9.0) * exp(-l * l * 160000.0) * 1.5 * smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.75, 1.15, u)); } }
+          else if (sk == 2) { vec3 m = normalize(vec3(-0.42, 0.30, -1.0)), r = normalize(cross(m, vec3(0.0, 1.0, 0.0))), e = cross(r, m); vec2 p = vec2(dot(v, r), dot(v, e)) / 0.105; float l = length(p), f = step(0.0, dot(v, m)); float n = ns(p * 2.2 + 7.0) * 0.6 + ns(p * 5.0 + 3.0) * 0.4; vec3 b = mix(vec3(0.42, 0.44, 0.56), vec3(0.92, 0.90, 0.84), smoothstep(0.30, 0.62, n)) * (0.62 + 0.38 * smoothstep(-1.0, 0.8, p.x * 0.7 + p.y * 0.6)); c = f * (b * (1.0 - smoothstep(0.975, 1.0, l)) + vec3(0.30, 0.30, 0.52) * exp(-max(l - 1.0, 0.0) * 1.7) * 0.36 * smoothstep(0.98, 1.02, l)); }
+          else if (sk == 3) { for (int i = 0; i < 3; i++) { float f = float(i), x = q.x * (1.5 + f * 0.4) + f * 2.1, y0 = 0.17 + f * 0.085 + 0.075 * sin(x * 1.7 + t * 0.10 + f) + 0.045 * sin(x * 3.9 - t * 0.14), y = q.y - y0, r = ns(vec2(x * 9.0 + t * 0.25, f * 7.0)) * 0.65 + ns(vec2(x * 23.0 - t * 0.35, f * 3.0)) * 0.35; float k = smoothstep(-0.012, 0.012, y) * exp(-max(y, 0.0) * (6.5 + 3.0 * r)) * (0.25 + 1.1 * r * r); c += mix(vec3(0.05, 0.95, 0.48), vec3(0.50, 0.14, 0.95), clamp(y * 4.5, 0.0, 1.0)) * k * (0.40 - f * 0.08); } }
+          else if (sk == 4) { float n = ns(q * vec2(3.0, 7.0) + vec2(t * 0.02, 0.0)) * 0.6 + ns(q * vec2(7.0, 15.0) - vec2(t * 0.03, 0.0)) * 0.4; c = vec3(0.075, 0.060, 0.130) * n * smoothstep(-0.05, 0.25, q.y); }
+          else if (sk == 5) { for (int i = 0; i < 3; i++) { float f = float(i), T = t / (4.6 + f * 1.3) + f * 0.37, n = floor(T) + f * 53.0, u = fract(T) * 1.25; vec2 p = q - vec2((h1(n) - 0.5) * 1.9, 0.20 + 0.16 * h1(n + 3.0)); float l = length(p), R = 0.17 * (1.0 - exp(-u * 4.0)) * (0.7 + 0.5 * h1(n + 7.0)), a = atan(p.y, p.x) / 6.2831853 * 28.0, w = abs(fract(a) - 0.5) / 14.0 * 3.14159 * max(l, 0.01); float s = exp(-w * w * 90000.0) * smoothstep(R * 0.35, R, l) * (1.0 - smoothstep(R, R + 0.006, l)) * (0.45 + 0.55 * sin(l * 260.0 - t * 9.0 + floor(a) * 2.4)); s = max(s, 0.0); vec3 k = h1(n + 11.0) < 0.33 ? vec3(1.0, 0.28, 0.72) : h1(n + 11.0) < 0.66 ? vec3(0.25, 0.85, 1.0) : vec3(1.0, 0.76, 0.30); c += k * s * (1.0 - smoothstep(0.35, 1.0, u)) * smoothstep(0.0, 0.1, u) * 1.25 + k * exp(-l * l * 140.0) * 0.10 * (1.0 - smoothstep(0.05, 0.6, u)); } }
+          return c; }
+        void main(){ float h = d.y; vec3 c = mix(hor, top, smoothstep(-0.02, 0.5, h)); c += glow * exp(-abs(h) * 16.0) * 0.45; if (sk > 0 && h > -0.02) c += extra(normalize(d * vec3(sd, 1.0, sd))); gl_FragColor = vec4(c, 1.0); }`,
     }));
     dome.userData.keep = dome.userData.noRefl = true;
     dome.renderOrder = -1;
@@ -871,19 +892,29 @@ export class Renderer {
     const sx = on ? 16.6 : 60, sz = on ? 21.6 : 60;
     this.floorTop.scale.set(sx / 60, sz / 60, 1); this.mirror.scale.set(sx / 60, sz / 60, 1);
     this.scene.fog.density = on ? 0.0019 : 0.014;
-    if (T) { this.rails[0].color.set(T.col[1]).multiplyScalar(1.8); this.rails[1].color.set(T.col[0]).multiplyScalar(1.8); this.rails[2].color.set(T.col[0]).multiplyScalar(1.5); this.rails[3].color.set(T.col[0]).multiplyScalar(1.5); this.platEdge.color.set(T.col[0]).multiplyScalar(1.6); }
+    this.style = null; this.floorU.fk.value = this.skyU.sk.value = 0; if (T) this.paint(T.col);
     this.drawLed(); this.drawSign(); this.drawTable();
   }
 
+  // luci del bordo campo: a = chi gioca vicino, b = l'altro
+  paint([a, b]) { const R = this.rails; R[0].color.set(b).multiplyScalar(1.8); for (const [i, k] of [[1, 1.8], [2, 1.5], [3, 1.5]]) R[i].color.set(a).multiplyScalar(k); this.platEdge.color.set(a).multiplyScalar(1.6); }
   // arredi del tetto di casa (il mio, o quello di chi mi ospita)
   setDecor(spec) {
-    const key = spec ? JSON.stringify([spec.list, spec.who, spec.pal && spec.pal.id]) : ''; if (key === this.decorKey) return; this.decorKey = key;
+    const key = spec ? JSON.stringify([spec.list, spec.who, spec.pal && spec.pal.id]) : '';
+    const st = spec ? roofStyle(spec.list) : null, sk = JSON.stringify([st, this.courtId]);
+    if (sk !== this.styleKey || !this.style) { this.styleKey = sk; this.style = st || {}; this.floorU.fk.value = st ? st.floor : 0; this.skyU.sk.value = st ? st.sky : 0; const T = this.theme, c = st && st.col; if (T) { this.paint(c || T.col); const own = T.col; if (c) T.col = c; this.drawLed(); this.drawSign(); T.col = own; } }
+    if (key === this.decorKey) return; this.decorKey = key;
     if (this.decor) { const o = this.decor, free = () => o.userData.free(); this.scene.remove(o); this.decor = null; if (this.compiling) this.compiling.then(free); else free(); }
     if (!spec || !spec.list.length) return;
     this.decor = buildDecor(spec.list, { F, who: spec.who, pal: spec.pal, zona: spec.pal ? spec.pal.zona : 'S2' });
     this.decor.traverse((o) => { if (!o.userData.noRefl) o.layers.enable(REFL); }); this.scene.add(this.decor);
   }
   // nel menu: il campo visto da fuori, che si gira con il dito
+  // d = arredo da guardare da vicino, { slot } = pavimento, luci o cielo, niente = tutto il tetto
+  lookCourt(d) {
+    const S = this.show; if (!S) return; S.look = undefined; S.at = null; S.mode = '';
+    if (d && d.slot) { S.mode = d.slot; if (d.slot === 'cielo') S.look = 0; } else if (d && d.at) { S.at = d.at; S.look = Math.atan2(-d.at[0], -d.at[1]) + 0.35; }
+  }
   showCourt(on) { this.boards.visible = !on; this.show = on ? this.show || { a: 0.55, v: 0, still: 0 } : null; this.dirty = true; }
 
   // Prepara in anticipo il campo del prossimo luogo e i suoi shader, mentre si
@@ -1447,9 +1478,12 @@ export class Renderer {
     if (this.filmCam && game) { this.filmCam(cam, dt); return; }
     const w = window.innerWidth, h = window.innerHeight;
     if (!game && this.show) {
-      const S = this.show; S.v *= Math.exp(-3 * dt); S.a += S.v * dt + dt * 0.07; const r = h > w ? 27 : 18, y = h > w ? 14 : 9.4;
+      const S = this.show; if (S.look !== undefined && !S.v) { const e = Math.atan2(Math.sin(S.look - S.a), Math.cos(S.look - S.a)); S.a += e * (1 - Math.exp(-3 * dt)); } else { S.v *= Math.exp(-3 * dt); if (Math.abs(S.v) < 0.01) S.v = 0; S.a += S.v * dt + dt * 0.07; } const tall = h > w, at = S.at, sky = S.mode === 'cielo';
+      // da vicino sull'arredo in prova, dall'alto sul pavimento, verso l'orizzonte per il cielo
+      const T = sky ? [0, tall ? 5.4 : 5, 0, tall ? 17 : 15, -2.6] : at ? [at[0], at[2] < 5 ? 0.6 : 1, at[1], (at[2] || 8.5) * (tall ? 1.3 : 1), (at[2] || 8.5) * (tall ? 0.55 : 0.42)] : S.mode === 'pav' ? [0, 0, 0, tall ? 20 : 13, tall ? 17 : 11] : [0, 0.2, 0, tall ? 27 : 18, tall ? 14 : 9.4];
+      const q = S.c || (S.c = T.slice()), f = 1 - Math.exp(-3.4 * dt); for (let i = 0; i < 5; i++) q[i] += (T[i] - q[i]) * f;
       if (Math.abs(cam.fov - 46) > 0.05) { cam.fov = 46; cam.updateProjectionMatrix(); }
-      cam.position.set(Math.sin(S.a) * r, y, Math.cos(S.a) * r); cam.lookAt(0, 0.2, 0);
+      cam.position.set(q[0] + Math.sin(S.a) * q[3], q[1] + q[4], q[2] + Math.cos(S.a) * q[3]); cam.lookAt(q[0], q[1], q[2]);
       if (w > 860 && w > h) cam.setViewOffset(w, h, -w * 0.17, 0, w, h); else if (h > w) cam.setViewOffset(w, h, 0, h * 0.25, w, h); else if (w > h) cam.setViewOffset(w, h, -w * 0.2, 0, w, h);
       return;
     }
@@ -1746,7 +1780,8 @@ export class Renderer {
   }
 
   animateArena(dt) {
-    if (this.decor) this.decor.userData.tick(this.time);
+    if (this.decor) this.decor.userData.tick(this.time); if (this.skyU.sk.value) { this.skyU.t.value = this.time % 3600; this.skyU.sd.value = game && this.camera.position.z < 0 ? -1 : 1; }
+    if (this.style && this.style.rainbow) { const h = this.time * 0.045, C = this.rails; C[0].color.setHSL(h % 1, 1, 0.55).multiplyScalar(1.7); C[1].color.setHSL((h + 0.5) % 1, 1, 0.55).multiplyScalar(1.7); C[2].color.setHSL((h + 0.25) % 1, 1, 0.55).multiplyScalar(1.4); C[3].color.setHSL((h + 0.75) % 1, 1, 0.55).multiplyScalar(1.4); this.platEdge.color.setHSL((h + 0.35) % 1, 1, 0.55).multiplyScalar(1.4); }
     // scritte LED che scorrono e lampeggiano col colore di chi fa punto
     for (let side = 0; side < 2; side++) {
       this.ledPulse[side] = Math.max(0, this.ledPulse[side] - dt * 1.2);

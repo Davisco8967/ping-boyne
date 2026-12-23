@@ -20,7 +20,7 @@ const int = (v, a, b) => Math.max(a, Math.min(b, Math.floor(Number.isFinite(+v) 
 function person(p) {
   p = p && typeof p === 'object' ? p : {};
   return { name: str(p.name, 14) || 'Giocatore', skin: str(p.skin, 24), aura: str(p.aura, 24), form: int(p.form, 1, 3), lv: int(p.lv, 1, 99), title: str(p.title, 24),
-    zona: p.zona === 'S1' || p.zona === 'S2' ? p.zona : '', base: /^[a-z]+\/\d+$/.test(p.base) ? p.base : '', law: str(p.law, 12), dec: str(p.dec, 100).replace(/[^a-z,]/g, '') };
+    zona: p.zona === 'S1' || p.zona === 'S2' ? p.zona : '', base: /^[a-z]+\/\d+$/.test(p.base) ? p.base : '', law: str(p.law, 12), dec: str(p.dec, 500).replace(/[^a-z,]/g, '') };
 }
 const okMatch = (m) => m === null || (m && typeof m === 'object' && Number.isInteger(m.n) && (m.race ? Number.isInteger(m.i) && m.i >= 0 && m.i < 9 : ID.test(m.a) && ID.test(m.b) && CODE.test(m.code) && m.court && typeof m.court === 'object'));
 function okState(s) {

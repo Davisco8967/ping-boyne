@@ -81,6 +81,7 @@ function check() {
   tick = 0; for (const el of document.querySelectorAll(BOX)) {
     if (!el.clientHeight) continue; let c = el.lastElementChild; if (!c || !c.classList.contains('morebar')) { c = el.querySelector(':scope > .morebar') || Object.assign(document.createElement('button'), { className: 'morebar', type: 'button', tabIndex: -1, innerHTML: '<span>Altro sotto</span>' }); c.setAttribute('aria-hidden', 'true'); el.append(c); }
     const foot = el.querySelector(':scope > .endact'); if (foot) { const v = foot.offsetHeight - 14 + 'px'; if (c.style.bottom !== v) c.style.bottom = v; }
+    const h = el.firstElementChild; if (h && h.classList.contains('mhead') && h.classList.contains('stuck') !== el.scrollTop > 3) h.classList.toggle('stuck');
     const on = el.scrollHeight - el.scrollTop - el.clientHeight > 28; if (c.classList.contains('on') !== on) c.classList.toggle('on', on);
   }
 }

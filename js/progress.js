@@ -8,7 +8,7 @@
 import { profile, save as saveProfile } from './profile.js';
 import { PLACES } from './places.js';
 import { CARDS, SERIES, cardById } from './album.js';
-import { decorById } from './decor.js';
+import { decorById, one as oneSlot } from './decor.js';
 import { dailyOf, dayKey, seedOf } from './replay.js';
 import { RARITY, RK, KINDS, ITEMS, LEVELS, DECOR } from './items.js';
 export { RARITY, KINDS, ITEMS };
@@ -167,7 +167,7 @@ function load(from = null) {
     court: PLACES.some((q) => q.id === p.court) ? p.court : '', seen: obj(p.seen),
     path: p.path && typeof p.path === 'object' ? { got: obj(p.path.got), off: !!p.path.off } : null,
     roofLaw: LAWS[p.roofLaw] && laws[p.roofLaw] ? p.roofLaw : '',
-    decor: { own: Object.fromEntries(Object.keys(obj(obj(p.decor).own)).filter((k) => decorById(k)).map((k) => [k, 1])), on: Array.isArray(obj(p.decor).on) ? [...new Set(p.decor.on.filter((k) => decorById(k)))] : ['luci'] },
+    decor: { own: Object.fromEntries(Object.keys(obj(obj(p.decor).own)).filter((k) => decorById(k)).map((k) => [k, 1])), on: Array.isArray(obj(p.decor).on) ? oneSlot([...new Set(p.decor.on.filter((k) => decorById(k)))]) : ['luci'] },
     dif: { best: Math.max(0, Math.floor(num(obj(p.dif).best))), tot: Math.max(0, Math.floor(num(obj(p.dif).tot))) },
     supK: Object.fromEntries(SUPERS.map((s) => [s.id, Math.max(0, Math.floor(num(obj(p.supK)[s.id])))])), sup: (Array.isArray(p.sup) ? [...new Set(p.sup)] : []).filter((k) => SUPERS.some((s) => s.id === k)).slice(0, 3),
     med: Object.fromEntries(MEDALS.map((m) => [m.id, cap(Math.floor(num(obj(p.med)[m.id])), 0, 5)])), palE: Math.max(0, Math.floor(num(p.palE))),
@@ -474,8 +474,9 @@ export const streetCount = (via) => onStreet(via).filter((p) => owns(p.id)).leng
 // ------------------------------------------------------------------ il tetto di casa
 export const decorNeed = (d) => (!d.need ? 0 : d.need[0] === 'pal' ? Math.max(palCount(), tot('palTop')) : state.dif.best);
 export const decorHas = (d) => !!(d.free || state.decor.own[d.id] || (d.need && decorNeed(d) >= d.need[1]));
-export function decorBuy(d) { if (!d.price || decorHas(d) || state.tokens < d.price) return false; state.tokens -= d.price; state.decor.own[d.id] = 1; if (!state.decor.on.includes(d.id)) state.decor.on.push(d.id); save(); return true; }
-export function decorToggle(id) { const L = state.decor.on, i = L.indexOf(id); if (i >= 0) L.splice(i, 1); else L.push(id); save(); }
+export function decorBuy(d) { if (!d.price || decorHas(d) || state.tokens < d.price) return false; state.tokens -= d.price; state.decor.own[d.id] = 1; if (!state.decor.on.includes(d.id)) state.decor.on = oneSlot([...state.decor.on, d.id]); save(); return true; }
+export function decorToggle(id) { const L = state.decor.on, i = L.indexOf(id); if (i >= 0) L.splice(i, 1); else state.decor.on = oneSlot([...L, id]); save(); }
+export function decorClear(slot) { state.decor.on = state.decor.on.filter((id) => decorById(id).slot !== slot); save(); }
 export const decorOn = () => DECOR.filter((d) => state.decor.on.includes(d.id) && decorHas(d)).map((d) => d.id);
 export function setRoofLaw(id) { state.roofLaw = LAWS[id] && state.laws[id] ? id : ''; save(); }
 // serata sul tetto: k = ospiti già battuti prima di questo
