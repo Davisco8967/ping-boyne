@@ -109,6 +109,9 @@ export function humanShot(ball, pad, sw, p, ctx = {}) {
     else if (pb > 0.6) label = 'Taglio';
   }
 
+  // La Meteora pesa: si riesce solo a tirarla su, e l'altro può schiacciare
+  if (ball.sp === 'met') return { o: { tx: clamp(tx, -0.4, 0.4) * rs, depth: 0.85, speed: 5.4, top: 120, side: 0, cork: 0, margin: 0.42 }, dvy: 0, label: 'Palla pesante', kind: 'lob', perfect: false };
+
   // --- Errori, solo per "cavolate" evidenti -------------------------------
   let err = 0;
   // 1. botta spropositata (ben oltre un topspin deciso): esce lunga,
@@ -148,32 +151,69 @@ export function perfectHit(ball, pad, sw) {
   return centre && timing && Math.max(pw, pb, Math.abs(pl)) > 0.3;
 }
 
-// Super colpi (modalità Arcade). Il gesto sceglie quale:
-//   avanti   -> FULMINE: velocissimo e radente
-//   di lato  -> BOOMERANG: parte fuori dal tavolo e rientra con una curva enorme
-//   indietro -> FANTASMA: taglio lento che diventa quasi invisibile dopo la rete
-export const SUPER_LABELS = { bolt: 'FULMINE!', boom: 'BOOMERANG!', ghost: 'FANTASMA!' };
+// Super colpi (modalità Arcade). Si portano in partita in tre e si sceglie quale
+// usare al momento; valgono sia nello scambio sia in battuta. "lv" è il livello
+// a cui si sbloccano, "text" quello che fanno.
+export const SUPERS = [
+  { id: 'bolt', name: 'Fulmine', lv: 1, text: 'Velocissimo e radente, dritto in fondo al tavolo.' },
+  { id: 'boom', name: 'Boomerang', lv: 1, text: 'Parte larghissimo e rientra con una curva enorme.' },
+  { id: 'ghost', name: 'Fantasma', lv: 1, text: 'Passata la rete quasi non si vede più.' },
+  { id: 'zig', name: 'Zig zag', lv: 3, text: 'Cambia direzione più volte mentre vola.' },
+  { id: 'stop', name: 'Frenata', lv: 5, text: 'Tocca il tavolo e si ferma lì: bisogna correre a rete.' },
+  { id: 'turbo', name: 'Turbo', lv: 8, text: 'Arriva piano, poi dopo il rimbalzo scatta.' },
+  { id: 'hook', name: 'Gancio', lv: 11, text: 'Al rimbalzo scarta di lato all\'improvviso. Il lato lo scegli tu.' },
+  { id: 'mir', name: 'Miraggio', lv: 15, text: 'Arrivano tre palle, ma una sola è vera.' },
+  { id: 'met', name: 'Meteora', lv: 20, text: 'Cade a picco. Chi la riprende la rimanda alta: schiaccia.' },
+];
+export const superOf = (id) => SUPERS.find((s) => s.id === id) || null;
+// quello che arriva dalla rete: un super che esiste, "auto" (lo decide il gesto) o niente
+export const superKind = (k) => (superOf(k) ? k : k ? 'auto' : '');
+export const SUPER_LABELS = Object.fromEntries(SUPERS.map((s) => [s.id, s.name.toUpperCase() + '!']));
+// fino al rimbalzo chi riceve non può sapere cosa faranno
+export const SURPRISE = new Set(['stop', 'turbo', 'hook', 'met', 'mir']);
 
-export function superShot(ball, sw, p) {
+const res = (o, sp) => ({ o: { ...o, sp }, dvy: 0, label: SUPER_LABELS[sp], kind: 'super', sp });
+
+export function superShot(ball, sw, p, kind = 'auto') {
   const rs = rightSign(p);
   const { pw, pb, pl } = gestureParts(sw);
   const al = Math.abs(pl);
   const bx = ball.x * rs;
-  let o, sp;
-  if (pb > 0.2 && pb >= al) {
-    sp = 'ghost';
-    o = { speed: 6.2, top: -520, depth: 0.78, side: 0, cork: 0, margin: 0.05, tx: clamp(-bx * 0.6, -0.5, 0.5) };
-  } else if (al > 0.25 && al > pw * 0.6) {
-    sp = 'boom';
-    const s = Math.sign(pl);
-    // l'effetto laterale enorme la fa partire verso l'esterno e rientrare
-    o = { speed: 9.5, top: 250, depth: 1.0, side: -s * 2500, cork: s * 350, margin: 0.05, tx: clamp(s * 0.42, -0.55, 0.55) };
-  } else {
-    sp = 'bolt';
-    o = { speed: 30, top: 1000, depth: 1.22, side: 0, cork: 0, margin: 0.015, tx: clamp(-bx * 0.5 + pl * 0.5, -0.62, 0.62) };
-  }
+  const sp = superOf(kind) ? kind : pb > 0.2 && pb >= al ? 'ghost' : al > 0.25 && al > pw * 0.6 ? 'boom' : 'bolt';
+  // lato: quello del gesto, altrimenti lontano da dove si trova la palla
+  const s = al > 0.12 ? Math.sign(pl) : bx > 0 ? -1 : 1;
+  const aim = clamp(-bx * 0.5 + pl * 0.55, -0.6, 0.6);
+  let o;
+  if (sp === 'ghost') o = { speed: 6.2, top: -520, depth: 0.78, side: 0, cork: 0, margin: 0.05, tx: clamp(aim, -0.5, 0.5) };
+  // l'effetto laterale enorme la fa partire verso l'esterno e rientrare
+  else if (sp === 'boom') o = { speed: 9.5, top: 250, depth: 1.0, side: -s * 2500, cork: s * 350, margin: 0.05, tx: s * 0.42 };
+  else if (sp === 'zig') o = { speed: 9.5, top: 420, depth: 1.02, side: -s * 60, cork: 0, margin: 0.05, tx: clamp(aim, -0.5, 0.5) };
+  else if (sp === 'stop') o = { speed: 9.5, top: 350, depth: 0.62, side: 0, cork: 0, margin: 0.05, tx: aim };
+  else if (sp === 'turbo') o = { speed: 5.6, top: 160, depth: 0.7, side: 0, cork: 0, margin: 0.12, tx: clamp(aim, -0.45, 0.45) };
+  else if (sp === 'hook') o = { speed: 9, top: 320, depth: 0.85, side: -s * 260, cork: 0, margin: 0.05, tx: -s * 0.12 };
+  else if (sp === 'mir') o = { speed: 11, top: 560, depth: 1.08, side: 0, cork: 0, margin: 0.04, tx: clamp(aim, -0.5, 0.5) };
+  else if (sp === 'met') o = { speed: 4.4, top: 120, depth: 0.95, side: 0, cork: 0, margin: 0.75, tx: clamp(aim, -0.4, 0.4) };
+  else o = { speed: 30, top: 1000, depth: 1.22, side: 0, cork: 0, margin: 0.015, tx: aim };
   o.tx *= rs;
-  return { o, dvy: 0, label: SUPER_LABELS[sp], kind: 'super', sp };
+  return res(o, sp);
+}
+
+// In battuta: stessi trucchi, con la mira e la posizione del servizio normale.
+export function superServe(pad, stick, p, kind = 'auto') {
+  const x = stick ? stick.x : 0, y = stick ? stick.y : 0, rs = rightSign(p), b = humanServe(pad, stick, p).o;
+  const sp = superOf(kind) ? kind : y < -0.35 && -y >= Math.abs(x) ? 'ghost' : Math.abs(x) > 0.35 ? 'boom' : 'bolt';
+  const s = Math.abs(x) > 0.15 ? Math.sign(x) : pad.x * rs > 0 ? -1 : 1, tx = b.tx, z = { tx, side: 0, cork: 0 };
+  return res({
+    bolt: { ...z, top: 950, depth: 1.24, own: 1.17 },
+    boom: { tx: s * 0.35 * rs, top: 200, depth: 1.0, own: 0.95, side: -s * 2100, cork: s * 420 },
+    ghost: { ...z, top: -650, depth: 0.74, own: 0.92 },
+    zig: { ...z, top: 260, depth: 1.05, own: 1.0, side: -s * 60 },
+    stop: { ...z, top: 300, depth: 0.6, own: 0.95 },
+    turbo: { ...z, top: 60, depth: 0.62, own: 0.9 },
+    hook: { ...z, tx: -s * 0.1 * rs, top: 260, depth: 0.8, own: 0.95, side: -s * 260 },
+    mir: { ...z, top: 420, depth: 1.08, own: 1.0 },
+    met: { ...z, top: 60, depth: 0.95, own: 0.8 },
+  }[sp], sp);
 }
 
 // Servizio: si sceglie l'effetto con una "levetta" (stick, x e y tra -1 e 1)
@@ -263,7 +303,7 @@ export function makeShot(ball, p, o, dvy) {
   // venire solo dalle "cavolate" volute, non dal calcolo).
   let s = solveShot(ball, p, o);
   for (let k = 0; k < 3 && Math.abs(o.tx) < TABLE.HW && o.depth < TABLE.HL && !landsIn(s, p); k++) {
-    o = { ...o, side: o.side * 0.5, cork: (o.cork || 0) * 0.5 };
+    o = o.sp ? { ...o, tx: o.tx * 0.55, side: k ? -o.side : o.side, speed: Math.min(o.speed, k ? 26 : 30) * (o.sp === 'zig' ? 0.88 : 1), depth: o.depth * 0.95 } : { ...o, side: o.side * 0.5, cork: (o.cork || 0) * 0.5 };
     s = solveShot(ball, p, o);
   }
   if (dvy) s.vy += dvy;

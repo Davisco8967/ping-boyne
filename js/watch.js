@@ -6,6 +6,7 @@
 
 import * as P from './physics.js';
 import { Game, isOver, REASONS } from './game.js';
+import { superOf } from './shots.js';
 
 // Il canale degli spettatori è pubblico: si accettano solo dati sensati.
 const fin = Number.isFinite;
@@ -30,7 +31,7 @@ export class Watch extends Game {
     switch (m.t) {
       case 'hit':
         if ((m.p !== 0 && m.p !== 1) || !vec(m.b, 9)) return;
-        this.applyHit(m.p, P.unpackBall(m.b), typeof m.lb === 'string' ? m.lb.slice(0, 20) : '', !!m.s, typeof m.sp === 'string' ? m.sp : '');
+        this.applyHit(m.p, P.unpackBall(m.b), typeof m.lb === 'string' ? m.lb.slice(0, 20) : '', !!m.s, superOf(m.sp) ? m.sp : '');
         return;
       case 'pt': {
         const sc = score(m.score);

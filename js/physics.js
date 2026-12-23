@@ -65,6 +65,20 @@ export function bounce(b, e, mu) {
   if (b.vy < 0.35) { b.vy = 0; b.roll = true; b.rollY = b.y; }
 }
 
+// Super colpi (Arcade): b.sp dice quale, b.trk se il trucco è già scattato, b.z0 da
+// dove è partito. Fanno
+// parte della fisica, così gioco, avversario, spettatori e arbitro vedono la
+// stessa palla. In volo agiscono "zig" e "met", gli altri al primo rimbalzo di là.
+const ZIG = 4;                    // curvatura delle virate (1/m), alternata ogni mezzo metro
+function trick(b) {
+  b.trk = 1;
+  const d = b.vz < 0 ? -1 : 1;
+  if (b.sp === 'stop') { b.vx *= 0.12; b.vz *= 0.12; b.vy = 2.4; b.wx *= 0.1; b.wy *= 0.1; b.wz *= 0.1; }
+  else if (b.sp === 'turbo') { b.vz = d * Math.min(15, Math.abs(b.vz) * 2.3); b.vx *= 1.4; b.vy = 1.9; }
+  else if (b.sp === 'hook') { b.vx += (b.wy < 0 ? -d : d) * 4.2; b.vy = 2.1; b.wy = 0; }
+  else if (b.sp === 'met') { b.vy = 5.2; b.vz = d * 2.3; b.vx *= 0.5; b.wx *= 0.1; b.wy *= 0.1; b.wz *= 0.1; }
+}
+
 // Accelerazione e integrazione in volo libero (Eulero semi-implicito).
 function integrate(b, dt) {
   const vx = b.vx, vy = b.vy, vz = b.vz;
@@ -73,8 +87,12 @@ function integrate(b, dt) {
   // della pallina smette di crescere (come misurato in galleria del vento)
   const w = Math.sqrt(b.wx * b.wx + b.wy * b.wy + b.wz * b.wz);
   const km = KM / (1 + (R * w) / ((sp + 0.5) * S_SAT));
-  const ax = ENV.wind - KD * sp * vx + km * (b.wy * vz - b.wz * vy);
-  const ay = -GRAV * ENV.g - KD * sp * vy + km * (b.wz * vx - b.wx * vz);
+  let ax = ENV.wind - KD * sp * vx + km * (b.wy * vz - b.wz * vy);
+  let ay = -GRAV * ENV.g - KD * sp * vy + km * (b.wz * vx - b.wx * vz);
+  if (b.sp && !b.trk) {
+    if (b.sp === 'zig') ax += ((Math.floor(Math.abs(b.z - b.z0) * 2 + 0.5) & 1) === (b.wy < 0 ? 1 : 0) ? ZIG : -ZIG) * vz * vz;
+    else if (b.sp === 'met' && vy < 0) ay -= GRAV * 1.8;
+  }
   const az = -KD * sp * vz + km * (b.wx * vy - b.wy * vx);
   b.vx += ax * dt; b.vy += ay * dt; b.vz += az * dt;
   b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
@@ -128,8 +146,10 @@ export function step(b, dt, ev) {
   // Tavolo
   if (b.vy < 0 && b.y < R && py >= R - 0.012 &&
       Math.abs(b.x) <= HW + R * 0.5 && Math.abs(b.z) <= HL + R * 0.5) {
+    const across = b.z * b.vz > 0;
     b.y = R;
     bounce(b, E_TABLE * ENV.e, MU_TABLE * ENV.mu);
+    if (b.sp && !b.trk && across) trick(b);
     ev && ev('table', sideOfZ(b.z));
     return;
   }
@@ -181,9 +201,9 @@ function flight(s, maxT) {
   return { land: false, clear };
 }
 
-function makeShot(b0, d, aimX, depth, h, vy, top, side, cork = 0) {
+function makeShot(b0, d, aimX, depth, h, vy, top, side, cork = 0, sp = '') {
   const s = copyBall(b0);
-  s.roll = false; s.dead = false; s.still = 0; s.floorHit = false;
+  s.sp = sp; s.trk = 0; s.z0 = s.z; s.roll = false; s.dead = false; s.still = 0; s.floorHit = false;
   let dx = aimX - b0.x, dz = d * depth - b0.z;
   const n = Math.sqrt(dx * dx + dz * dz) || 1;
   dx /= n; dz /= n;
@@ -196,8 +216,8 @@ function makeShot(b0, d, aimX, depth, h, vy, top, side, cork = 0) {
 
 function landDepth(r, d) { return r.land ? r.z * d : r.own ? -10 : 99; }
 
-function solveVy(b0, d, aimX, depth, h, top, side, margin, cork) {
-  const clearAt = (vy) => flight(makeShot(b0, d, aimX, depth, h, vy, top, side, cork), 2.5).clear;
+function solveVy(b0, d, aimX, depth, h, top, side, margin, cork, sp) {
+  const clearAt = (vy) => flight(makeShot(b0, d, aimX, depth, h, vy, top, side, cork, sp), 2.5).clear;
   let lo = -14, hi = 9;
   if (clearAt(hi) < margin) return { tooSlow: true };
   for (let i = 0; i < 22; i++) {
@@ -205,7 +225,7 @@ function solveVy(b0, d, aimX, depth, h, top, side, margin, cork) {
     if (clearAt(mid) >= margin) hi = mid; else lo = mid;
   }
   const vyC = hi;
-  const r0 = flight(makeShot(b0, d, aimX, depth, h, vyC, top, side, cork), 2.5);
+  const r0 = flight(makeShot(b0, d, aimX, depth, h, vyC, top, side, cork, sp), 2.5);
   if (landDepth(r0, d) > depth) return { tooFast: true, vy: vyC, r: r0 };
   // Con tanto effetto la lunghezza non cresce sempre con vy (il taglio su una
   // palla che sale la riporta indietro): si cerca a passi il primo vy che
@@ -213,14 +233,14 @@ function solveVy(b0, d, aimX, depth, h, top, side, margin, cork) {
   let r = r0;
   lo = vyC; hi = null;
   for (let v = vyC + 0.3; v <= vyC + 7; v += 0.3) {
-    const rv = flight(makeShot(b0, d, aimX, depth, h, v, top, side, cork), 3);
+    const rv = flight(makeShot(b0, d, aimX, depth, h, v, top, side, cork, sp), 3);
     if (landDepth(rv, d) > depth) { hi = v; break; }
     lo = v; r = rv;
   }
   if (hi === null) return { tooSlow: true };
   for (let i = 0; i < 20; i++) {
     const mid = (lo + hi) / 2;
-    const rm = flight(makeShot(b0, d, aimX, depth, h, mid, top, side, cork), 3);
+    const rm = flight(makeShot(b0, d, aimX, depth, h, mid, top, side, cork, sp), 3);
     if (landDepth(rm, d) > depth) hi = mid; else { lo = mid; r = rm; }
   }
   return { ok: true, vy: lo, r };
@@ -238,7 +258,7 @@ export function solveShot(b0, p, o, tries = 0) {
     let hLo = 0, hHi = Infinity;
     h = o.speed;
     for (let k = 0; k < 16; k++) {
-      res = solveVy(b0, d, aimX, o.depth, h, o.top, o.side, o.margin, o.cork || 0);
+      res = solveVy(b0, d, aimX, o.depth, h, o.top, o.side, o.margin, o.cork || 0, o.sp);
       if (res.ok) break;
       if (res.tooFast) { hHi = h; h = hLo > 0 ? (hLo + h) / 2 : h * 0.86; }
       else { hLo = h; h = hHi < Infinity ? (h + hHi) / 2 : Math.min(h * 1.15, 30); }
@@ -254,7 +274,7 @@ export function solveShot(b0, p, o, tries = 0) {
     return solveShot(b0, p, { ...o, top: o.top * 0.65, side: o.side * 0.65, cork: (o.cork || 0) * 0.65 }, tries + 1);
   }
   const vy = res && res.vy !== undefined ? res.vy : 2.5;
-  const s = makeShot(b0, d, aimX, o.depth, h, vy, o.top, o.side, o.cork || 0);
+  const s = makeShot(b0, d, aimX, o.depth, h, vy, o.top, o.side, o.cork || 0, o.sp);
   return s;
 }
 
@@ -296,6 +316,7 @@ export function solveServe(b0, p, o) {
     const s = copyBall(b0);
     let dx = aimX - b0.x, dz = d * o.depth - b0.z;
     const n = Math.sqrt(dx * dx + dz * dz); dx /= n; dz /= n;
+    s.sp = o.sp || ''; s.trk = 0; s.z0 = s.z;
     s.vx = dx * h; s.vy = vy; s.vz = dz * h;
     const ck = o.cork || 0;
     s.wx = o.top * dz + ck * dx; s.wy = o.side; s.wz = -o.top * dx + ck * dz;

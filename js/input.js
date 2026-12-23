@@ -22,7 +22,8 @@ export class Input {
     this.samples = [];                // { t, dx, dz } spostamenti grezzi (metri)
     this.serveReq = null;             // servizio richiesto: { x, y } levetta dell'effetto
     this.serveMode = false;           // vero quando tocca a me servire
-    this.superReq = false;            // super colpo (modalità Arcade)
+    this.superReq = null;             // super colpo (Arcade): casella 0-2 o 'giro' (la prossima)
+    this.superMap = null;             // dalla casella al colpo
     this.emotes = [];                 // reazioni rapide (tasti 1-4)
     this.aim = null;                  // levetta in uso mentre si tiene premuto
     this.locked = false;
@@ -61,7 +62,7 @@ export class Input {
     });
     el.addEventListener('mousedown', (e) => {
       if (!this.enabled || !(this.locked || this.absMouse)) return;
-      if (e.button === 2) { this.superReq = true; return; }
+      if (e.button === 2) { this.superReq = 'giro'; return; }
       if (e.button !== 0) return;
       this.startAim('mouse', e.clientX, e.clientY);
     });
@@ -103,7 +104,7 @@ export class Input {
         e.preventDefault();
         if (!e.repeat) this.startAim('key');
       }
-      if ((e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) this.superReq = true;
+      const sk = { KeyQ: 0, KeyE: 1, KeyR: 2, ShiftLeft: 'giro', ShiftRight: 'giro' }[e.code]; if (sk !== undefined && !e.repeat && !e.metaKey && !e.ctrlKey) this.superReq = sk;
       const em = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 }[e.code];
       if (em !== undefined && !e.repeat) this.emotes.push(em);
       this.keys[e.code] = true;
@@ -157,7 +158,7 @@ export class Input {
 
   reset(me) {
     this.me = me; this.lx = 0; this.lz = 1.75; this.samples = []; this.serveReq = null; this.lastAbs = null; this.aim = null; this.padTouch = null;
-    this.superReq = false; this.emotes = [];
+    this.superReq = null; this.emotes = [];
   }
 
   move(dx, dz) {
@@ -249,6 +250,6 @@ export class Input {
   }
 
   takeServe() { const r = this.serveReq; this.serveReq = null; return r; }
-  takeSuper() { const r = this.superReq; this.superReq = false; return r; }
+  takeSuper() { const r = this.superReq; this.superReq = null; return r === null ? '' : this.superMap ? this.superMap(r) : 'auto'; }
   takeEmote() { return this.emotes.shift(); }
 }

@@ -17,18 +17,18 @@ export const TABLES = `
 const ROME = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const dayOf = (t) => ROME.format(t);
 
-const card = (h, x) => ({ uid: x.uid, name: x.name, rating: x.rating, w: x.w, l: x.l, sus: x.sus, review: !!x.review, ban: !!x.ban, created: x.created, seen: x.seen, ...h.state(x.uid) });
+const card = (h, x) => ({ uid: x.uid, name: x.name, rating: x.rating, w: x.w, l: x.l, sus: x.sus, review: !!x.review, dev: !!x.dev, ban: !!x.ban, created: x.created, seen: x.seen, ...h.state(x.uid) });
 
 function stato(h) {
   const t = Date.now(), n = (q, ...a) => h.one(q, ...a).n, days = [], got = new Map(h.all('SELECT * FROM days WHERE day >= ?', dayOf(t - 31 * DAY)).map((d) => [d.day, d]));
   // a mezzogiorno il cambio dell'ora non fa saltare né ripetere un giorno
   const noon = Date.parse(dayOf(t) + 'T11:00:00Z'); for (let i = 29; i >= 0; i--) { const day = dayOf(noon - i * DAY); days.push(got.get(day) || { day, act: 0, made: 0, games: 0, gifts: 0, peak: 0, bad: 0 }); }
-  return json({ users: n('SELECT COUNT(*) AS n FROM users'), week: n('SELECT COUNT(*) AS n FROM users WHERE seen > ?', t - 7 * DAY), ban: n('SELECT COUNT(*) AS n FROM users WHERE ban = 1'), review: n('SELECT COUNT(*) AS n FROM users WHERE review = 1'),
+  return json({ users: n('SELECT COUNT(*) AS n FROM users'), week: n('SELECT COUNT(*) AS n FROM users WHERE seen > ?', t - 7 * DAY), ban: n('SELECT COUNT(*) AS n FROM users WHERE ban = 1'), review: n('SELECT COUNT(*) AS n FROM users WHERE review = 1'), dev: n('SELECT COUNT(*) AS n FROM users WHERE dev = 1'),
     reports: n('SELECT COUNT(*) AS n FROM reports WHERE done = 0'), codes: n('SELECT COUNT(*) AS n FROM codes WHERE off = 0 AND (exp = 0 OR exp > ?) AND (max = 0 OR used < max)', t),
     on: h.online(), live: h.lives.size, mb: Math.round(h.sql.databaseSize / 1e4) / 100, days, first: (h.one('SELECT MIN(day) AS d FROM days') || {}).d || dayOf(t),
     gifts: [...GIFTS.values()], why: WHY, maxTok: MAX_TOK, maxItems: MAX_ITEMS });
 }
-const FILTER = { tutti: '1', sospesi: 'ban = 1', verifica: 'review = 1', nuovi: 'created > ?1' }, SORT = { visto: 'seen DESC', punti: 'rating DESC, w DESC', partite: 'w + l DESC', iscritti: 'created DESC', nome: 'nkey' };
+const FILTER = { tutti: '1', sviluppatori: 'dev = 1', sospesi: 'ban = 1', verifica: 'review = 1', nuovi: 'created > ?1' }, SORT = { visto: 'seen DESC', punti: 'rating DESC, w DESC', partite: 'w + l DESC', iscritti: 'created DESC', nome: 'nkey' };
 function giocatori(h, q) {
   const key = nameKey(str(q.name, 40)).replace(/[%_]/g, ''), page = int(q.page, 0, 10000), sort = pick(SORT, q.sort) || SORT.visto;
   if (q.f === 'collegati') {
@@ -59,6 +59,9 @@ const ACT = {
     return q.on ? [d ? `${d} ${d === 1 ? 'giorno' : 'giorni'}` : 'senza scadenza', WHY[why] || ''].filter(Boolean).join(', ') : 'riammesso';
   },
   verifica(h, u, q) { h.sql.exec('UPDATE users SET review = ?, sus = 0 WHERE uid = ?', q.on ? 1 : 0, u.uid); return q.on ? 'punti fermi' : 'tutto a posto'; },
+  // account per le prove: nel gioco può sbloccare tutto e usare i trucchi, ma le
+  // sue partite non contano per nessuno e non compare in classifica
+  sviluppatore(h, u, q) { h.sql.exec('UPDATE users SET dev = ? WHERE uid = ?', q.on ? 1 : 0, u.uid); h.tell(u.uid, { t: 'dev', on: !!q.on }); return q.on ? 'attivato' : 'tolto'; },
   azzera(h, u) { h.sql.exec('UPDATE users SET rating = 1000, best = 1000, w = 0, l = 0 WHERE uid = ?', u.uid); return `aveva ${u.rating} punti`; },
   nome(h, u) { let n = ''; do n = 'Ospite ' + letters(4); while (h.taken(n, u.uid)); h.sql.exec('UPDATE users SET name = ?, nkey = ?, renamed = 0 WHERE uid = ?', n, nameKey(n), u.uid); h.each(u.uid, (w) => w.close(4002, 'nome')); return ''; },
   regala(h, u, q) {

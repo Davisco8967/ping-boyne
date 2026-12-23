@@ -14,7 +14,7 @@ import { profile, save as saveProfile } from './profile.js';
 
 const KEY = 'serpentara-account';
 export const on = !!SERVER;
-export const PROTO = 1;
+export const PROTO = 2;
 const read = () => { try { const a = JSON.parse(localStorage.getItem(KEY) || 'null'); return a && typeof a.token === 'string' && typeof a.uid === 'string' ? a : null; } catch (e) { return null; } };
 let acc = on ? read() : null, listeners = [];
 export const account = () => acc;
@@ -62,10 +62,10 @@ export const showKey = (k) => (k || '').replace(/(.{4})(?=.)/g, '$1-');
 export async function rename(name) { const r = await api('rinomina', { name }); acc.name = r.name; keep(); tell('nome'); return r; }
 export function setName(n) { if (acc && acc.name !== n) { acc.name = n; keep(); tell('nome'); } }
 // Esce da qui. I progressi restano nell'account; questo dispositivo riparte da zero.
-export async function logout() { if (!(await sync())) { const e = new Error('Non riesco a salvare gli ultimi progressi: riprova quando c\'è connessione.'); e.unsaved = true; throw e; } await api('esci'); wipe(); }
-export async function remove(name) { await api('elimina', { name }); acc = null; keep(); tell('fuori'); }
-export function wipe() { acc = null; keep(); try { for (const k of ['serpentara-progress', 'pingboyne-profile', 'pingboyne-resume']) localStorage.removeItem(k); } catch (e) { /* */ } stopped = true; location.reload(); }
-export function dropped(why) { if (!acc) return; acc = null; keep(); tell(why); }
+export async function logout() { Pr.sandbox(false); if (!(await sync())) { const e = new Error('Non riesco a salvare gli ultimi progressi: riprova quando c\'è connessione.'); e.unsaved = true; throw e; } await api('esci'); wipe(); }
+export async function remove(name) { Pr.sandbox(false); await api('elimina', { name }); acc = null; keep(); tell('fuori'); }
+export function wipe() { acc = null; keep(); try { for (const k of ['serpentara-progress', 'pingboyne-profile', 'pingboyne-resume', 'serpentara-vero']) localStorage.removeItem(k); } catch (e) { /* */ } stopped = true; location.reload(); }
+export function dropped(why) { if (!acc) return; Pr.sandbox(false); acc = null; keep(); tell(why); }
 
 // ------------------------------------------------------------ salvataggio
 let busy = null, again = false, stopped = false, timer = 0, paused = () => false;
@@ -73,12 +73,12 @@ export const pauseWhen = (f) => { paused = f; };          // mai durante una par
 const doc = () => { const p = JSON.parse(JSON.stringify(Pr.state)); return { p, tour: { ...profile.tour } }; };
 function apply(d) { Pr.importState(d.p); profile.tour = { ...d.tour }; saveProfile(); }
 export const savedAt = () => (acc ? acc.ts : 0);
-export const pending = () => !!acc && (!acc.base || !same(clean(doc()), clean(acc.base)));
+export const pending = () => !!acc && !Pr.testing() && (!acc.base || !same(clean(doc()), clean(acc.base)));
 // i conteggi online li tiene il server: qui non sono una differenza
 const clean = (d) => ({ tour: d.tour, p: { ...d.p, tot: { ...d.p.tot, ...Object.fromEntries(ONLINE.map((k) => [k, 0])) } } });
 export function later(ms = 6000) { if (!acc || stopped) return; clearTimeout(timer); timer = setTimeout(sync, ms); }
 export function sync() {
-  if (!acc || stopped) return Promise.resolve(false); if (busy) { again = true; return busy; }
+  if (!acc || stopped || Pr.testing()) return Promise.resolve(false); if (busy) { again = true; return busy; }
   busy = run().finally(() => { busy = null; if (again) { again = false; later(500); } }); return busy;
 }
 let checked = false;
@@ -119,7 +119,7 @@ if (on) {
 let me = null;
 export const info = () => me;
 export async function refresh() {
-  if (!acc) return null; me = await api('io'); if (!acc) return null;
+  if (!acc) return null; me = await api('io'); if (!acc) return null; if (!me.dev && Pr.testing()) { Pr.sandbox(false); tell('progressi'); }
   setName(me.name); Object.assign(profile, { rating: me.rating, best: me.best, w: me.w, l: me.l, games: me.w + me.l, hist: me.hist.filter((h) => h.ranked).slice(0, 20) }); saveProfile(); counts(me.online); tell('dati'); return me;
 }
 export function counts(o) { if (!o) return; for (const k of ONLINE) Pr.state.tot[k] = o[k] || 0; Pr.checkFeats(); Pr.save(); }

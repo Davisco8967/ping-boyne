@@ -10,7 +10,7 @@ import { World, Traffic, ZONES, ZCOL, FOG, hash } from './world.js';
 import { screen, toScreen } from './tone.js';
 import { PLACES } from './places.js';
 import { cardById, cardPos } from './album.js';
-import { PLAY, PALAZZI, GRADES, palazzoById, onStreet } from './palazzi.js';
+import { PLAY, PALAZZI, GRADES, palazzoById, onStreet, GEM } from './palazzi.js';
 import * as Pr from './progress.js';
 
 const BOUNDS = { x0: -760, x1: 860, z0: -760, z1: 760 };
@@ -170,15 +170,29 @@ export class Hub {
     const house = tex((q) => { q.lineJoin = 'round'; q.beginPath(); q.moveTo(32, 6); q.lineTo(58, 30); q.lineTo(50, 30); q.lineTo(50, 56); q.lineTo(14, 56); q.lineTo(14, 30); q.lineTo(6, 30); q.closePath(); q.fillStyle = '#b8ff3c'; q.fill(); q.strokeStyle = '#12200a'; q.lineWidth = 4; q.stroke(); q.fillStyle = '#12200a'; q.fillRect(26, 38, 12, 18); });
     this.house = new THREE.Sprite(new THREE.SpriteMaterial({ map: house, transparent: true, depthTest: false, depthWrite: false, fog: false, sizeAttenuation: false }));
     this.house.scale.setScalar(0.045); this.house.renderOrder = 6; this.house.visible = false; this.scene.add(this.house);
+    this.buildGem();
+  }
+  // il palazzo speciale: una corona di luce e due fari che girano dal tetto
+  buildGem() {
+    const q = this.pal.get(GEM); if (!q) return; const { x, z, top } = q.b, g = this.crown = new THREE.Group(); g.position.set(x, top, z);
+    const col = new THREE.Color(0xffb52e), mat = (c, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const beam = (r0, r1, h) => { const c = new THREE.CylinderGeometry(r1, r0, h, 20, 1, true); c.translate(0, h / 2, 0); const m = new THREE.Mesh(c, this.beamMat()); m.material.uniforms.c.value.copy(col); return m; };
+    const up = beam(9, 9, 170); up.material.uniforms.c.value.multiplyScalar(0.55); g.add(up);
+    this.crownB = [0, 1].map((k) => { const o = beam(1.4, 15, 210); o.material.uniforms.c.value.multiplyScalar(0.75); o.userData.k = k; g.add(o); return o; });
+    // corona: un anello con otto punte, sospeso sopra il tetto
+    const c = this.crownR = new THREE.Group(); c.position.y = 24; g.add(c); const ring = new THREE.Mesh(new THREE.TorusGeometry(17, 0.55, 8, 72), mat(0xffc53d, 1.5)); ring.rotation.x = Math.PI / 2; c.add(ring);
+    const spike = new THREE.ConeGeometry(1.3, 8, 4), pts = new THREE.InstancedMesh(spike, mat(0xffd98a, 1.4), 12), M = new THREE.Matrix4();
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; M.makeTranslation(Math.cos(a) * 17, i % 2 ? 3 : 4.4, Math.sin(a) * 17); M.scale(new THREE.Vector3(1, i % 2 ? 0.7 : 1.1, 1)); pts.setMatrixAt(i, M); } pts.frustumCulled = false; c.add(pts);
+    this.scene.add(g);
   }
   syncPalazzi() {
     if (!this.pal) return;
     const n = []; for (const id of Object.keys(Pr.state.pal)) { const q = this.pal.get(id); if (q) n.push(q.b.n); }
     this.world.mark(0, n);
     const open = Pr.palOpen(), a = this.arrows.geometry.attributes.position; this.open = [];
-    for (const p of open) { const q = this.pal.get(p.id); if (q) { a.setXYZ(this.open.length, q.b.x, q.b.top + 12, q.b.z); this.open.push(q); } }
+    for (const p of open) { const q = this.pal.get(p.id); if (q) { a.setXYZ(this.open.length, q.b.x, q.b.top + (p.gem ? 40 : 12), q.b.z); this.open.push(q); } }
     a.needsUpdate = true; this.arrows.geometry.setDrawRange(0, this.open.length);
-    const h = this.pal.get(Pr.state.base); this.house.visible = !!h; if (h) this.house.position.set(h.b.x, h.b.top + 16, h.b.z);
+    const h = this.pal.get(Pr.state.base); this.house.visible = !!h; if (h) this.house.position.set(h.b.x, h.b.top + (h.p.gem ? 44 : 16), h.b.z);
     const N = Pr.palCount(), el = $('hubPal');
     el.innerHTML = N ? `<b>${N}</b><i>/${PLAY.length}</i> palazzi <em>${Pr.palFloors()} piani</em>` : '<b>Scegli casa tua</b>';
     el.classList.toggle('start', !N);
@@ -280,9 +294,9 @@ export class Hub {
       this.labels.push({ el, kind: 'place', pl, pr: 0 });
     }
     for (const q of this.pal.values()) if (q.p.play) {
-      const el = document.createElement('div'); el.className = 'hlabel cx'; el.style.display = 'none'; el.textContent = q.p.short;
+      const el = document.createElement('div'); el.className = 'hlabel cx' + (q.p.gem ? ' gem' : ''); el.style.display = 'none'; el.innerHTML = q.p.gem ? `<b>${esc(q.p.name.toUpperCase())}</b>` : esc(q.p.short);
       L.appendChild(el);
-      this.labels.push({ el, kind: 'cx', q, x: q.b.x, y: q.b.top + 6, z: q.b.z, pr: 1, w: 0, shown: false });
+      this.labels.push({ el, kind: 'cx', q, x: q.b.x, y: q.b.top + (q.p.gem ? 34 : 6), z: q.b.z, pr: q.p.gem ? 0.5 : 1, w: 0, shown: false });
     }
     // nomi veri di vie, piazze e parchi: si leggono da vicino
     const seen = new Set();
@@ -333,7 +347,7 @@ export class Hub {
     const used = [{ x: 165, y: W < 700 ? 88 : 125, w: 330, h: 130 }, { x: W - 90, y: 62, w: 180, h: 70 }, this.navBox || (this.navBox = (() => { const r = $('hubNav').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.bottom, w: r.width, h: r.height }; })())];
     const cxOn = d < (W < 700 ? 470 : 560);
     for (const L of this.labels) {
-      L.show = this.active && !(L.kind === 'cx' && !cxOn) && !(L.kind === 'name' && !(d < (L.cls === 'poi' ? 430 : 330)));
+      L.show = this.active && !(L.kind === 'cx' && !cxOn && !L.q.p.gem) && !(L.kind === 'name' && !(d < (L.cls === 'poi' ? 430 : 330)));
       if (L.kind === 'place') {
         const key = L.pl.state + Pr.placeStars(L.pl.i);
         if (L.key !== key) { L.key = key; L.el.className = 'hlabel place ' + L.pl.state; L.el.innerHTML = this.labelHtml(L.pl); L.w = 0; }
@@ -393,16 +407,16 @@ export class Hub {
 
   cardPalazzo(card, p) {
     const st = Pr.palState(p), n = p.play ? onStreet(p.via).length : 0, r = p.piani === 1 ? '1 piano' : p.piani + ' piani', stars = Pr.palStars(p.id);
-    card.className = 'hcard pal ' + st;
-    $('hubKicker').textContent = `${ZNAME[p.zona] || 'FUORI DAL QUARTIERE'} · ${r}${p.grado ? ' · GRADO ' + GRADES[p.grado] : ''}`;
+    card.className = 'hcard pal ' + st + (p.gem ? ' gem' : '');
+    $('hubKicker').textContent = `${ZNAME[p.zona] || 'FUORI DAL QUARTIERE'} · ${r}${p.gem ? ' · IL PALAZZO D\'ORO' : p.grado ? ' · GRADO ' + GRADES[p.grado] : ''}`;
     $('hubTitle').textContent = p.nome ? p.nome : p.via;
     const sub = p.nome ? `${p.via} ${p.civ}`.trim() : p.civ ? (p.civ.includes('-') ? `Civici dal ${p.civ.replace('-', ' al ')}` : `Civico ${p.civ}`) : p.num ? `Palazzo ${p.num} di ${n}` : p.play ? (n > 1 ? `Uno dei ${n} palazzi della via` : "L'unico palazzo della via") : '';
     let h = `<span class="addr">${esc(sub)}${st === 'mine' ? `<em class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></em>` : ''}</span>`;
     if (p.play) {
-      h += `<span class="duo"><span><b>${esc(p.cpu.name)} ${GRADES[p.grado]}</b><small>${esc(p.cpu.desc)} Si vince a ${p.cpu.win}.</small></span>`
-        + (p.law ? `<span style="--lc:${p.law.col}"><b class="law">${esc(p.law.name)}</b><small>${esc(p.law.text)}</small></span>` : '<span><b>Nessuna regola</b><small>Si gioca come sempre, solo più in alto.</small></span>') + '</span>';
+      h += `<span class="duo"><span><b>${esc(p.cpu.name)}${p.gem ? '' : ' ' + GRADES[p.grado]}</b><small>${esc(p.cpu.desc)}${p.gem ? '' : ` Si vince a ${p.cpu.win}.`}</small></span>`
+        + (p.gem ? `<span style="--lc:#ffc53d"><b class="law">In palio</b><small>Tre stelle qui valgono la racchetta Ultimo piano. La prima vittoria vale ${Pr.palPrize(p)} gettoni.</small></span>` : p.law ? `<span style="--lc:${p.law.col}"><b class="law">${esc(p.law.name)}</b><small>${esc(p.law.text)}</small></span>` : '<span><b>Nessuna regola</b><small>Si gioca come sempre, solo più in alto.</small></span>') + '</span>';
       if (n > 1) h += `<span class="via"><i style="width:${Math.round(Pr.streetCount(p.via) / n * 100)}%"></i><small>${esc(p.via)}: ${Pr.streetCount(p.via)} su ${n}${Pr.streetCount(p.via) === n ? ', via completata' : ` · completa la via: +${20 + n * 10} gettoni`}</small></span>`;
-      if (st === 'far') h += '<em class="lock">Ancora lontano: conquista prima un palazzo qui vicino.</em>';
+      if (st === 'far') h += `<em class="lock">${Pr.palCount() ? 'Ancora lontano: conquista prima un palazzo qui vicino.' : 'Da qui non si comincia: scegli un palazzo dove si abita.'}</em>`;
       if (st === 'home') h += '<em class="lock ok">Il primo palazzo è gratis: scegli da dove comincia la tua Serpentara.</em>';
     } else h += `<span class="fact">${st === 'off' && p.zona === 'bordo' ? 'È fuori dalla Serpentara: qui non si gioca.' : 'È un luogo pubblico: non si conquista.'}</span>`;
     $('hubText').innerHTML = h;
@@ -679,6 +693,7 @@ export class Hub {
       b.m.geometry.attributes.position.needsUpdate = true; b.m.material.opacity = Math.max(0, 1 - b.t / 1.4);
       if (b.t > 1.4) { this.scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); this.bursts.splice(i, 1); }
     }
+    if (this.crown) { const s = clamp(C.dist / 420, 0.75, 1.7); this.crownR.rotation.y = t * 0.35; this.crownR.position.y = 24 * s + Math.sin(t * 1.1) * 1.5; this.crownR.scale.setScalar(s); for (const o of this.crownB) o.rotation.set(0.42 * Math.cos(t * 0.45 + o.userData.k * Math.PI), 0, 0.42 * Math.sin(t * 0.45 + o.userData.k * Math.PI)); }
     this.arrows.visible = this.active; this.house.visible = this.active && !!Pr.state.base;
     this.arrows.material.size = clamp(15000 / C.dist, 12, 30) * (1 + 0.08 * Math.sin(t * 5));
     if (this.active) this.renderLabels();

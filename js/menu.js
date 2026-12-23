@@ -5,6 +5,7 @@ import { PLACES } from './places.js';
 import { CARDS, SERIES, seriesOf, cardPos } from './album.js';
 import { PLAY } from './palazzi.js';
 import { skinOf, BALLS } from './look.js';
+import { MEDALS, MED_LV, MED_COL, MED_TOK } from './medals.js';
 import * as Pr from './progress.js';
 import * as A from './audio.js';
 
@@ -30,6 +31,7 @@ export function initMenu(c) {
   $('shopTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { kind = b.dataset.k; pickId = ''; renderShop(); } });
   $('shopGrid').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { pickId = b.dataset.i; showForm = 0; A.play('count', 0.5); renderShop(); } });
   $('collInfo').addEventListener('click', (e) => { const f = e.target.closest('[data-f]'); if (f) { showForm = +f.dataset.f; A.play('count', 0.6); renderShop(); return; } if (e.target.closest('[data-go]')) shopClick(pickId); });
+  $('featTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) { fTab = b.dataset.g; renderFeats(); } });
   $('featList').addEventListener('click', (e) => { const b = e.target.closest('[data-show]'); if (b) { pickId = b.dataset.show; kind = Pr.kindOf(pickId); c.showPage('menuShop'); } });
   // appena apparso ignora i tocchi: erano per la schermata che c'era sotto
   $('unlock').addEventListener('click', (e) => { if (performance.now() - unlockAt < 400) e.stopPropagation(); }, true);
@@ -76,7 +78,7 @@ $('cupSub').textContent = !Pr.cupOpen() ? (n4() === 1 ? 'manca 1 campione' : `ma
   $('goalBox').innerHTML = goalLine();
   $('palSub').textContent = Pr.palCount() ? `${Pr.palCount()} su ${PLAY.length} conquistati` : 'scegli casa tua e conquista';
   $('roofSub').textContent = !Pr.state.base ? 'scegli casa tua sulla mappa' : Pr.state.dif.best ? `serata record: ${Pr.state.dif.best} ospiti` : 'arredalo e invita gli amici';
-  $('featSub').textContent = `${Object.keys(Pr.state.feats).length} su ${Pr.FEATS.length}`;
+  $('featSub').textContent = `${Object.keys(Pr.state.feats).length} su ${Pr.FEATS.length}, ${Pr.medalSum()} medaglie`;
   const T = Pr.equipped('title'); if (T.v) $('plTitle').textContent = T.v;
   $('shopSub').textContent = can ? `${can} ${can === 1 ? 'oggetto alla tua portata' : 'oggetti alla tua portata'}` : 'racchette, aure, scie';
   $('missions').innerHTML = missionsHtml();
@@ -186,7 +188,7 @@ function placeStage() {
 }
 function renderShop() {
   $('shopTokens').innerHTML = TOK + Pr.state.tokens;
-  const all = Pr.ITEMS.filter((i) => Pr.kindOf(i.id) === kind), eq = Pr.equipped(kind).id;
+  const all = Pr.ITEMS.filter((i) => Pr.kindOf(i.id) === kind).sort((a, b) => !!a.gift - !!b.gift), eq = Pr.equipped(kind).id;
   if (!all.some((i) => i.id === pickId)) pickId = eq;
   $('shopTabs').innerHTML = Pr.KINDS.map((k) => { const l = Pr.ITEMS.filter((i) => Pr.kindOf(i.id) === k.id); return `<button data-k="${k.id}" class="${k.id === kind ? 'on' : ''}">${k.name}<small>${l.filter(Pr.has).length}/${l.length}</small></button>`; }).join('');
   $('shopGrid').innerHTML = all.map((i) => {
@@ -205,7 +207,7 @@ function renderShop() {
 // le tre forme di una racchetta: si toccano per vederle in anteprima
 function formPips(it, fm, view) {
   const F = Pr.RARITY[it.r].forms, w = Pr.formWins(it.id), nx = fm === 1 ? F[0] : fm === 2 ? F[1] : 0;
-  return `<div class="forms">${['I', 'II', 'III'].map((n, i) => `<button data-f="${i + 1}" class="${i < fm ? 'got' : ''}${view === i + 1 ? ' on' : ''}">Forma ${n}<small>${i ? F[i - 1] + ' vittorie' : 'spenta'}</small></button>`).join('')}</div>`
+  return `<div class="forms">${['I', 'II', 'III'].map((n, i) => `<button data-f="${i + 1}" class="${i < fm ? 'got' : ''}${view === i + 1 ? ' on' : ''}">Forma ${n}<small>${i ? F[i - 1] + (F[i - 1] === 1 ? ' vittoria' : ' vittorie') : 'spenta'}</small></button>`).join('')}</div>`
     + (nx ? `<div class="how"><small>Vinci con questa racchetta per ${fm === 1 ? 'accenderla' : 'completarla'}</small><span class="fb"><i style="width:${Math.round(w / nx * 100)}%"></i></span><em>${w} / ${nx}</em></div>` : '');
 }
 function shopClick(id) {
@@ -226,10 +228,26 @@ export function goalLine() {
 }
 
 // ------------------------------------------------------------ imprese
+let fTab = 'Gioco';
+const LOCK = '<i class="sw ti lkd">?</i>';
+const medal = (l) => `<svg class="md" viewBox="0 0 40 46" style="--m:${l ? MED_COL[l - 1] : '#4a4570'}" aria-hidden="true"><path class="rb" d="M12 2h16l-4 16h-8z"/><path class="di" d="M20 14l12 7v14l-12 7-12-7V21z"/><text x="20" y="33">${l || ''}</text></svg>`;
+function medalsHtml() {
+  return '<p class="small-t left">Contano tutto quello che fai, da sempre. Ognuna ha cinque gradi, dal bronzo al diamante.</p><div class="feats meds">' + MEDALS.map((m) => {
+    const v = Pr.medalVal(m), l = Pr.medalOf(m), n = m.n[l], a = l ? m.n[l - 1] : 0;
+    return `<div class="feat med${l >= 5 ? ' done' : ''}" style="--r:${l ? MED_COL[l - 1] : '#6b6596'}">${medal(l)}<span class="ft"><b>${m.name}</b><small>${esc(m.one)}</small><span class="fb"><i style="width:${n ? Math.round(Math.max(0, Math.min(1, (v - a) / (n - a))) * 100) : 100}%"></i></span><em>${v.toLocaleString('it-IT')}${n ? ' / ' + n.toLocaleString('it-IT') : ''}${m.unit ? ' ' + m.unit : ''}</em></span><span class="fp"><u>${l ? MED_LV[l - 1] : 'Da iniziare'}</u>${n ? `<small>${MED_LV[l]}</small><small>${TOK}${MED_TOK[l]}</small>` : '<small>al massimo</small>'}</span></div>`;
+  }).join('') + '</div>';
+}
 const bar = (f) => { const v = Math.min(f.n, f.v()); return `<span class="fb"><i style="width:${Math.round(v / f.n * 100)}%"></i></span><em>${f.n > 1 ? `${v} / ${f.n}${f.unit ? ' ' + f.unit : ''}` : Pr.featDone(f.id) ? 'fatta' : 'da fare'}</em>`; };
 function renderFeats() {
-  $('featCount').textContent = `${Object.keys(Pr.state.feats).length} / ${Pr.FEATS.length}`;
-  $('featList').innerHTML = [...new Set(Pr.FEATS.map((f) => f.g))].map((g) => `<div class="label mt2">${g}</div><div class="feats">` + Pr.FEATS.filter((f) => f.g === g).map((f) => {
+  const done = Object.keys(Pr.state.feats).length, ms = Pr.medalSum(), mt = MEDALS.length * 5, G = ['Medaglie', ...new Set(Pr.FEATS.map((f) => f.g))], cnt = (g) => (g === 'Medaglie' ? [ms, mt] : [Pr.FEATS.filter((f) => f.g === g && Pr.featDone(f.id)).length, Pr.FEATS.filter((f) => f.g === g).length]);
+  if (!G.includes(fTab)) fTab = G[0];
+  $('featCount').textContent = `${done} / ${Pr.FEATS.length}`; const all = Math.floor((done + ms) / (Pr.FEATS.length + mt) * 100);
+  $('featHead').innerHTML = `<div class="fhead"><b>${all}%</b><span><span class="fb"><i style="width:${all}%"></i></span><small>${done} imprese su ${Pr.FEATS.length}, ${ms} gradi di medaglia su ${mt}</small></span></div>`;
+  $('featTabs').innerHTML = G.map((g) => { const [a, b] = cnt(g); return `<button data-g="${g}" class="${g === fTab ? 'on' : ''}${a === b ? ' full' : ''}">${g}<small>${a}/${b}</small></button>`; }).join('');
+  if (fTab === 'Medaglie') { $('featList').innerHTML = medalsHtml(); return; }
+  const L = Pr.FEATS.filter((f) => f.g === fTab).sort((a, b) => Pr.featDone(a.id) - Pr.featDone(b.id) || Pr.RARITY[a.r].aura - Pr.RARITY[b.r].aura || b.v() / b.n - a.v() / a.n);
+  $('featList').innerHTML = `<p class="small-t left">${fTab === 'Segrete' ? 'Cosa chiedono lo scopri solo quando le hai fatte. C\'è un indizio.' : 'Ognuna sblocca un oggetto che non si può comprare. Se il livello non basta ancora, l\'oggetto ti aspetta.'}</p>` + [fTab].map(() => '<div class="feats">' + L.map((f) => {
+    if (f.hid && !Pr.featDone(f.id)) return `<div class="feat r-${f.r}" style="--r:${Pr.RARITY[f.r].col}">${LOCK}<span class="ft"><b>Impresa segreta</b><small>${esc(f.hid)}</small></span><span class="fp"><u>${Pr.RARITY[f.r].name}</u><small>${TOK}${f.tok}</small></span></div>`;
     const it = Pr.featItem(f), d = Pr.featDone(f.id), R = Pr.RARITY[f.r];
     return `<button class="feat r-${f.r}${d ? ' done' : ''}" data-show="${it.id}" style="--r:${R.col}">${swatch(it)}<span class="ft"><b>${esc(f.name)}</b><small>${esc(f.text)}</small>${bar(f)}</span><span class="fp"><u>${R.name}</u>${esc(it.name)}<small>${TOK}${f.tok}</small>${Pr.gated(it) ? `<small class="lvg"><i class="lk"></i>livello ${Pr.gateOf(it)}</small>` : ''}</span></button>`;
   }).join('') + '</div>').join('');
@@ -286,6 +304,7 @@ export function showRewards(r) {
   el.innerHTML = `<div class="rw">${rewardLine(r)}</div><i class="xp"><i style="width:${Math.round(l.xp / l.need * 100)}%"></i></i>`
     + (r.feats ? r.feats.map((f) => { const F = Pr.featById(f), R = Pr.RARITY[F.r]; return `<div class="rm feat-ok" style="--r:${R.col}">Impresa ${R.name.toLowerCase()}: <b>${esc(F.name)}</b></div>`; }).join('') : '')
     + (r.opens ? `<div class="rm feat-ok" style="--r:${Pr.RARITY[r.opens].col}">Si aprono gli oggetti di rarità <b>${Pr.RARITY[r.opens].name.toLowerCase()}</b></div>` : '')
+    + (r.meds ? r.meds.slice(-4).map((q) => { const m = MEDALS.find((x) => x.id === q.id); return `<div class="rm feat-ok medl" style="--r:${MED_COL[q.lv - 1]}">${medal(q.lv)}Medaglia ${m.name}: <b>${MED_LV[q.lv - 1]}</b></div>`; }).join('') + (r.meds.length > 4 ? `<div class="rm">e altri ${r.meds.length - 4} gradi di medaglia</div>` : '') : '')
     + (r.missions ? r.missions.map((m) => `<div class="rm">Missione compiuta: ${esc(m)}</div>`).join('') : '')
     + (r.signals && r.signals.length ? `<button id="goSignals" class="line sig"><i class="card-ico"></i>${r.signals.length === 1 ? 'Un nuovo segnale' : r.signals.length + ' nuovi segnali'} sulla mappa</button>` : '');
   el.innerHTML += goalLine();

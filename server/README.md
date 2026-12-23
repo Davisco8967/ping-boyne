@@ -40,7 +40,11 @@ quella. Senza `ADMIN_KEY` il pannello è spento.
 - **Giocatori**: tutti gli account, con ricerca e filtri. Aprendone uno si vedono partite, progressi,
   regali e segnalazioni; si può mandare un regalo, sospendere (per un tempo o senza scadenza), fermare o
   azzerare i punti, togliere un nome offensivo, eliminare l'account.
-- **Regali**: codici con gettoni e oggetti. Si decide quante persone possono usarli, se scadono e con che
+- **Account sviluppatore**: si assegna e si toglie dalla scheda di un giocatore. Nel suo Profilo compare
+  una modalità prova con tutto sbloccato, separata dai progressi veri, e i comandi per le partite contro il
+  computer. Online valgono le regole di tutti: le sue partite non contano e non compare in classifica.
+- **Regali**: codici con gettoni e oggetti. Gli oggetti *d'autore* (in cima alla lista) si possono avere
+  solo così: chi se li mette da solo non riesce a mostrarli agli altri. Si decide quante persone possono usarli, se scadono e con che
   messaggio arrivano; se ne possono creare fino a 100 diversi in una volta. Ogni persona riscatta un
   codice una volta sola. Chi riceve il link trova il codice già scritto.
 - **Segnalazioni** e **Registro**: chi è stato segnalato e tutto quello che è stato fatto dal pannello.

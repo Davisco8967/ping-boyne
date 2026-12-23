@@ -94,11 +94,11 @@ const on = (p, s) => p.charCodeAt(s) === 120;        // 'x...x...' → colpo sul
 
 export class Music {
   constructor(ctx, dest, send) {
-    const c = this.c = ctx; this.S = BANK; this.on = false;
+    const c = this.c = ctx; this.S = BANK; this.on = false; this.strips = new Map(); this.bars = []; this.fArp = 1;
     this.out = G(c, 0, dest); this.lp = F(c, 'lowpass', 18000, 0.3, this.out);
     if (send) G(c, 0.16, send); this.rev = G(c, 1, send || this.lp);
     this.duck = G(c, 1, this.lp); this.drums = G(c, 0.9, this.lp);
-    this.arpF = F(c, 'lowpass', 1800, 0.8, this.duck);
+    this.arpF = F(c, 'lowpass', 1800, 0.8, this.duck); for (const f of [this.lp, this.arpF]) try { f.frequency.automationRate = 'k-rate'; } catch (e) { /* Safari vecchi */ }
     // eco a tempo, che rimbalza tra destra e sinistra
     this.dl = c.createDelay(1.5); this.dr = c.createDelay(1.5); const fb = G(c, 0.36, this.dl), wet = G(c, 0.34, this.duck), hp = F(c, 'highpass', 420, 0.5, this.dl);
     this.dl.connect(this.dr); this.dr.connect(fb); this.dl.connect(P(c, -0.6, wet)); this.dr.connect(P(c, 0.6, wet)); this.echo = hp;
@@ -129,9 +129,16 @@ export class Music {
       const A = o.a || 0.005, Z = o.r || 0.12, e = Math.min(end - 0.01, t + o.dur); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + A);
       a.gain.setValueAtTime(g, Math.max(t + A, e)); a.gain.linearRampToValueAtTime(0.0001, e + Z); end = Math.min(end, e + Z + 0.02);
     } else a.gain.setValueAtTime(g, t);
-    s.connect(a); const to = o.to || this.duck; a.connect(o.pan ? P(c, o.pan, to) : to);
-    if (o.rev) a.connect(G(c, o.rev, this.rev)); if (o.echo) a.connect(G(c, o.echo, this.echo));
+    s.connect(a); a.connect(this.strip(o.to || this.duck, o.pan, o.rev, o.echo));
+    s.onended = () => { s.disconnect(); a.disconnect(); };     // finita la nota non deve restare niente acceso
     s.start(t); s.stop(end);
+  }
+  // Posizione, riverbero ed eco non sono di ogni nota ma di un canale in comune, come
+  // in un mixer: il telefono deve calcolare molte meno cose a ogni istante.
+  strip(to, pan = 0, rev = 0, echo = 0) {
+    pan = Math.round(pan * 4) / 4; rev = Math.round(rev * 5) / 5; echo = Math.round(echo * 5) / 5; if (!pan && !rev && !echo) return to;
+    let m = this.strips.get(to); if (!m) this.strips.set(to, m = new Map()); const k = pan * 1e4 + rev * 1e2 + echo; let x = m.get(k); if (x) return x;
+    const c = this.c; x = G(c, 1); x.connect(pan ? P(c, pan, to) : to); if (rev) x.connect(G(c, rev, this.rev)); if (echo) x.connect(G(c, echo, this.echo)); m.set(k, x); return x;
   }
   kick(t, g, name = 'kick', depth = 0.45) {
     this.play(name, t, g, { to: this.drums });
@@ -142,20 +149,20 @@ export class Music {
     if (!this.on || !this.S.pluck || this.rest) return; const ch = this.chord()[1], i = Math.min(11, n), m = ch[i % 4] + 12 + 12 * Math.floor(i / 4);
     this.play(this.mood === 'roof' ? 'glass' : 'pluck', this.c.currentTime + 0.005, 0.16 * g, { m: Math.min(m, 93), pan: side, echo: 0.5, rev: 0.25, to: this.lp });
   }
-  chord() { const M = MOODS[this.mood]; return K[M.prog[Math.floor(Math.max(0, this.step - 1) / 16) % 8]]; }
+  // l'accordo che si sente adesso (le note si preparano con un po' di anticipo)
+  chord() { const t = this.c.currentTime + 0.03; let c = null; for (const [at, k] of this.bars) if (at <= t || !c) c = k; return c || K[MOODS[this.mood].prog[0]]; }
 
   schedule(until) {
     if (!this.on) return;
-    if (this.next < until - 0.5) {                             // dopo una pausa lunga non si recuperano le note perse
-      if (this.mood === 'film') { const k = Math.ceil((until - 0.15 - this.next) / this.d); this.next += k * this.d; this.step += k; }      // il filmato va a tempo con la musica: resta allineato
-      else this.next = until - 0.15;
-    }
+    // se il gioco è rimasto occupato le note passate si saltano (tutte insieme sarebbero
+    // un singhiozzo) e si riprende sulla stessa griglia: il tempo non si sposta mai
+    const now = this.c.currentTime; if (this.next < now) { const k = Math.ceil((now + 0.02 - this.next) / this.d); this.next += k * this.d; this.step += k; this.lost = (this.lost || 0) + k; }
     while (this.next < until) {
       const s = this.step % 16, M = MOODS[this.mood];
       if (this.cue && s % 4 === 0) { this.finale(this.next, this.cue); this.cue = null; }
       else if (this.rest > 0) { if (--this.rest === 0) { this.step = -1; if (this.want) { this.mood = this.want; this.want = null; } this.tempo(this.next); this.lead = 0; this.pass = 0; } }
       else if (s === 0 && this.want) { this.mood = this.want; this.want = null; this.step = 0; this.pass = 0; this.lead = 0; this.tempo(this.next); this.play('crash', this.next, 0.22, { to: this.drums, rev: 0.3 }); continue; }
-      else this.beat(s, Math.floor(this.step / 16) % 8, this.next + (this.step % 2 ? M.swing * this.d : 0), M);
+      else { if (s === 0) { this.bars.push([this.next, K[M.prog[Math.floor(this.step / 16) % 8]]]); if (this.bars.length > 4) this.bars.shift(); } this.beat(s, Math.floor(this.step / 16) % 8, this.next + (this.step % 2 ? M.swing * this.d : 0), M); }
       this.next += this.d; this.step++;
     }
   }
@@ -164,7 +171,7 @@ export class Music {
     if (this.mood === 'film') { this.film_(s, t, this.d); return; }
     this.I += (this.T - this.I) * (this.T > this.I ? 0.14 : 0.05);
     if (s === 0 && b === 0) this.pass++;
-    this.arpF.frequency.setTargetAtTime(1300 + Math.pow(this.I, 1.3) * 9000, t, 0.3);
+    const f = 1300 + Math.pow(this.I, 1.3) * 9000; if (Math.abs(f / this.fArp - 1) > 0.04 || s === 0) { this.arpF.frequency.setTargetAtTime(f, t, 0.3); this.fArp = f; }
     this[this.mood](s, b, t, this.I, this.d, K[M.prog[b]]);
   }
   tune(T, s, b, t, d, fn) { for (const n of T) if (n[0] === b && n[1] === s) fn(n[2], n[3] * d); }

@@ -51,6 +51,7 @@ function warp(R, m) {
 }
 
 export class Film {
+  get len() { return LEN; }
   // on: { start, end, sound } richiamati da main.js; audio = audio.js
   constructor({ renderer, hub, vetrina, audio, look, el, on }) {
     Object.assign(this, { R: renderer, hub, V: vetrina, A: audio, look, el, on }); this.running = false; this.t = 0;
@@ -59,7 +60,7 @@ export class Film {
       [16, 'scambio'], [24, 'palazzi'], [28, 'oggetto', 'skin:steel'], [29, 'oggetto', 'skin:prism', 'aura:fulmini'], [30, 'oggetto', 'trail:spettro'], [31, 'oggetto', 'skin:zero'], [32, 'amici'], [36, 'titolo'],
     ];
     this.cues = [
-      [1, () => this.say('Roma, Municipio III')], [4.4, () => this.say('Questa è la Serpentara')], [8.2, () => this.say('Le vie sono quelle vere', 'i palazzi anche')],
+      [0.5, () => this.say('Davisco8095', 'presenta', 'sign', 3.1)], [4.4, () => this.say('Questa è la Serpentara', 'Roma, Municipio III')], [8.2, () => this.say('Le vie sono quelle vere', 'i palazzi anche')],
       ...['santugo', 'mercato', 'ferrovia', 'labia'].map((id, i) => [12 + i, () => { const p = PLACES[placeIndex(id)]; this.say(p.name, `in campo: ${p.champ.name}`, true); }]),
       [16.1, () => this.say('L\'effetto lo dai tu', '', false, 1.85)], [24.1, () => this.say('Conquista i palazzi', 'uno per uno, casa tua compresa', false, 3.9)],
       [28.05, () => this.say('Vinci racchette, scie e aure', 'più è difficile, più si vedono', false, 3.9)], [32.1, () => this.say('Sfida i tuoi amici', 'online, fino a otto in una stanza', false, 3.7)],
@@ -114,7 +115,7 @@ export class Film {
 
   // ---------------------------------------------------------- scritte
   say(big, small = '', name = false, hold = 0) {
-    const el = this.el.cap; el.className = name ? 'fcap name' : 'fcap'; el.querySelector('b').textContent = big; el.querySelector('small').textContent = small; if (!big || !el.animate) return;
+    const el = this.el.cap; const sign = name === 'sign'; if (sign) name = false; el.className = sign ? 'fcap sign' : name ? 'fcap name' : 'fcap'; el.querySelector('b').textContent = big; el.querySelector('small').textContent = small; if (!big || !el.animate) return;
     el.getAnimations().forEach((a) => a.cancel()); const d = (hold || (name ? 1 : 3.4)) * 1000, f = 220 / d;
     el.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none', offset: f }, { opacity: 1, transform: 'none', offset: name ? 1 : 1 - 260 / d }, { opacity: name ? 1 : 0, transform: 'none' }], { duration: d, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' });
   }

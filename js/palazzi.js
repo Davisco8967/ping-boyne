@@ -32,7 +32,7 @@ const ROWS = [
   ["way/121786207", "Via Gaspare Pacchiarotti", 4, "S1", 7, 22, -446, 191, 1],
   ["way/121786206", "Via Gaspare Pacchiarotti", 5, "S1", 7, 22, -472, 146, 1],
   ["way/121786218", "Via Gaspare Pacchiarotti", 6, "S1", 7, 22, -431, 121, 2],
-  ["way/336026935", "Via Gennaro Pasquariello", 0, "S1", 2, 7, -96, 92, 1, "Scuola Pacinotti"],
+  ["way/336026935", "Via Gennaro Pasquariello", 0, "S1", 2, 7, -96, 92, 0, "Scuola Pacinotti"],
   ["way/121786210", "Via Luigi Cimara", 0, "S1", 9, 28, -295, 155, 4],
   ["way/336026410", "Via Maria Melato", 1, "S1", 9, 28, -345, -406, 3],
   ["way/336026413", "Via Maria Melato", 2, "S1", 9, 28, -323, -372, 3],
@@ -41,7 +41,7 @@ const ROWS = [
   ["way/336026702", "Via Matteo Babini", 1, "S1", 7, 22, -157, -96, 1],
   ["way/336026701", "Via Matteo Babini", 2, "S1", 7, 22, -166, -135, 1],
   ["way/336028094", "Via Nicola Maldacea", 1, "S1", 7, 22, -461, 40, 2],
-  ["way/336028803", "Via Nicola Maldacea", 2, "S1", 2, 7, -468, 97, 1],
+  ["way/336028803", "Via Nicola Maldacea", 2, "S1", 2, 7, -468, 97, 0, "Centro di riabilitazione CAR"],
   ["way/336028096", "Via Nicola Maldacea", 3, "S1", 9, 28, -407, 51, 3],
   ["way/336028097", "Via Nicola Maldacea", 4, "S1", 3, 10, -388, 56, 1],
   ["way/336026435", "Via Piero Carnabuci", 1, "S1", 7, 22, -426, -370, 3],
@@ -306,6 +306,9 @@ export const LAWS = {
   molla:    { id: 'molla', name: 'Tavolo a molla', text: 'La palla rimbalza molto in alto: buono per schiacciare.', env: { e: 1.07 }, col: '#b8ff3c' },
   blackout: { id: 'blackout', name: 'Blackout', text: 'È saltata la corrente: si vede poco, ma la palla brilla.', env: { dark: 1 }, col: '#c77dff' },
 };
+// Il palazzo più speciale della mappa: si riconosce da lontano, ha il suo
+// sfidante e la sua racchetta (impresa «Il 170»).
+export const GEM = 'way/336026700';
 Object.setPrototypeOf(LAWS, null);                 // i nomi arrivano anche da altri giocatori: solo le voci vere
 const LAW_IDS = Object.keys(LAWS), LAW_P = [0, 0, 0.45, 0.7, 0.9, 1];
 
@@ -341,10 +344,14 @@ export const PALAZZI = ROWS.map(([id, via0, num0, zona, piani, h, x, z, grado, n
     p.cpu = { base: g.base, style: s, win: g.win, name: t.name, desc: t.desc };
     p.law = (k >>> 16) % 100 < LAW_P[grado] * 100 ? LAWS[LAW_IDS[(k >>> 4) % LAW_IDS.length]] : null;
     p.col = PAIR[zona][(k >>> 12) % 3]; p.table = TABLES[(k >>> 20) % TABLES.length];
+    // in una casa ci si abita: i palazzi bassi senza nome restano da conquistare e basta
+    p.casa = piani > 2;
+    if (id === GEM) Object.assign(p, { gem: true, col: ['#ffc53d', '#2ef2ff'], table: '#241a06', law: null, cpu: { base: 'difficile', style: { ease: 0.25, move: 0.3, spin: 1.15, power: 1.05, aim: 0.8, side: 0.3 }, win: 11, name: 'Il Custode', desc: 'Dieci piani di guardia. Sa fare tutto e non regala niente: qui si gioca a 11.' } });
   }
   return p;
 });
 export const PLAY = PALAZZI.filter((p) => p.play);
+export const HOMES = PLAY.filter((p) => p.casa);
 export const SEMICERCHIO = PLAY.filter((p) => p.semi);
 const BY = new Map(PALAZZI.map((p) => [p.id, p]));
 export const palazzoById = (id) => BY.get(id);

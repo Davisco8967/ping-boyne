@@ -23,14 +23,16 @@ const PATH_TOK = 20;
 export function initGuide(c) {
   ctx = c;
   // chi gioca già da un pezzo non ha bisogno del percorso
-  if (!Pr.state.path) { Pr.state.path = { got: {}, off: Pr.state.tot.games > 25 }; for (const s of PATH) if (s.done()) Pr.state.path.got[s.id] = 1; Pr.save(); }
+  if (path().fresh) Pr.save();
   $('pathBox').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.off !== undefined) { Pr.state.path.off = true; Pr.save(); renderPath(); c.refresh(); } else if (b.dataset.path) c.go(b.dataset.path); });
   $('helpTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-h]'); if (b) { tab = b.dataset.h; renderHelp(); } });
   $('helpBody').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) c.go(b.dataset.go); });
 }
-export const pathOn = () => !Pr.state.path.off && PATH.some((s) => !s.done());
+// anche dopo aver caricato i progressi da un altro dispositivo
+function path() { if (!Pr.state.path) { Pr.state.path = { got: {}, off: Pr.state.tot.games > 25 }; for (const s of PATH) if (s.done()) Pr.state.path.got[s.id] = 1; return { fresh: true }; } return Pr.state.path; }
+export const pathOn = () => !(path(), Pr.state.path).off && PATH.some((s) => !s.done());
 export function renderPath() {
-  const P = Pr.state.path, el = $('pathBox'); let won = 0;
+  path(); const P = Pr.state.path, el = $('pathBox'); let won = 0;
   for (const s of PATH) if (s.done() && !P.got[s.id]) { P.got[s.id] = 1; won++; }
   if (won) { const end = PATH.every((s) => s.done()); if (!P.off) { Pr.reward({}, won * 10, won * PATH_TOK + (end ? 100 : 0)); ctx.toast(end ? 'Percorso finito: +100 gettoni. Adesso il quartiere è tuo.' : `Fatto! +${won * PATH_TOK} gettoni`); } else Pr.save(); }
   const on = pathOn(); el.hidden = !on; $('btnTour').className = on ? 'line wide big' : 'primary wide big'; $('goalBox').hidden = on; if (!on) return;
@@ -82,7 +84,7 @@ export const MODES_GUIDE = [
     M('segnali', 'Segnali e album', 'Dopo ogni partita sulla mappa si accendono dei segnali. Li cerchi, li tocchi e trovi una figurina con una storia del quartiere.', 'Ogni serie completa regala un oggetto.', 'album', 'Apri l\'album'),
   ] },
   { g: 'Da solo, quando vuoi', l: [
-    M('veloce', 'Partita veloce', 'Scegli avversario, campo e regole. Con le regole Arcade giocando bene si carica il SUPER: Fulmine, Boomerang o Fantasma.', 'Esperienza e gettoni.', 'veloce', 'Gioca'),
+    M('veloce', 'Partita veloce', 'Scegli avversario, campo e regole. Con le regole Arcade giocando bene ti carichi e usi i tuoi tre super colpi, anche in battuta: li scegli tu tra nove.', 'Esperienza e gettoni.', 'veloce', 'Gioca'),
     M('giorno', 'Sfida del giorno', 'Un mini-gioco diverso ogni giorno, con le stesse palle per tutti. Puoi mandare un link: chi lo apre gioca la tua stessa prova e vede chi ha fatto meglio.', 'Stelle e gettoni; dopo sette giorni un titolo.', 'giorno', 'Gioca quella di oggi'),
     M('torneo', 'Torneo del quartiere', 'Otto giocatori, partite a 7, chi perde esce. Si apre dopo quattro campioni battuti.', '150 gettoni e, la prima volta, l\'esultanza Coppa.', 'torneo', 'Vedi il torneo'),
     M('allena', 'Allenamento', 'Bersagli per 60 secondi, senza avversario.', 'Un record da battere.', 'allena', 'Allenati'),

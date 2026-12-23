@@ -7,11 +7,12 @@
 // dati senza senso e riporta nei limiti quelli impossibili.
 
 import { ITEMS, DECOR, RARITY } from './items.js';
+import { MEDALS, MED_TOK } from './medals.js';
 
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
-const COUNT = ['games', 'wins', 'smashes', 'perfects', 'aces', 'siege'];
-const BEST = ['longest', 'top', 'kmh', 'smashM', 'aceM', 'perfRow', 'back', 'velvet', 'viktor', 'cupPure'];
+const COUNT = ['games', 'wins', 'smashes', 'perfects', 'aces', 'siege', 'sup', 'arcW', 'nets', 'drops'];
+const BEST = ['longest', 'top', 'kmh', 'smashM', 'aceM', 'perfRow', 'back', 'velvet', 'viktor', 'cupPure', 'sup3', 'supA', 'notte', 'deuce', 'film', 'palTop'];
 export const ONLINE = ['onW', 'king', 'derby', 'fcup'];      // questi li conta solo il server
 
 // numeri che crescono giocando: si somma solo quello che è successo qui dall'ultima
@@ -39,12 +40,14 @@ export function merge(base, mine, theirs) {
   const p = { ...T, ...A, xp: add(b('xp'), A.xp, T.xp), tokens: add(b('tokens'), A.tokens, T.tokens), days: add(b('days'), A.days, T.days), cards, ch, tot, day,
     owned: both(A.owned, T.owned), feats: both(A.feats, T.feats), laws: both(A.laws, T.laws), known: A.known || T.known ? both(A.known, T.known) : null, seen: both(A.seen, T.seen),
     signals: [...new Set([...(Array.isArray(A.signals) ? A.signals : []), ...(Array.isArray(T.signals) ? T.signals : [])])].filter((k) => !cards[k]).slice(0, 6),
-    pal: most(A.pal, T.pal), mast: counts(B && B.mast, A.mast, T.mast), forms: most(A.forms, T.forms),
+    // dopo un trasloco (palE) vale la campagna più recente, non la somma delle due
+    ...(num(A.palE) === num(T.palE) ? { pal: most(A.pal, T.pal), base: A.base || T.base || '' } : num(A.palE) > num(T.palE) ? { pal: obj(A.pal), base: A.base || '' } : { pal: obj(T.pal), base: T.base || '' }), palE: Math.max(num(A.palE), num(T.palE)),
+    supK: counts(B && B.supK, A.supK, T.supK), sup: Array.isArray(A.sup) && A.sup.length ? A.sup : T.sup || [], med: most(A.med, T.med), mast: counts(B && B.mast, A.mast, T.mast), forms: most(A.forms, T.forms),
     cup: { run: (fromT ? ct.run : ca.run) || null, won: add(cb && num(cb.won), ca.won, ct.won) }, cupPts: num(fromT ? T.cupPts : A.cupPts),
     dif: { best: Math.max(num(obj(A.dif).best), num(obj(T.dif).best)), tot: add(B ? num(obj(B.dif).tot) : null, obj(A.dif).tot, obj(T.dif).tot) },
     decor: { own: both(obj(A.decor).own, obj(T.decor).own), on: Array.isArray(obj(A.decor).on) ? A.decor.on : obj(T.decor).on || ['luci'] },
     path: A.path || T.path ? { got: both(obj(A.path).got, obj(T.path).got), off: !!(obj(A.path).off || obj(T.path).off) } : null,
-    base: A.base || T.base || '', court: A.court || T.court || '', roofLaw: A.roofLaw || '' };
+    court: A.court || T.court || '', roofLaw: A.roofLaw || '' };
   return { p, tour: most(mine.tour, theirs.tour) };
 }
 export const same = (a, b) => JSON.stringify(sort(a)) === JSON.stringify(sort(b));
@@ -76,9 +79,11 @@ export function check(next, prev, online = {}, now = Date.now(), gift = { tokens
   // gettoni avuti in tutto: non possono superare di molto quello che si guadagna
   // insieme a quell'esperienza
   p.tokens = Math.max(0, Math.floor(num(n.tokens)));
-  p.feats = flat(n.feats, 80, one);
-  const cap = 2 * p.xp + 25 * levelOf(p.xp) + Math.min(FEAT_MAX * 3, Object.keys(p.feats).length * 800) + 1500 + gift.tokens; if (p.tokens + spent > cap) { p.tokens = Math.max(0, Math.floor(cap - spent)); fixed.push('gettoni'); }
-  p.days = Math.min(4000, Math.max(0, Math.floor(num(n.days)))); p.cards = flat(n.cards, 200, one); p.laws = flat(n.laws, 20, one); p.known = n.known ? flat(n.known, 200, one) : null; p.seen = flat(n.seen, 60);
+  p.feats = flat(n.feats, 120, one);
+  p.med = {}; let medTok = 0; for (const m of MEDALS) { const l = Math.max(0, Math.min(5, Math.floor(num(obj(n.med)[m.id])))); p.med[m.id] = l; medTok += MED_TOK.slice(0, l).reduce((a, b) => a + b, 0); }
+  const cap = 2 * p.xp + 25 * levelOf(p.xp) + Math.min(FEAT_MAX * 3, Object.keys(p.feats).length * 800) + 1500 + medTok + gift.tokens; if (p.tokens + spent > cap) { p.tokens = Math.max(0, Math.floor(cap - spent)); fixed.push('gettoni'); }
+  p.days = Math.min(4000, Math.max(0, Math.floor(num(n.days)))); p.cards = flat(n.cards, 200, one); p.laws = flat(n.laws, 20, one); p.known = n.known ? flat(n.known, 200, one) : null; p.seen = flat(n.seen, 80);
+  p.palE = Math.max(0, Math.min(1e5, Math.floor(num(n.palE)))); p.supK = flat(n.supK, 20); p.sup = (Array.isArray(n.sup) ? n.sup : []).filter((k) => typeof k === 'string' && ID.test(k)).slice(0, 3);
   p.pal = flat(n.pal, 200, (v) => Math.max(0, Math.min(3, Math.floor(num(v))))); p.mast = flat(n.mast, 60); p.forms = flat(n.forms, 60, (v) => Math.max(1, Math.min(3, Math.floor(num(v)))));
   p.ch = {}; for (const [k, v] of Object.entries(obj(n.ch)).slice(0, 20)) if (ID.test(k)) p.ch[k] = { best: Math.max(0, Math.min(1e6, num(obj(v).best))), stars: Math.max(0, Math.min(3, Math.floor(num(obj(v).stars)))) };
   p.tot = {}; for (const k of [...COUNT, ...BEST]) p.tot[k] = Math.max(0, Math.min(1e7, num(obj(n.tot)[k]))); for (const k of ONLINE) p.tot[k] = num(online[k]);

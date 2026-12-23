@@ -3,7 +3,7 @@
 // velocità limitata, reagisce con un certo ritardo e a volte sbaglia.
 
 import { TABLE, DT, clamp, copyBall, dirOf, step, incomingTop, incomingSide } from './physics.js';
-import { humanServe } from './shots.js';
+import { humanServe, SUPERS, SURPRISE } from './shots.js';
 
 export const LEVELS = {
   facile:    { name: 'Facile',    move: 1.6, react: 0.26, posErr: 0.08, err: 0.12, power: 0.78, spin: 0.4, aim: 0.35, pop: 0.3 },
@@ -40,7 +40,7 @@ const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 0.5;
 
 export class Cpu {
   constructor(p, level, style = null) {
-    this.p = p;
+    this.p = p; this.level = level;
     const L = { ...(LEVELS[level] || LEVELS.normale) };
     const S = this.S = style || {};
     // mix ed ease: a metà strada (0-1) verso il livello sopra o sotto, per una scala graduale
@@ -58,9 +58,13 @@ export class Cpu {
     this.serveWait = 0;
   }
 
+  // quale super colpo usa: il principiante solo i tre di base
+  pickSuper() { const n = { facile: 3, normale: 6 }[this.level] || SUPERS.length; return SUPERS[Math.floor(Math.random() * n)].id; }
+
   // Prevede dove intercettare la pallina dopo il rimbalzo nel proprio campo.
   predict(ball) {
     const s = copyBall(ball);
+    if (s.sp && !s.trk && SURPRISE.has(s.sp)) s.sp = '';      // ci casca, come chiunque
     const p = this.p;
     let bounced = 0, best = null, apex = null;
     const ev = (type, side) => { if (type === 'table' && side === p) bounced++; };
@@ -84,14 +88,18 @@ export class Cpu {
 
     if (game.phase === 'rally' && r && r.hitter !== p && !r.over) {
       if (this.planFor !== r.id) {
-        this.planFor = r.id; this.plan = null; this.wait = this.L.react * rnd(0.8, 1.25);
+        this.planFor = r.id; this.plan = null; this.wait = this.L.react * rnd(0.8, 1.25); this.again = !!b.sp;
       }
+      // il trucco è scattato: corregge, con il suo tempo di reazione
+      if (this.again && b.trk) { this.again = false; if (SURPRISE.has(b.sp) && b.sp !== 'mir') this.wait = this.L.react * rnd(0.5, 0.9); }
       if (this.wait > 0) {
         this.wait -= dt;
         if (this.wait <= 0) {
           const pr = this.predict(b);
           if (pr) {
-            const off = gauss() * this.L.posErr;
+            // con Fantasma e Miraggio può sbagliare palla
+            const fool = (b.sp === 'mir' || b.sp === 'ghost') && Math.random() < this.L.err * 5 + 0.12 ? (Math.random() < 0.5 ? -0.36 : 0.36) : 0;
+            const off = gauss() * this.L.posErr + fool;
             this.plan = { x: pr.x + off, z: clamp(pr.z * back, 0.45, 2.6) * back };
           }
         }
@@ -116,6 +124,8 @@ export class Cpu {
   // Sceglie il colpo quando la pallina arriva alla racchetta.
   shot(ball) {
     const L = this.L, p = this.p, rs = p === 0 ? 1 : -1;
+    // la Meteora si può solo tirare su
+    if (ball.sp === 'met') return { o: { tx: rnd(-0.35, 0.35), depth: 0.85, speed: 5.4, top: 120, side: 0, cork: 0, margin: 0.42 }, dvy: 0, label: 'Palla pesante' };
     const vin = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz);
     const topIn = incomingTop(ball);
     const r = Math.random();

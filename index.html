@@ -89,7 +89,7 @@
   <div id="filmWord" class="fword" aria-hidden="true"></div>
   <div id="filmCap" class="fcap" role="status"><b></b><small></small></div>
   <div id="filmLogo" class="flogo" hidden><div class="logo"><span class="w1">SERPENTARA</span><span class="w2">SMASH</span></div><small>Tocca a te</small></div>
-  <div id="filmGate"><div class="logo"><span class="w1">SERPENTARA</span><span class="w2">SMASH</span></div><p id="filmLoad" role="status">Accendo il quartiere</p><button id="filmGo" class="primary big" hidden>Inizia</button><small id="filmTip" hidden>Meglio con l'audio acceso</small></div>
+  <div id="filmGate"><div class="logo"><span class="w1">SERPENTARA</span><span class="w2">SMASH</span></div><p id="filmLoad" role="status">Accendo il quartiere</p><button id="filmFull" class="primary big" hidden>Inizia a schermo intero</button><button id="filmGo" class="primary big" hidden>Inizia</button><small id="filmTip" hidden>Meglio con l'audio acceso</small></div>
   <button id="filmSound" class="line" hidden>Tocca per l'audio</button><button id="filmSkip" class="ghost">Salta</button>
 </div>
 
@@ -117,8 +117,8 @@
     <div class="pad"><span class="ax up">Veloce</span><span class="ax down">Corto tagliato</span><span class="ax left">Effetto</span><span class="ax right">Effetto</span><i id="aimDot"></i></div>
     <div id="aimLabel">Servizio base</div>
   </div>
-  <div id="superBar" hidden><div class="track"><i id="superFill"></i></div><span id="superTxt">SUPER</span></div>
-  <button id="btnSuper" hidden>SUPER</button>
+  <div id="superBar" hidden><div id="superSlots"></div><div class="track"><span><i id="superFill0"></i></span><span><i id="superFill1"></i></span></div></div>
+  <div id="fps" hidden></div>
   <div id="emoteBar" hidden>
     <button id="btnEmote" class="round" aria-label="Reazioni">&#9786;</button>
     <div id="emoteList" hidden><button data-e="0">👍</button><button data-e="1">🔥</button><button data-e="2">😮</button><button data-e="3">🤝</button></div>
@@ -139,6 +139,7 @@
       <label>Effetti <input type="range" id="pSfx" min="0" max="1" step="0.05"></label>
       <label>Musica <input type="range" id="pMusic" min="0" max="1" step="0.05"></label>
     </div>
+    <div id="devMatch" hidden></div>
     <button id="btnResume" class="primary">Riprendi</button>
     <button id="btnLeave" class="ghost">Esci</button>
   </div>
@@ -178,18 +179,22 @@
     <header class="brand">
       <div class="logo"><span class="w1">SERPENTARA</span><span class="w2">SMASH</span></div>
       <p class="tag">Roma · Municipio III</p>
+      <button id="btnFullMenu" class="round" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </header>
+    <div id="testTag" hidden>Modalità prova: i progressi veri sono al sicuro</div>
 
+    <div class="mcol">
     <div id="resumeBox" hidden>
       <p id="resumeText">Hai una partita in corso.</p>
       <div class="row"><button id="btnResumeMatch" class="primary">Rientra</button><button id="btnDropMatch" class="ghost">Abbandona</button></div>
     </div>
 
-    <button id="btnProfile" class="player" aria-label="Profilo">
+    <div class="who"><button id="btnProfile" class="player" aria-label="Profilo">
       <span class="lv" id="plLevel">1</span>
       <span class="pi"><b id="plTitle">Esordiente</b><i class="xp"><i id="plXp"></i></i></span>
       <span class="tok" id="plTokens">0</span>
-    </button>
+    </button><button id="btnAccMain" class="accmain" hidden></button></div>
+    <div id="appStrip" hidden></div>
 
     <div id="duelBox" hidden>
       <p id="duelText"></p>
@@ -200,24 +205,27 @@
 
     <button id="btnTour" class="primary wide big">Mappa del quartiere <small id="tourProg"></small></button>
     <button id="btnOnline" class="wide big online"><span>Gioca con gli amici</span><small id="onSub">stanze fino a 8, partita rapida, classifica</small></button>
+    </div><div class="mcol">
     <div class="tiles">
-      <button id="btnPlay"><b>Partita veloce</b><small id="playSub"></small></button>
-      <button id="btnDaily"><b>Sfida del giorno</b><small id="dailySub"></small></button>
-      <button id="btnPal"><b>Palazzi</b><small id="palSub"></small></button>
-      <button id="btnCup"><b>Torneo</b><small id="cupSub"></small></button>
-      <button id="btnRoof"><b>Il tuo tetto</b><small id="roofSub"></small></button>
-      <button id="btnAlbum"><b>Album</b><small id="albumSub"></small></button>
-      <button id="btnShop"><b>Collezione</b><small id="shopSub"></small></button>
-      <button id="btnFeats"><b>Imprese</b><small id="featSub"></small></button>
+      <button id="btnPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg><b>Partita veloce</b><small id="playSub"></small></button>
+      <button id="btnDaily"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg><b>Sfida del giorno</b><small id="dailySub"></small></button>
+      <button id="btnPal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V7l7-4 7 4v14M9 21v-4h6v4M9 9h.01M15 9h.01M9 13h.01M15 13h.01"/></svg><b>Palazzi</b><small id="palSub"></small></button>
+      <button id="btnCup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v7a4 4 0 0 1-8 0zM8 5H4c0 4 2 5 4 5M16 5h4c0 4-2 5-4 5M12 14v4M8 21h8"/></svg><b>Torneo</b><small id="cupSub"></small></button>
+      <button id="btnRoof"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l9-8 9 8M6 10v10h12V10M10 20v-5h4v5"/></svg><b>Il tuo tetto</b><small id="roofSub"></small></button>
+      <button id="btnAlbum"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h11v15H4zM8 5V3h12v15h-3M8 10h4"/></svg><b>Album</b><small id="albumSub"></small></button>
+      <button id="btnShop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4a6 6 0 1 1-8 8zM9 13l-5 7"/></svg><b>Collezione</b><small id="shopSub"></small></button>
+      <button id="btnFeats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l3 6 6 1-4.5 4.5 1 6.5-5.5-3-5.5 3 1-6.5L3 10l6-1z"/></svg><b>Imprese</b><small id="featSub"></small></button>
     </div>
     <div id="goalBox"></div>
     <div class="missions" id="missions"></div>
+    </div>
 
-
+    <button id="btnCredits" class="sign"><span>Un gioco di</span><b>Davisco</b><small>@davisco8095</small></button>
     <footer class="menu-foot">
       <button id="btnSettings" class="link"><i class="ico gear"></i>Impostazioni</button>
       <button id="btnHelp" class="link"><i class="ico help"></i>Come funziona</button>
-      <button id="btnInfo" class="link"><i class="ico info"></i>Info</button>
+      <button id="btnInstall" class="link"><i class="ico plus"></i>Installa</button>
+      <button id="btnInfo" class="link"><i class="ico info"></i>Crediti e privacy</button>
     </footer>
   </div>
 
@@ -228,6 +236,7 @@
     <div class="seg two" id="rules">
       <button data-r="classic">Classica</button><button data-r="arcade">Arcade <small>super colpi</small></button>
     </div>
+    <button id="btnSupers" class="line wide mt" hidden>I tuoi super colpi <small id="supersSub"></small></button>
     <div class="label">Avversario</div>
     <div class="seg" id="levels">
       <button data-l="facile">Facile</button><button data-l="normale">Normale</button><button data-l="difficile">Difficile</button>
@@ -236,6 +245,24 @@
     <div id="courts" class="courts"></div>
     <button id="btnCpu" class="primary wide mt">Gioca <span class="arr">&rarr;</span></button>
     <button id="btnTrain" class="line wide mt">Allenamento <small id="bestTrain">bersagli, 60 secondi</small></button>
+  </div>
+
+  <div class="menu-panel wide" id="menuSuper" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Super colpi</h2>
+    <div id="superBody"></div>
+  </div>
+
+  <div class="menu-panel" id="menuApp" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Installa il gioco</h2>
+    <div id="appBody" class="appbody"></div>
+  </div>
+
+  <div class="menu-panel wide" id="menuDev" hidden>
+    <button class="back link" data-back>&larr; Indietro</button>
+    <h2>Sviluppatore</h2>
+    <div id="devBody"></div>
   </div>
 
   <div class="menu-panel roof" id="menuRoof" hidden>
@@ -273,7 +300,8 @@
   <div class="menu-panel wide" id="menuFeats" hidden>
     <button class="back link" data-back>&larr; Indietro</button>
     <h2>Imprese <small id="featCount"></small></h2>
-    <p class="small-t left">Ogni impresa sblocca un oggetto che non si può comprare. I rari si usano dal livello 6, gli epici dal 14, i leggendari dal 24, i mitici dal 35. Se finisci prima l'impresa, l'oggetto resta lì ad aspettarti.</p>
+    <div id="featHead"></div>
+    <div id="featTabs" class="tabs wrap"></div>
     <div id="featList"></div>
   </div>
 
@@ -283,6 +311,7 @@
     <button id="btnAccount" class="wide big account" hidden></button>
     <label class="namefield" id="nameRow"><span>Nome</span><input id="nameInput" maxlength="14" placeholder="Giocatore" autocomplete="nickname" spellcheck="false"></label>
     <div id="profileBody"></div>
+    <button id="btnDev" class="line wide mt" hidden>Strumenti sviluppatore</button>
   </div>
 
   <div class="menu-panel wide" id="menuOnline" hidden>
@@ -408,18 +437,17 @@
 
   <div class="menu-panel" id="menuInfo" hidden>
     <button class="back link" data-back>&larr; Indietro</button>
-    <h2>Info</h2>
+    <h2>Crediti e info</h2>
+    <a class="author" href="https://www.instagram.com/davisco8095" target="_blank" rel="noopener"><span class="mono">D</span><span><small>Ideato e creato da</small><b>Davisco</b><em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M17.5 6.5h.01"/></svg>@davisco8095</em></span></a>
     <div class="help">
       <p><b>Serpentara Smash</b> <span id="version"></span> — ping pong 3D neon ambientato nel quartiere Serpentara di Roma, con fisica reale di effetti, rimbalzi e rete.</p>
       <button id="btnFilm" class="line wide">Rivedi il filmato d'apertura</button>
-      <p>Si può installare come app: dal menu del browser scegli "Installa" o "Aggiungi a schermata Home". Funziona anche senza internet.</p>
       <div class="nosrv"><p><b>Privacy</b>: progressi e impostazioni restano su questo dispositivo, senza account. Da soli si gioca senza mandare niente a nessuno. Online il nome che hai scelto, il codice della stanza e i punteggi passano da un server che mette in contatto i giocatori, e la partita va dritta da un dispositivo all'altro: come in ogni gioco con collegamento diretto, i due dispositivi vedono l'indirizzo di rete l'uno dell'altro.</p></div>
       <div class="srvonly"><p><b>Privacy</b>: per giocare da soli non serve niente e non parte nessun dato. L'account è facoltativo e chiede solo un nome inventato.</p>
       <p>Sul server restano: il nome, l'impronta della tua chiave e dei dispositivi collegati (non la chiave vera), il tipo di dispositivo, i progressi del gioco, gli amici, i giocatori bloccati, le segnalazioni e le partite degli ultimi 90 giorni con il punteggio. Non chiediamo email, telefono, età o posizione, e non c'è pubblicità né tracciamento.</p>
       <p>L'indirizzo di rete serve a tenere aperto il collegamento e a contare le richieste troppo frequenti; il gioco non lo salva. Il server gira su Cloudflare, che lo tratta per far funzionare la rete. La partita passa dal server, quindi chi gioca con te non vede il tuo indirizzo. Solo con chi hai aggiunto agli amici può andare anche diretta, per avere meno ritardo: si disattiva dalle impostazioni.</p>
       <p>Puoi cancellare tutto quando vuoi da Profilo, Account, "Elimina l'account". Chi non entra per due anni viene cancellato da solo. Le copie di sicurezza di Cloudflare spariscono entro 30 giorni.</p></div>
-      <p><b>Ideato da</b> Davisco · Instagram <a href="https://www.instagram.com/davisco8095" target="_blank" rel="noopener">@davisco8095</a></p>
-      <p><b>Crediti</b>: grafica 3D con Three.js (licenza MIT). Caratteri Orbitron e Chakra Petch (SIL Open Font License 1.1). Suoni e musica generati dal gioco stesso.</p>
+      <p><b>Fatto con</b>: grafica 3D con Three.js (licenza MIT). Caratteri Orbitron e Chakra Petch (SIL Open Font License 1.1). Suoni e musica generati dal gioco stesso.</p>
       <p><b>Mappa</b>: dati cartografici © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (Open Database License). Terreno: TINITALY/1.1 DEM, INGV, Tarquini e altri (2023), <a href="https://doi.org/10.13127/tinitaly/1.1" target="_blank" rel="noopener">doi:10.13127/tinitaly/1.1</a>, licenza CC BY 4.0 (quote ricampionate e modificate). Elaborazione: progetto Serpentara 3D. <b>Album</b>: notizie sugli artisti dalle voci di Wikipedia in italiano (CC BY-SA 4.0), riassunte.</p>
     </div>
   </div>
@@ -445,9 +473,12 @@
     <p id="endText"></p>
     <div id="endNote" class="note"></div>
     <div id="endRewards" hidden></div>
+    <div id="endApp" hidden></div>
+    <details id="endMore"><summary>Statistiche</summary><div id="endStats"></div></details>
+    <div class="endact">
     <button id="btnAgain" class="primary">Rivincita</button>
     <div class="row tight"><button id="btnShare" class="line" hidden>Sfida un amico</button><button id="btnWho" class="line" hidden></button><button id="btnMenu" class="ghost">Menu</button></div>
-    <details id="endMore"><summary>Statistiche</summary><div id="endStats"></div></details>
+    </div>
   </div>
 </div>
 

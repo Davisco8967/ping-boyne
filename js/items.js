@@ -10,23 +10,27 @@
 //   Fanno eccezione le racchette dei campioni, che seguono l'ordine della mappa.
 // - forms = vittorie con la racchetta in mano per la forma II e la forma III.
 export const RARITY = {
+  // fuori scala: si riceve solo in regalo da chi ha fatto il gioco
+  autore: { id: 'autore', name: 'D\'autore', col: '#fff1c4', aura: 1000, lv: 1, forms: [1, 5] },
   comune: { id: 'comune', name: 'Comune', col: '#a9b4d6', aura: 10, lv: 1, forms: [4, 12] },
   rara: { id: 'rara', name: 'Rara', col: '#38d9ff', aura: 30, lv: 6, forms: [8, 22] },
   epica: { id: 'epica', name: 'Epica', col: '#c26bff', aura: 90, lv: 14, forms: [12, 35] },
   leggendaria: { id: 'leggendaria', name: 'Leggendaria', col: '#ffc53d', aura: 250, lv: 24, forms: [18, 50] },
   mitica: { id: 'mitica', name: 'Mitica', col: '#ff3d6e', aura: 700, lv: 35, forms: [25, 75] },
 };
-export const RK = { c: 'comune', r: 'rara', e: 'epica', l: 'leggendaria', m: 'mitica' };
+export const RK = { a: 'autore', c: 'comune', r: 'rara', e: 'epica', l: 'leggendaria', m: 'mitica' };
 
 // ------------------------------------------------------------------ oggetti
 // Come si ottengono: free (di serie), champ (campione battuto), price
-// (gettoni), series (album completato), feat (impresa compiuta).
+// (gettoni), series (album completato), feat (impresa compiuta), gift (solo in
+// regalo dall'autore, dal pannello: il server toglie quelli non regalati).
 export const KINDS = [
   { id: 'skin', name: 'Racchette', one: 'Racchetta' }, { id: 'aura', name: 'Aure', one: 'Aura' }, { id: 'trail', name: 'Scie', one: 'Scia' }, { id: 'ball', name: 'Palline', one: 'Pallina' },
   { id: 'table', name: 'Tavoli', one: 'Tavolo' }, { id: 'joy', name: 'Esultanze', one: 'Esultanza' }, { id: 'title', name: 'Titoli', one: 'Titolo' },
 ];
 const I = (id, name, r, how, text = '') => ({ id, name, r: RK[r], v: id.split(':')[1], text, ...how });
 export const ITEMS = [
+  I('skin:firma', 'Firma d\'autore', 'a', { gift: true }, 'Inchiostro d\'oro che si scrive da solo, sempre diverso. Non si vince e non si compra: la regala soltanto chi ha fatto il gioco.'),
   I('skin:base', 'Fiamma', 'c', { free: true }, 'La gomma rossa classica, quella con cui cominciano tutti.'),
   I('skin:s1', 'Serpentara 1', 'c', { price: 180 }, 'Magenta, come la parte in collina sulla mappa.'),
   I('skin:s2', 'Serpentara 2', 'c', { price: 220 }, 'Ciano, come la parte in piano sulla mappa.'),
@@ -46,6 +50,9 @@ export const ITEMS = [
   I('skin:vipera', 'Corazza', 'l', { feat: 'palS1' }, 'Placche esagonali con la luce che corre nelle fessure, e punte su tutto il bordo.'),
   I('skin:notte', 'Notte d\'agosto', 'l', { feat: 'stars27' }, 'Un cielo pieno di stelle che gira lentamente.'),
   I('skin:oro', 'Oro zecchino', 'l', { feat: 'cup3' }, 'Oro liquido con una corona di raggi.'),
+  I('skin:bobina', 'Bobina', 'l', { feat: 'sup9' }, 'Scariche elettriche che partono dal centro e cercano il bordo.'),
+  I('skin:talli', 'Ultimo piano', 'l', { feat: 's170' }, 'La facciata di Via Virgilio Talli 170 di notte: le finestre si accendono piano dopo piano, fino al tetto d\'oro.'),
+  I('skin:platino', 'Platino', 'm', { feat: 'tutte' }, 'Metallo liquido che riflette tutto. Ce l\'ha solo chi ha finito ogni impresa.'),
   I('skin:basilisco', 'Reattore', 'm', { feat: 'viktor0' }, 'Tre anelli che girano attorno a un nucleo acceso. Ogni tanto scarica.'),
   I('skin:zero', 'Punto zero', 'm', { feat: 'palAll' }, 'Un buco nero che piega la luce tutto intorno.'),
   I('aura:base', 'Nessuna', 'c', { free: true }, 'Solo la racchetta, senza niente attorno.'),
@@ -82,6 +89,15 @@ export const ITEMS = [
   I('title:compagnia', 'In compagnia', 'c', { feat: 'on1', v: 'In compagnia' }, 'Per chi ha vinto la prima partita online.'), I('title:volto', 'Volto noto', 'r', { feat: 'on25', v: 'Volto noto' }, 'Per chi online ha già vinto 25 partite.'),
   I('title:re', 'Re del tavolo', 'e', { feat: 'king1', v: 'Re del tavolo' }, 'Per chi ha tenuto il tavolo contro almeno tre amici.'), I('table:derby', 'Derby', 'e', { feat: 'derby5' }, 'Metà magenta e metà ciano, con la linea di confine in mezzo.'),
   I('title:coppa', 'Coppa tra amici', 'l', { feat: 'fcup', v: 'Coppa tra amici' }, 'Per chi ha vinto un torneo con almeno sei persone.'),
+  I('title:firma', 'Invitato dell\'autore', 'a', { gift: true, v: 'Invitato dell\'autore' }, 'Un titolo che dà solo chi ha fatto il gioco.'),
+  I('title:carico', 'Carico', 'c', { feat: 'sup1', v: 'Carico' }, 'Per chi ha chiuso un punto con un super colpo.'), I('title:tris', 'Tre su tre', 'r', { feat: 'sup3', v: 'Tre su tre' }, 'Per chi ha usato tutti i suoi super colpi in una partita.'),
+  I('title:battuta', 'Battuta pesante', 'e', { feat: 'supA', v: 'Battuta pesante' }, 'Per chi ha fatto un ace con un super colpo.'),
+  I('title:mese', 'Tutti i giorni', 'e', { feat: 'days30', v: 'Tutti i giorni' }, 'Per chi ha giocato la sfida del giorno trenta volte.'), I('title:cento', 'Cento giorni', 'l', { feat: 'days100', v: 'Cento giorni' }, 'Per chi ha giocato la sfida del giorno cento volte.'),
+  I('title:rastrelliera', 'Rastrelliera', 'l', { feat: 'forme', v: 'Rastrelliera' }, 'Per chi ha portato dieci racchette alla forma III.'),
+  I('title:oro', 'Medaglia d\'oro', 'l', { feat: 'medOro', v: 'Medaglia d\'oro' }, 'Per chi ha tutte le medaglie almeno d\'oro.'), I('title:diamante', 'Diamante', 'm', { feat: 'medMax', v: 'Diamante' }, 'Per chi ha portato ogni medaglia al massimo.'),
+  I('title:piccole', 'Ore piccole', 'r', { feat: 'notte', v: 'Ore piccole' }, 'Per chi vince quando gli altri dormono.'), I('title:rete', 'Tutto calcolato', 'r', { feat: 'rete', v: 'Tutto calcolato' }, 'Per chi ha avuto una mano dalla rete.'),
+  I('title:coda', 'Fino ai titoli', 'c', { feat: 'film', v: 'Fino ai titoli' }, 'Per chi ha visto tutto il filmato.'), I('title:piuma', 'Piuma', 'e', { feat: 'piuma', v: 'Piuma' }, 'Per chi chiude i punti con una smorzata.'),
+  I('title:duro', 'Duro a morire', 'e', { feat: 'lunga', v: 'Duro a morire' }, 'Per chi ha vinto una partita infinita.'), I('title:trasloco', 'Nuovo vicino', 'e', { feat: 'trasloco', v: 'Nuovo vicino' }, 'Per chi ha cambiato casa ed è ripartito.'),
   I('title:perfetto', 'Senza macchia', 'm', { feat: 'stars54', v: 'Senza macchia' }, 'Per chi ha preso tutte le 54 stelle.'),
 ];
 

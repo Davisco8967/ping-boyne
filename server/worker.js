@@ -45,7 +45,7 @@ async function route(req, env, url, p) {
   // L'indirizzo di rete serve solo a contare le richieste: diventa subito
   // un'impronta che cambia ogni giorno e resta in memoria per pochi minuti.
   const ip = (await hash(`${Math.floor(Date.now() / 864e5)}|${env.ADMIN_KEY || 'serpentara'}|${net(req.headers.get('CF-Connecting-IP') || '')}`)).slice(0, 16);
-  const pass = (o) => { const h = new Headers(req.headers); for (const k of ['x-ip', 'x-uid', 'x-name', 'x-code', 'x-new', 'x-admin']) h.delete(k); for (const [k, v] of Object.entries(o)) h.set(k, v); return new Request(req, { headers: h }); };
+  const pass = (o) => { const h = new Headers(req.headers); for (const k of ['x-ip', 'x-uid', 'x-name', 'x-own', 'x-code', 'x-new', 'x-admin']) h.delete(k); for (const [k, v] of Object.entries(o)) h.set(k, v); return new Request(req, { headers: h }); };
   if (p === '/admin') {
     // esegue solo lo script di questa pagina, riconosciuto da un numero che cambia ogni volta
     const n = token();
@@ -66,7 +66,7 @@ async function route(req, env, url, p) {
     const code = p.slice(3).toUpperCase();
     if (p.startsWith('/t/')) return CODE.test(code) ? env.TAVOLO.get(env.TAVOLO.idFromName(code), WEUR).fetch(pass({})) : refuse(4004, 'codice');
     const u = await hub.pass(wsSecret(req)); if (!u) return refuse(4003, 'scollegato'); if (u.ban) return refuse(4005, 'sospeso');
-    const h = { 'x-uid': u.uid, 'x-name': encodeURIComponent(u.name) };
+    const h = { 'x-uid': u.uid, 'x-name': encodeURIComponent(u.name), 'x-own': u.own ? '1' : '0' };
     if (code !== 'NUOVA') return CODE.test(code) ? env.STANZA.get(env.STANZA.idFromName(code), WEUR).fetch(pass({ ...h, 'x-code': code })) : refuse(4004, 'codice');
     for (let i = 0; i < 6; i++) { const c = letters(5), r = await env.STANZA.get(env.STANZA.idFromName(c), WEUR).fetch(pass({ ...h, 'x-code': c, 'x-new': '1' })); if (r.status !== 409) return r; }
     return refuse(4009, 'pieno');

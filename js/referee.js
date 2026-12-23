@@ -11,7 +11,7 @@
 //   pt   "lo scambio è finito" (lo dice chi doveva rispondere)
 //   late "l'altro non risponde": vale solo se il tempo è davvero passato
 //   ask  "rimandami lo stato"
-//   arm  super colpo pronto (Arcade)
+//   arm  super colpo pronto (Arcade): k = quale, vuoto per ripensarci
 // Gli eventi sono numerati (n). Quando un colpo viene rifiutato tutti ricevono
 // "sync", lo stato vero, e l'epoca (e) aumenta: i messaggi che viaggiavano
 // ancora sul collegamento diretto con l'epoca di prima non valgono più.
@@ -21,8 +21,8 @@
 // stato è un oggetto semplice (dump/restore).
 
 import * as P from './physics.js';
-import { humanShot, humanServe, makeServe, makeShot, perfectHit, superShot } from './shots.js';
-import { REACH, WIN, serverFor, isOver, hitEnergy, pointEnergy, isAce } from './rules.js';
+import { humanShot, humanServe, makeServe, makeShot, perfectHit, superShot, superServe, superKind } from './shots.js';
+import { REACH, WIN, CHARGES, serverFor, isOver, hitEnergy, pointEnergy, isAce } from './rules.js';
 
 const fin = Number.isFinite;
 const nums = (a, n) => Array.isArray(a) && a.length === n && a.every(fin);
@@ -40,7 +40,7 @@ export class Referee {
   // nuova partita: g = numero (0, 1, 2… rivincite), first = chi serve per primo
   start(g, first, t = 0) {
     this.S = { g, ep: this.S ? this.S.ep : 0, first, score: g ? [0, 0] : this.conf.s0.slice(), seq: 0, phase: 'serve', since: t, r: null, b: null, k: 0, h: null, log: [],
-      en: [0, 0], armed: [false, false], hits: 0, over: false, w: -1, skip: [0, 0], lets: [0, 0], long: 0,
+      en: [0, 0], armed: ['', ''], hits: 0, over: false, w: -1, skip: [0, 0], lets: [0, 0], long: 0,
       st: [0, 1].map(() => ({ n: 0, perf: 0, off: 0, off2: 0, same: 0, sameMax: 0, last: '', legs: 0, sim: 0, real: 0, bad: 0, rally: 0, top: 0, smash: 0, ace: 0 })) };
     this.wait = {};
   }
@@ -59,7 +59,11 @@ export class Referee {
   on(p, m, t) {
     const S = this.S; if (S.over || !m) return [];
     P.setEnv(this.conf.env);                 // le regole della casa: più partite convivono nello stesso server
-    if (m.t === 'arm') { if (!this.conf.arcade || S.en[p] < 1 || S.armed[p]) return []; S.armed[p] = true; return [{ to: 1 - p, m: { t: 'arm' } }]; }
+    if (m.t === 'arm') {
+      // l'altro vede solo che la racchetta è carica, non quale colpo arriverà
+      const k = m.k === undefined ? 'auto' : superKind(m.k), was = !!S.armed[p];
+      if (!this.conf.arcade || S.en[p] < 1) return []; S.armed[p] = k; return was === !!k ? [] : [{ to: 1 - p, m: { t: 'arm', on: !!k } }];
+    }
     if (m.t === 'late') return this.late(p, t);
     if (m.t === 'ask') return [{ to: p, m: this.sync(t) }];
     if ((m.t !== 'hit' && m.t !== 'pt') || !Number.isInteger(m.n) || m.n < 1 || (m.g | 0) !== S.g) return [];
@@ -103,7 +107,7 @@ export class Referee {
       if (S.phase !== 'serve' || p !== this.server) return 'turno';
       if (S.score[0] + S.score[1] > this.conf.s0[0] + this.conf.s0[1] && t - S.since < 900) return 'turno';
       if (m.st !== null && !nums(m.st, 2)) return 'dati';
-      res = humanServe(pad, m.st && { x: m.st[0], y: m.st[1] }, p); nb = makeServe(pad, p, res.o);
+      res = S.armed[p] ? superServe(pad, m.st && { x: m.st[0], y: m.st[1] }, p, S.armed[p]) : humanServe(pad, m.st && { x: m.st[0], y: m.st[1] }, p); nb = makeServe(pad, p, res.o);
     } else {
       const r = S.r;
       if (S.phase !== 'rally' || r.hitter === p) return 'turno';
@@ -114,7 +118,7 @@ export class Referee {
       if (r.bounces[p] !== 1) return 'rimbalzo';
       if (b.vz * P.dirOf(p) > 0.5 || b.y < P.TABLE.FLOOR + 0.119 || b.y > 1.301) return 'fuori portata';
       if (Math.abs(m.off) > REACH + 1e-6 || Math.abs(b.x - m.off - pad.x) > SWEEP || Math.abs(b.z - pad.z) > SWEEP) return 'fuori portata';
-      if (S.armed[p]) res = superShot(b, sw, p);
+      if (S.armed[p]) res = superShot(b, sw, p, S.armed[p]);
       else res = humanShot(b, { x: pad.x, hitOff: m.off }, sw, p, { apex: r.apex, perfect: perfectHit(b, pad, sw) });
       nb = makeShot(b, p, res.o, res.dvy);
     }
@@ -125,7 +129,7 @@ export class Referee {
   }
 
   apply(p, m, res, serve, t, pad, sw) {
-    const S = this.S, st = S.st[p], sp = res.sp || '', b = P.unpackBall(m.b);
+    const S = this.S, st = S.st[p], sp = res.sp || '', b = P.unpackBall(m.b); b.sp = sp; b.trk = 0; b.z0 = b.z;
     if (!serve) {
       // statistiche per riconoscere chi non gioca con le sue mani
       st.legs++; st.sim += S.k * P.DT / (P.TIME_SCALE * P.ENV.ts) * 1000; st.real += Math.min(8000, t - S.since);
@@ -135,14 +139,14 @@ export class Referee {
     }
     st.top = Math.max(st.top, Math.hypot(b.vx, b.vy, b.vz) * 3.6);
     S.hits = serve ? 1 : S.hits + 1; S.skip[p] = 0;
-    if (sp) { S.en[p] = 0; S.armed[p] = false; }
+    if (sp) { S.en[p] = Math.max(0, S.en[p] - 1); S.armed[p] = ''; }
     for (const v of hitEnergy(res.label, serve, S.hits)) this.gain(p, v);
     S.b = b; S.k = 0; S.phase = 'rally'; S.since = t;
-    S.r = { hitter: p, serve, stage: 0, bounces: [0, 0], net: false, done: null, apex: serve ? -1 : P.apexAfterBounce(b, 1 - p) };
+    S.r = { hitter: p, serve, stage: 0, bounces: [0, 0], net: false, done: null, apex: serve || sp ? -1 : P.apexAfterBounce(b, 1 - p) };
     this.log(p);
     S.h = { t: 'hit', p, n: S.seq, g: S.g, e: S.ep, ts: fin(m.ts) ? m.ts : undefined, b: m.b, pad: m.pad, s: serve ? 1 : 0, lb: res.label || '', sp };
   }
-  gain(p, v) { const S = this.S; if (this.conf.arcade && !S.armed[p]) S.en[p] = Math.min(1, S.en[p] + v); }
+  gain(p, v) { const S = this.S; if (this.conf.arcade) S.en[p] = Math.min(CHARGES, S.en[p] + v); }
 
   // porta la palla al passo k; false se lo scambio finisce prima
   run(k) {

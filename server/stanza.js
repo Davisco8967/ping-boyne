@@ -9,14 +9,16 @@ import * as Party from '../js/party.js';
 import { PLACES } from '../js/places.js';
 import { palazzoById, LAWS } from '../js/palazzi.js';
 import { ITEMS, LEVELS } from '../js/items.js';
+import { ONLY } from './regali.js';
 import { obj, int, str, pick, Limits, wsSecret, refuse, say, read, heartbeat, alive, letters, token, PROTO } from './util.js';
 
 const GONE = 30000, WAIT = 5000, NEXT = 10000, RACE = 125000, CHECK = 25000;
 // titoli: solo quelli del gioco, mai testi scritti a mano
 const TITLES = new Set([...ITEMS.filter((i) => i.id.startsWith('title:') && i.v).map((i) => i.v), ...LEVELS.map((l) => l[1])]);
-function person(p) {
+const RARE = new Set(ITEMS.filter((i) => i.gift && i.v).map((i) => i.v));
+function person(p, own) {
   p = obj(p);
-  return { skin: str(p.skin, 24), aura: str(p.aura, 24), form: int(p.form, 1, 3), lv: int(p.lv, 1, 99), title: TITLES.has(p.title) ? p.title : '', zona: p.zona === 'S1' || p.zona === 'S2' ? p.zona : '', base: palazzoById(p.base) ? p.base : '', law: pick(LAWS, p.law) ? p.law : '', dec: str(p.dec, 100).replace(/[^a-z,]/g, '') };
+  return { skin: ONLY.has('skin:' + p.skin) && !own ? 'base' : str(p.skin, 24), aura: str(p.aura, 24), form: int(p.form, 1, 3), lv: int(p.lv, 1, 99), title: TITLES.has(p.title) && (own || !RARE.has(p.title)) ? p.title : '', zona: p.zona === 'S1' || p.zona === 'S2' ? p.zona : '', base: palazzoById(p.base) ? p.base : '', law: pick(LAWS, p.law) ? p.law : '', dec: str(p.dec, 100).replace(/[^a-z,]/g, '') };
 }
 
 export class Stanza extends DurableObject {
@@ -30,15 +32,15 @@ export class Stanza extends DurableObject {
 
   // Richiesta già riconosciuta da worker.js: x-uid e x-name sono veri.
   async fetch(req) {
-    const uid = req.headers.get('x-uid'), name = decodeURIComponent(req.headers.get('x-name') || ''), code = req.headers.get('x-code'), fresh = req.headers.get('x-new') === '1';
+    const own = req.headers.get('x-own') === '1', uid = req.headers.get('x-uid'), name = decodeURIComponent(req.headers.get('x-name') || ''), code = req.headers.get('x-code'), fresh = req.headers.get('x-new') === '1';
     if (fresh && this.S) return new Response('occupata', { status: 409 });
     if (!this.S && !fresh) return refuse(4004, 'non trovata');
     if (!this.S) { this.code = code; this.P = {}; this.out = []; this.key = null; this.S = { n: 1, boss: uid, phase: 'lobby', mode: 'duel', opt: { court: 'caso', arcade: false, win: 0 }, order: [], g: null, ends: 0 }; }
     if (this.out.includes(uid)) return refuse(4006, 'allontanato');
     if (!this.S.order.includes(uid) && this.S.order.length >= Party.MAX) return refuse(4009, 'piena');
     for (const w of this.socks(uid)) { w.serializeAttachment({}); w.close(4001, 'altrove'); }
-    const [client, server] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(server); server.serializeAttachment({ u: uid, n: name });
-    this.P[uid] = { p: person((this.P[uid] || {}).p), name, on: false, off: Date.now() };
+    const [client, server] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(server); server.serializeAttachment({ u: uid, n: name, w: own });
+    this.P[uid] = { p: person((this.P[uid] || {}).p, own), own, name, on: false, off: Date.now() };
     return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': 'ss1' } });
   }
 
@@ -57,11 +59,11 @@ export class Stanza extends DurableObject {
     if (!this.lim.ok(id, 60, 10000)) { ws.close(4008, 'troppi messaggi'); return; }
     if (m.t === 'entra') {
       if (m.v !== PROTO) { ws.close(4010, 'versione'); return; }
-      this.P[id] = { p: person(m.p), name: a.n, on: true, off: 0 };
+      this.P[id] = { p: person(m.p, a.w), own: !!a.w, name: a.n, on: true, off: 0 };
       if (!S.order.includes(id)) { if (S.order.length >= Party.MAX) { ws.close(4009, 'piena'); return; } S.order.push(id); if (S.g && !S.g.end) Party.enter(S.g, id, this.P[id].p); }
       S.n++; await this.push(); await this.alarmSoon();
     } else if (!S.order.includes(id)) return;
-    else if (m.t === 'io') { this.P[id].p = person(m.p); S.n++; await this.push(); }
+    else if (m.t === 'io') { this.P[id].p = person(m.p, a.w); S.n++; await this.push(); }
     else if (m.t === 'gara') { const g = this.match; if (g && g.race && g.n === m.n && S.phase === 'play' && S.g.pts[id] !== undefined) { const top = (PLACES[g.i].game.stars[2] || 100) * 4, r = this.race[id] || { v: 0 }; if (!r.done) { this.race[id] = { v: int(m.v, 0, top), done: !!m.done }; for (const w of this.socks()) say(w, { t: 'gara', n: g.n, race: this.race }); await this.judge(); } } }
     else if (m.t === 'emo') { for (const w of this.socks()) if (w !== ws) say(w, { t: 'emo', u: id, e: int(m.e, 0, 9) }); }
     else if (m.t === 'ciao') { ws.serializeAttachment({}); ws.close(1000, 'ciao'); await this.remove(id); }
@@ -99,7 +101,7 @@ export class Stanza extends DurableObject {
     const A = this.P[m.a], B = this.P[m.b]; if (!A || !B) return;
     // collegamento diretto (i dispositivi si vedono l'indirizzo di rete): solo se sono già amici
     const rtc = await this.hub().isFriend(m.a, m.b).catch(() => false);
-    await this.env.TAVOLO.get(this.env.TAVOLO.idFromName(m.code), { locationHint: 'weur' }).setup({ code: m.code, kind: 'stanza', ranked: false, pub: false, rtc, arcade: !!m.arcade, win: m.win, s0: m.s0 || [0, 0], court: { ...c, rule }, seats: k, players: [[m.a, A], [m.b, B]].map(([uid, q]) => ({ uid, name: q.name, rating: 0 })), room: { code: this.code, n: m.n } });
+    await this.env.TAVOLO.get(this.env.TAVOLO.idFromName(m.code), { locationHint: 'weur' }).setup({ code: m.code, kind: 'stanza', ranked: false, pub: false, rtc, arcade: !!m.arcade, win: m.win, s0: m.s0 || [0, 0], court: { ...c, rule }, seats: k, players: [[m.a, A], [m.b, B]].map(([uid, q]) => ({ uid, name: q.name, rating: 0, own: !!q.own })), room: { code: this.code, n: m.n } });
     this.key = { n: m.n, k }; S.n++; await this.push();
   }
   // risultato dal tavolo (w vuoto: nessuno dei due si è presentato)

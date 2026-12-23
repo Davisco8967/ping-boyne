@@ -13,7 +13,9 @@ export function isOver(score, win = WIN) {
   return Math.max(score[0], score[1]) >= win && Math.abs(score[0] - score[1]) >= 2;
 }
 
-// Modalità Arcade: l'energia si carica giocando bene; piena = super colpo.
+// Modalità Arcade: l'energia si carica giocando bene. Ogni super colpo costa una
+// carica e se ne possono tenere da parte due.
+export const CHARGES = 2;
 export const ENERGY = { point: 0.22, rally: 0.03, spin: 0.05, smash: 0.1, ace: 0.15, perfect: 0.08 };
 const SPIN_LABELS = { 'Tiro a giro': 1, 'Controtopspin': 1, 'Taglio laterale': 1, 'Effetto laterale': 1 };
 // energia guadagnata con un colpo, un pezzo alla volta e sempre nello stesso

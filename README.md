@@ -55,11 +55,14 @@ stanno nel profilo) e, per chi ha un account, anche sul server. I dati rovinati 
 all'avvio.
 
 - **Livello** da esperienza e **gettoni**: si guadagnano solo giocando. Nessun acquisto e
-  nessuna estrazione: i 78 oggetti della **Collezione** (racchette, aure, scie, palline, tavoli,
+  nessuna estrazione: i 97 oggetti della **Collezione** (racchette, aure, scie, palline, tavoli,
   esultanze, titoli) hanno un prezzo fisso o una condizione dichiarata.
 - **Rarità progressive**: comune, rara (dal livello 6), epica (14), leggendaria (24), mitica (35).
-  Una racchetta nuova è spenta e si accende vincendo con lei (forme I, II, III).
-- **Imprese**: 40 obiettivi, ognuno sblocca un oggetto che non si compra.
+  Una racchetta nuova è spenta e si accende vincendo con lei (forme I, II, III). Due oggetti di rarità
+  *d'autore* esistono solo se li regala chi gestisce il gioco, dal pannello.
+- **Imprese**: 57 obiettivi, ognuno sblocca un oggetto che non si compra; sei sono segrete.
+- **Medaglie** (`js/medals.js`): 15 conteggi di tutto quello che si fa, da sempre, in cinque gradi
+  dal bronzo al diamante.
 - **Album** (`js/album.js`): 14 luoghi, 10 palazzi, 16 voci, 16 attori. Luoghi e palazzi dal
   registro della mappa; date e notizie sugli artisti verificate sulle voci di Wikipedia in
   italiano. Ogni serie completa sblocca un oggetto.
@@ -78,13 +81,15 @@ compare un avviso e tutto riparte da solo; dopo 6 secondi c'è il pulsante per r
 ## Modalità
 
 - **Classica**: ping pong vero, a 11 punti.
-- **Arcade**: come la classica, più la barra **SUPER** che si carica giocando bene (punti
-  vinti, scambi lunghi, schiacciate, colpi con effetto). Piena, si arma con **E**,
-  **Shift**, il tasto destro del mouse o il pulsante SUPER sul telefono; il colpo dopo è
-  speciale e il gesto sceglie quale:
-  - avanti: **Fulmine**, oltre 100 km/h, radente;
-  - di lato: **Boomerang**, parte verso l'esterno e rientra con una curva enorme;
-  - indietro: **Fantasma**, taglio lento che diventa quasi invisibile dopo la rete.
+- **Arcade**: come la classica, più i **super colpi** (`js/shots.js`, `js/superui.js`). Giocando bene
+  (punti vinti, scambi lunghi, schiacciate, colpi con effetto) ci si carica; ogni super costa una
+  carica e se ne possono tenere due. Ce ne sono nove, che si aprono salendo di livello, e se ne portano
+  tre in partita: tasti **Q**, **E**, **R**, tasto destro per scorrerli, oppure le caselle sul telefono.
+  Valgono nello scambio e in battuta, e il gesto decide dove vanno:
+  - in volo: **Fulmine** (oltre 100 km/h, radente), **Boomerang** (curva enorme), **Fantasma** (quasi
+    invisibile dopo la rete), **Zig zag** (cambia direzione più volte), **Miraggio** (tre palle, una vera);
+  - al rimbalzo: **Frenata** (si ferma), **Turbo** (riparte), **Gancio** (scarta di lato), **Meteora**
+    (pesante: chi la prende risponde alto e piano).
 - **Carriera**: nove campioni controllati dal computer, uno per luogo della mappa, ognuno con
   un suo stile (Matteo Coluzzi il primo, Natalia che rimanda tutto, Sara degli angoli, Elia
   degli effetti, Bruno il cannone, Nico "il treno", Gabriele delle smorzate, Dario di rimessa,
@@ -100,7 +105,9 @@ compare un avviso e tutto riparte da solo; dopo 6 secondi c'è il pulsante per r
 - **Come funziona**: guida a colpi, modalità e premi, con i pulsanti per provarli.
 - **Il tuo tetto** (`js/roof.js`, `js/decor.js`): il palazzo scelto come casa è un campo da
   arredare con 10 pezzi, con una regola della casa a scelta. La **serata sul tetto** è una serie di
-  ospiti sempre più forti a 3 punti; si può anche invitare qualcuno in una stanza su quel tetto.
+  ospiti sempre più forti a 3 punti; si può anche invitare qualcuno in una stanza su quel tetto. Si può
+  cambiare casa: in un palazzo già conquistato, oppure ricominciando la conquista da un altro punto
+  (si tiene tutto il resto; i palazzi ripresi danno metà dei gettoni).
 - **Allenamento**: 60 secondi di bersagli, con il record.
 
 **Colpo perfetto**: palla presa al centro della racchetta, nel punto più alto del
@@ -403,6 +410,9 @@ link d'invito.
   prima volta (non per chi entra in una stanza o rientra in partita) e si rivede da Info
 - `js/net.js`, `js/mqtt.js`: collegamento online (MQTT + WebRTC), partita rapida, lista
   partite, trasmissione per gli spettatori, rientro, ricollegamento automatico
+- `js/app.js`: schermo intero, installazione (Android, iPhone, computer) e avviso "Altro sotto" nelle
+  pagine più lunghe dello schermo
+- `js/dev.js`: strumenti per le prove, visibili solo agli account segnati come sviluppatori dal pannello
 - `js/party.js`, `js/room.js`, `js/roomui.js`: stanze e modalità di gruppo
 - `js/server.js`: indirizzo del server del gioco (vuoto = server pubblici)
 - `js/online.js`: collegamento con il server: partite, stanze, inviti, partita rapida

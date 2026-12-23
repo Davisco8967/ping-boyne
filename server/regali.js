@@ -12,8 +12,11 @@ const MIN = 6e4, DAY = 864e5;
 export const MAX_TOK = 50000, MAX_ITEMS = 12;
 const ONE = Object.fromEntries(KINDS.map((k) => [k.id, k.one]));
 // tutto quello che si può regalare: id → nome, tipo, rarità
-export const GIFTS = new Map([...ITEMS.filter((i) => !i.free).map((i) => [i.id, { id: i.id, name: i.name, kind: ONE[i.id.split(':')[0]], r: RARITY[i.r].name, col: RARITY[i.r].col }]),
+export const GIFTS = new Map([...ITEMS.filter((i) => !i.free).map((i) => [i.id, { id: i.id, name: i.name, kind: ONE[i.id.split(':')[0]], r: RARITY[i.r].name, col: RARITY[i.r].col, only: !!i.gift }]),
   ...DECOR.filter((d) => !d.free).map((d) => ['decor:' + d.id, { id: 'decor:' + d.id, name: d.name, kind: 'Arredo del tetto', r: '', col: '#a9b4d6' }])]);
+
+// esistono solo se li regala l'autore
+export const ONLY = new Set(ITEMS.filter((i) => i.gift).map((i) => i.id));
 
 export const TABLES = `
   CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, lot TEXT NOT NULL, tokens INTEGER NOT NULL, items TEXT NOT NULL, note TEXT NOT NULL, max INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, exp INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);

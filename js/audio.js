@@ -23,7 +23,9 @@ export function initAudio() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    ctx = new AC({ latencyHint: 'interactive' });
+    // un margine appena più largo del minimo: con quello minimo basta che il telefono
+    // sia impegnato con la grafica un attimo e l'audio gracchia
+    const phone = matchMedia('(pointer: coarse)').matches; ctx = new AC({ latencyHint: phone ? 0.04 : 0.022 });
     comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.2;
     master = ctx.createGain(); master.gain.value = muted ? 0 : 1;
@@ -33,7 +35,7 @@ export function initAudio() {
     musicBus = ctx.createGain(); musicBus.gain.value = vol.music * 1.5; musicBus.connect(master);
     // riverbero del palazzetto: risposta all'impulso sintetica (rumore che si spegne)
     const rev = ctx.createConvolver();
-    rev.buffer = impulse(1.9, 2.6);
+    rev.buffer = phone ? impulse(1.0, 2.2) : impulse(1.5, 2.4);      // il riverbero è la parte che pesa di più
     revIn = ctx.createGain(); revIn.gain.value = 0.9;
     const revOut = ctx.createGain(); revOut.gain.value = 0.55;
     const revLp = ctx.createBiquadFilter(); revLp.type = 'lowpass'; revLp.frequency.value = 5200;
@@ -209,12 +211,15 @@ function playBuf(buf, { gain = 1, rate = 1, x = 0, z = null, rev = 0.25, bus = s
   out.connect(bus);
   const send = ctx.createGain(); send.gain.value = rev + dist * 0.35;
   out.connect(send); send.connect(revIn);
+  src.onended = () => { src.disconnect(); g.disconnect(); if (out !== g) out.disconnect(); send.disconnect(); };
   src.start(t);
 }
 
 const pick = (name) => { const b = banks[name]; return b ? b[(Math.random() * b.length) | 0] : null; };
 
 // Suoni di gioco. d = { x, z, spin, sp } facoltativo.
+// super colpi: altezza della scarica e del colpo basso, uno diverso per ognuno
+const SUP = { bolt: [1, 1.4], boom: [0.72, 1.1], ghost: [1.8, 1.7], zig: [1.45, 1.2], stop: [0.62, 0.9], turbo: [1.2, 1.6], hook: [0.9, 1.25], mir: [2.1, 1.5], met: [0.5, 0.7] };
 export function play(type, v = 1, d = {}) {
   if (!ctx || muted) return;
   const pos = { x: d.x || 0, z: d.z !== undefined ? d.z : null };
@@ -234,8 +239,16 @@ export function play(type, v = 1, d = {}) {
       break;
     case 'super':
       playBuf(pick('hit'), { ...pos, gain: 1, rate: 0.9 });
-      playBuf(pick('zap'), { ...pos, gain: 0.55, rev: 0.4 });
-      playBuf(pick('boom'), { ...pos, gain: 0.6, rate: 1.4, rev: 0.4 });
+      playBuf(pick('zap'), { ...pos, gain: 0.55, rev: 0.4, rate: (SUP[d.kind] || SUP.bolt)[0] });
+      playBuf(pick('boom'), { ...pos, gain: 0.6, rate: (SUP[d.kind] || SUP.bolt)[1], rev: 0.4 });
+      if (d.kind === 'boom' || d.kind === 'zig') playBuf(pick('swish'), { ...pos, gain: 0.5, rate: 0.75, rev: 0.3 });
+      break;
+    // il trucco che scatta al rimbalzo
+    case 'trick':
+      if (d.kind === 'met') playBuf(pick('boom'), { ...pos, gain: 1, rate: 0.8, rev: 0.5 });
+      else if (d.kind === 'stop') playBuf(pick('edge'), { ...pos, gain: 0.8, rate: 0.6, rev: 0.4 });
+      else if (d.kind === 'mir') playBuf(pick('zap'), { ...pos, gain: 0.35, rate: 2.2, rev: 0.6 });
+      else { playBuf(pick('swish'), { ...pos, gain: 0.8, rate: 1.25, rev: 0.25 }); playBuf(pick('zap'), { ...pos, gain: 0.3, rate: 1.7 }); }
       break;
     case 'table': playBuf(pick('table'), { ...pos, gain: 0.3 + v * 0.65, rate: rnd(0.97, 1.04) }); break;
     case 'net': playBuf(pick('net'), { ...pos, gain: 0.7, rev: 0.2 }); break;
@@ -267,7 +280,7 @@ function blip(freq, dur, gain, when = 0) {
   o.type = 'sine'; o.frequency.value = freq;
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.005);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g); g.connect(uiBus); o.start(t); o.stop(t + dur + 0.02);
+  o.connect(g); g.connect(uiBus); o.onended = () => { o.disconnect(); g.disconnect(); }; o.start(t); o.stop(t + dur + 0.02);
 }
 
 // jingle con un suono di campana FM (semitoni sopra il la 440)
@@ -284,6 +297,7 @@ function bell(freq, t, dur, gain) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   car.connect(g); g.connect(uiBus);
   const s = ctx.createGain(); s.gain.value = 0.25; g.connect(s); s.connect(revIn);
+  car.onended = () => { for (const n of [car, mod, mg, g, s]) n.disconnect(); };
   car.start(t); mod.start(t); car.stop(t + dur + 0.05); mod.stop(t + dur + 0.05);
 }
 
@@ -297,8 +311,13 @@ export function startMusic() {
   // prima bastano gli strumenti del menu, gli altri arrivano mentre si gioca
   const m = music; m.load().catch((e) => console.warn('Musica non disponibile', e));
   if (!filming) m.start(ctx.currentTime + 0.6);
-  beatTimer = setInterval(() => { if (ctx.state === 'running') m.schedule(ctx.currentTime + 0.2); }, 40);
+  beatTimer = setInterval(() => { if (ctx.state === 'running' && (m.mood === 'film' || !(muted || vol.music < 0.01))) m.schedule(ctx.currentTime + ahead()); }, 40);      // senza musica non si calcola niente
 }
+// Quanto prima si preparano le note: in partita poco, perché la musica segue lo
+// scambio; nei menu di più, così un caricamento non la interrompe.
+const ahead = () => (mood === 'menu' ? 1 : music.mood === 'film' ? 0.6 : 0.4);
+// prima di un lavoro lungo (montare un campo, caricare) si mette via un po' di musica
+export function prefill(s = 1.6) { if (music && ctx && ctx.state === 'running' && !filming) music.schedule(ctx.currentTime + s); }
 // Filmato d'apertura: la musica è scritta apposta e fa da orologio alle immagini.
 let filming = false;
 export const prepareMusic = () => bakeAll();
@@ -315,4 +334,4 @@ export function setTense(v) { if (music) music.tense = v; }
 export function setMuffled(v) { if (music) music.muffle(v); }
 // un colpo dello scambio aggiunge una nota: più lo scambio è lungo, più sale
 export function rallyNote(n, x, v) { if (music && !muted) music.ping(n, clamp((x || 0) * (listener.me === 0 ? 1 : -1) / 1.4, -0.7, 0.7), v); }
-export const musicInfo = () => (music ? { mood: music.mood, I: music.I, bar: Math.floor(music.step / 16), lead: music.lead, loaded: Object.keys(music.S).length } : null);
+export const musicInfo = () => (music ? { mood: music.mood, I: music.I, bar: Math.floor(music.step / 16), lead: music.lead, lost: music.lost || 0, strips: [...music.strips.values()].reduce((n, x) => n + x.size, 0), base: ctx.baseLatency, out: ctx.outputLatency, loaded: Object.keys(music.S).length } : null);

@@ -27,7 +27,7 @@ const OP_COL = new THREE.Color(0xff3dcb);   // magenta: l'avversario
 const COL = {
   top: new THREE.Color(0xff9f43), back: new THREE.Color(0x4cc9f0),
   side: new THREE.Color(0xc77dff), none: new THREE.Color(0xdfe8ff), smash: new THREE.Color(0xff3b30),
-  bolt: new THREE.Color(0x9ff3ff), boom: new THREE.Color(0xff5cf0), ghost: new THREE.Color(0xb8c8ff), gold: new THREE.Color(0xffc94d), lime: new THREE.Color(0xb8ff3c),
+  bolt: new THREE.Color(0x9ff3ff), boom: new THREE.Color(0xff5cf0), ghost: new THREE.Color(0xb8c8ff), zig: new THREE.Color(0xb8ff3c), stop: new THREE.Color(0xff3b5c), turbo: new THREE.Color(0xff9a2e), hook: new THREE.Color(0xc77dff), mir: new THREE.Color(0x2ef2ff), met: new THREE.Color(0xff5a14), gold: new THREE.Color(0xffc94d), lime: new THREE.Color(0xb8ff3c),
 };
 
 // px = massimo di pixel disegnati per fotogramma: su uno schermo Retina
@@ -1000,6 +1000,7 @@ export class Renderer {
         emissive: 0xffffff, emissiveIntensity: 0.18, transparent: true }));
     this.ball.castShadow = true;
     this.scene.add(this.ball);
+    this.decoys = [0, 1].map(() => { const m = new THREE.Mesh(this.ball.geometry, this.ball.material); m.visible = false; m.castShadow = false; this.scene.add(m); return m; });
     this.ballBlob = this.makeBlob(0.08);
     // alone luminoso attorno alla pallina
     this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: 0xffffff, transparent: true,
@@ -1141,6 +1142,13 @@ export class Renderer {
       const v = clamp(d.v / 4, 0.2, 1);
       this.ring(d.x, 0.003, d.z, this.spinColor, 0.06 + v * 0.16, 0.35 + v * 0.15, true);
       for (let i = 0; i < 6 * v; i++) this.spark(d.x, 0.01, d.z, (Math.random() - 0.5) * 1.2, 0.6 + Math.random(), (Math.random() - 0.5) * 1.2, this.spinColor, 0.2 + Math.random() * 0.2);
+    } else if (type === 'trick') {
+      // il trucco di un super scatta sul tavolo
+      const c = COL[d.sp] || COL.gold, big = d.sp === 'met';
+      if (d.sp === 'bolt' || d.sp === 'boom' || d.sp === 'ghost' || d.sp === 'zig') return;
+      this.ring(d.x, 0.004, d.z, c, big ? 0.62 : 0.34, big ? 0.55 : 0.36, true); if (big) this.ring(d.x, 0.004, d.z, COL.gold, 0.95, 0.7, true);
+      for (let i = 0; i < (big ? 60 : 26); i++) { const a = Math.random() * 6.283, q = 0.6 + Math.random() * (big ? 2.4 : 1.4); this.spark(d.x, 0.02, d.z, Math.cos(a) * q, 0.4 + Math.random() * (big ? 2.6 : 1.3), Math.sin(a) * q, i % 3 ? c : COL.none, 0.25 + Math.random() * 0.35); }
+      if (big && this.shakeOn !== false) { this.shakeA = 0.03; this.shakeT = 0; this.flash = Math.max(this.flash, 0.7); }
     } else if (type === 'perfect') {
       // colpo perfetto: anello dorato attorno alla racchetta e un lampo
       const g = this.pads[d.p].group.position;
@@ -1551,8 +1559,7 @@ export class Renderer {
     const special = on && game.phase !== 'serve' ? b.sp : '';
     let target = fast ? COL.smash : sd > 280 && sd > Math.abs(top) * 0.7 ? COL.side
       : top > 250 ? COL.top : top < -250 ? COL.back : COL.none;
-    if (special === 'bolt') target = COL.bolt;
-    else if (special === 'ghost') target = COL.ghost;
+    if (special && special !== 'boom') target = COL[special] || COL.gold;
     else if (special === 'boom') target = this.tmpCol.setHSL((this.time * 1.5) % 1, 1, 0.6);
     this.spinColor.lerp(target, special ? 0.5 : 0.2);
     // Fantasma: dopo la rete la palla diventa quasi invisibile per un attimo
@@ -1562,6 +1569,13 @@ export class Renderer {
       if (across && b.spT < 0.75) alpha = 0.13;
     }
     this.ball.material.opacity = alpha;
+    // Miraggio: due palle finte accanto a quella vera, uguali in tutto (niente
+    // scia né ombra che la tradiscano) finché non rimbalza
+    const mir = special === 'mir' && !b.trk && game.rally ? Math.min(1, Math.max(0, b.spT - 0.06) * 3.4) : 0;
+    if (mir) { const k = game.rally.id % 3; [0, 1, 2].filter((j) => j !== k).forEach((j, i) => { const D = this.decoys[i]; D.visible = true; D.position.set(b.x + (j - k) * 0.34 * mir, by, b.z); D.rotation.copy(this.ball.rotation); }); } else this.decoys[0].visible = this.decoys[1].visible = false;
+    // Meteora: scende in fiamme
+    if (special === 'met' && !b.trk) for (let i = 0; i < 3; i++) this.spark(b.x, by, b.z, (Math.random() - 0.5) * 0.9, 0.6 + Math.random() * 1.6, (Math.random() - 0.5) * 0.9, i ? COL.met : COL.gold, 0.25 + Math.random() * 0.3);
+    if ((special === 'turbo' || special === 'hook') && b.trk && sp > 4) for (let i = 0; i < 2; i++) this.spark(b.x, by, b.z, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, COL[special], 0.2);
     // Fulmine: scintille elettriche lungo la scia
     if (special === 'bolt' && sp > 5) {
       for (let i = 0; i < 3; i++) this.spark(b.x, b.y, b.z, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, COL.bolt, 0.15 + Math.random() * 0.15);
@@ -1569,7 +1583,7 @@ export class Renderer {
 
     // alone: rosso pulsante se la palla è da schiacciare
     const smash = game && game.smashReady && game.smashReady(this.me);
-    this.halo.visible = on && alpha > 0.5;
+    this.halo.visible = on && alpha > 0.5 && !mir;
     this.halo.position.copy(this.ball.position);
     if (smash) {
       const p = 0.5 + 0.5 * Math.sin(this.time * 18);
@@ -1593,7 +1607,7 @@ export class Renderer {
     }
 
     this.mineShot = !!(game && game.rally && game.rally.hitter === this.me);
-    this.updateTrail(on && game.phase !== 'serve' && alpha > 0.5, b, sp);
+    this.updateTrail(on && game.phase !== 'serve' && alpha > 0.5 && !mir, b, sp);
     this.drawTraining(game);
     this.drawPreview();
     if (!on) this.shotPv = null;
@@ -1641,7 +1655,7 @@ export class Renderer {
       if (game && game.tr && p !== this.me) P.group.visible = false;
       this.placeBlob(P.blob, pd.x, pd.y, pd.z, on);
     }
-    this.placeBlob(this.ballBlob, b.x, b.y, b.z, on);
+    this.placeBlob(this.ballBlob, b.x, b.y, b.z, on && !mir);
 
     this.updateFx(dt);
     this.animateArena(dt);

@@ -63,6 +63,7 @@ export const hash = (i) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.54
 // `near` avvicina il punto alla camera lungo la linea di vista: sullo schermo
 // non si sposta di un pixel, ma vince di sicuro su quello a cui è appoggiato.
 // PAD: rettangolo del campo dove il quartiere non si disegna.
+const GEM = 'way/336026700';             // come in palazzi.js
 const COMMON = `uniform vec3 fogC; uniform float fogD, time, lod, glow, pxm; uniform vec2 pad; uniform sampler2D area;
   #ifndef PAD
     uniform vec3 wake;      // filmato: la luce si allarga da (x, y) fino a z metri
@@ -73,6 +74,7 @@ const COMMON = `uniform vec3 fogC; uniform float fogD, time, lod, glow, pxm; uni
     #endif
     return mix(c, fogC, 1.0 - exp(-fogD * fogD * d * d)); }
   const vec3 MINE = vec3(0.42, 1.0, 0.04), CS1 = vec3(1.0, 0.045, 0.58), CS2 = vec3(0.02, 0.78, 1.0);
+  const vec3 GOLD = vec3(1.0, 0.56, 0.07);      // il palazzo speciale (vPal.y = 3)
   vec3 tint(float z){ return z < 0.5 ? CS1 : (z < 1.5 ? CS2 : vec3(0.22, 0.10, 0.95)); }
   // luce al suolo (r = neon della S1, g = neon della S2, a = lampioni) e
   // quartiere (b = 1 dentro la Serpentara, 0 fuori), in un'unica texture
@@ -124,8 +126,8 @@ const FRAG = {
     uniform vec3 mine; uniform vec3 wall[3]; uniform vec3 roof[3];
     float rnd(vec2 p){ vec3 k = fract(vec3(p.xyx) * 0.1031); k += dot(k, k.yzx + 33.33); return fract((k.x + k.y) * k.z); }
     void main(){ int z = int(vZone + 0.5); vec3 a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]), b = z == 0 ? roof[0] : (z == 1 ? roof[1] : roof[2]);
-      float o = step(0.5, vOwn), h = vRnd * 50.0; a = mix(a, mine * 0.34, o); b = mix(b, mine * 0.6, o);
-      vec4 A = areaAt(q.xz); float in0 = inside(A); vec3 t = mix(tint(vZone), MINE, o), col;
+      float o = step(0.5, vOwn), h = vRnd * 50.0, gm = step(2.5, vPal.y); a = mix(a, mine * 0.34, o); b = mix(b, mine * 0.6, o); a = mix(a, GOLD * 0.085 + vec3(0.012, 0.008, 0.03), gm); b = mix(b, GOLD * 0.17, gm);
+      vec4 A = areaAt(q.xz); float in0 = inside(A); vec3 t = mix(mix(tint(vZone), MINE, o), GOLD, gm), col;
       if (vNor.y > 0.6) {
         // tetto: lastre dritte rispetto al palazzo, con qualche pannello solare e qualche lucernario
         float cs = cos(vPal.x), sn = sin(vPal.x), dd = length(w - cameraPosition) * lod, e = 1.0 - smoothstep(200.0, 900.0, dd), e2 = 1.0 - smoothstep(110.0, 380.0, dd);
@@ -152,7 +154,7 @@ const FRAG = {
             vec2 v2 = vec2(u.x * 0.72, h); vec2 fv = vec2(fract(v2.x), (v2.y - 1.6) / 5.4); float rv = rnd(vec2(floor(v2.x), floor(v2.y / 0.9)) + 2.0);
             k = step(0.32, fv.x) * step(fv.x, 0.68) * step(0.0, fv.y) * step(fv.y, 1.0) * (1.0 - smoothstep(0.35, 0.8, fw.x)); on = 1.0;
             lit = (rv < 0.34 ? vec3(1.0, 0.30, 0.10) : (rv < 0.67 ? vec3(0.10, 0.45, 1.0) : vec3(1.0, 0.08, 0.45))) * (0.55 + 0.6 * step(0.12, fract(v2.y / 0.9)));
-          } else if (vPal.y > 1.5) {                       // un piano solo: vetrine larghe, quasi tutte accese
+          } else if (vPal.y > 1.5 && vPal.y < 2.5) {                       // un piano solo: vetrine larghe, quasi tutte accese
             vec2 v2 = vec2(u.x / 1.7, h); float c2 = rnd(vec2(floor(v2.x), 7.0) + floor(vNor.xz * 5.0) * 13.0);
             k = step(0.07, fract(v2.x)) * step(fract(v2.x), 0.93) * step(0.7, h) * step(h, 3.0) * (1.0 - smoothstep(0.35, 0.8, fw.x)); on = step(0.22, c2);
             lit = (c2 > 0.82 ? tint(vZone) : (c2 > 0.6 ? vec3(0.55, 0.75, 1.0) : vec3(1.0, 0.55, 0.22))) * (0.55 + 0.45 * smoothstep(0.7, 2.8, h));
@@ -160,28 +162,32 @@ const FRAG = {
           col = mix(col, on * lit * (0.3 + 0.5 * fract(r * 17.0)) + a * 0.5, k * (0.35 + 0.65 * in0));
         }
       }
-      col += t * vSel * (0.20 + 0.08 * sin(time * 4.0)) + MINE * o * 0.09 * smoothstep(0.9, 1.0, sin(q.y * 0.35 - time * 1.6)) + t * sweep(q.xz) * 0.12;
+      // la luce sale lungo la facciata, un piano alla volta
+      col += GOLD * gm * (vNor.y > 0.6 ? 0.10 : 0.05 + 0.42 * exp(-abs(fract(h / 62.0 - time * 0.12) - 0.5) * 34.0));
+      col += t * vSel * (0.20 + 0.08 * sin(time * 4.0)) + MINE * o * (1.0 - gm) * 0.09 * smoothstep(0.9, 1.0, sin(q.y * 0.35 - time * 1.6)) + t * sweep(q.xz) * 0.12;
       gl_FragColor = vec4(fogMix(mix(fogC, col, 0.06 + 0.94 * in0), w), 1.0); }`,
   // linee: vRnd = 1 bordi dei tetti e spigoli (tubi al neon), 0 dettagli delle
   // facciate, che da lontano si spengono
-  line: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; uniform vec3 wall[3];
-    void main(){ int z = int(vZone + 0.5); vec3 t = mix(tint(vZone), MINE, step(0.5, vOwn)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]); float d0 = length(w - cameraPosition), d = d0 * lod, m = max(d0 * pxm, 0.001);
+  line: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; flat varying vec2 vPal; uniform vec3 wall[3];
+    void main(){ int z = int(vZone + 0.5); float gm = step(2.5, vPal.y); vec3 t = mix(mix(tint(vZone), MINE, step(0.5, vOwn)), GOLD, gm), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]); float d0 = length(w - cameraPosition), d = d0 * lod, m = max(d0 * pxm, 0.001);
       // una linea più sottile di un pixel si affievolisce invece di sfarfallare
       float k = vRnd > 0.75 ? mix(1.5, 0.72, smoothstep(250.0, 1500.0, d)) * clamp(0.75 / m, 0.35, 1.0)
         // spigoli verticali: contano anche quanto sono vicini tra loro (1..6 m, scritto nel vertice)
         : vRnd > 0.25 ? mix(1.15, 0.34, smoothstep(160.0, 900.0, d)) * clamp(0.26 / m, 0.0, 1.0) * smoothstep(2.5, 9.0, (vRnd * 255.0 - 80.0) * 0.06 / m)
         : mix(0.26, 0.0, smoothstep(90.0, 460.0, d)) * clamp(0.14 / m, 0.0, 1.0) * smoothstep(3.0, 9.0, 3.0 / m);
+      k *= 1.0 + 0.7 * gm;
       vec3 col = mix(a, t, min(k, 1.0)) * max(k, 1.0) * (1.0 + glow) + t * (vSel * (vRnd > 0.75 ? 1.4 : 0.3) * min(1.0, k) + sweep(q.xz) * 1.2 * vRnd * min(1.0, k));
       gl_FragColor = vec4(fogMix(mix(fogC, col, inside(areaAt(q.xz))), w), 1.0); }`,
   // finestre: poco più di una su tre accesa (calda, ciano o magenta); da
   // lontano si confondono con la facciata invece di sfarfallare
-  win: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; uniform vec3 off; uniform vec3 wall[3];
+  win: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; flat varying vec2 vPal; uniform vec3 off; uniform vec3 wall[3];
     void main(){ // qualcuna si accende o si spegne piano; le altre restano come sono
       float r = vRnd, on = smoothstep(0.605, 0.635, fract(r * 7.31) + 0.03 * sin(time * 0.07 + r * 700.0)), c = fract(r * 3.7), d0 = length(w - cameraPosition), d = d0 * lod, m = d0 * pxm; int z = int(vZone + 0.5);
       vec3 lit = c < 0.70 ? vec3(1.0, 0.46, 0.13) : (c < 0.88 ? vec3(0.04, 0.75, 1.0) : vec3(1.0, 0.06, 0.6)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]);
+      float gm = step(2.5, vPal.y); on = max(on, gm * step(0.12, fract(r * 9.7))); lit = mix(lit, mix(GOLD, vec3(1.0, 0.72, 0.30), c) * 1.25, gm);
       vec3 col = mix(off * (0.8 + 0.7 * fract(r * 5.3)), lit * (0.45 + 1.05 * fract(r * 13.1)) * (1.0 + glow * 0.8), on) + tint(vZone) * vSel * 0.2;
       // più piccola di un paio di pixel: si fonde nella facciata, tenendo un po' della luce
-      col = mix(col, a + vec3(0.050, 0.026, 0.012) + tint(vZone) * 0.012, max(smoothstep(520.0, 860.0, d), smoothstep(0.38, 0.95, m)));
+      col = mix(col, a + vec3(0.050, 0.026, 0.012) + tint(vZone) * 0.012 + GOLD * gm * 0.22, max(smoothstep(520.0, 860.0, d), smoothstep(0.38, 0.95, m)));
       gl_FragColor = vec4(fogMix(mix(fogC, col, inside(areaAt(q.xz))), w), 1.0); }`,
   // terreno: curve di livello al neon ogni 4 m (la collina è quella vera)
   ground: `varying vec3 w; varying vec3 q; varying vec3 vNor; uniform vec3 base, grid;
@@ -411,7 +417,7 @@ export class World {
     this.palazzi.forEach((p, k) => {
       const n = k + 1; let a = Math.atan2(sy[n], sx[n]) / 4; if (a < 0) a += Math.PI / 2; p.dir = a;
       kind[n] = p.id === 'relation/5939082' ? 1 : LOW.has(p.id) || (!win[n] && p.top - p.y < 9) ? 2 : 0;
-      d[n * 4 + 2] = Math.round(a / (Math.PI / 2) * 255); d[n * 4 + 3] = kind[n];
+      d[n * 4 + 2] = Math.round(a / (Math.PI / 2) * 255); d[n * 4 + 3] = p.id === GEM ? 3 : kind[n];
     });
     this.own.needsUpdate = true;
     for (let i = 0; i < V.P.length / 3; i++) { const b = id(V.D, i); if (b && V.D[i * 4] < 4 && (!win[b] || kind[b])) V.D[i * 4] += 4; }

@@ -32,7 +32,7 @@ export function init(c) {
   H.on('stato', (m) => { const f = F && F.friends.find((x) => x.uid === m.uid); if (f) { f.on = m.on; f.s = m.s; drawFriends(); } });
   H.on('ciao', (m) => { askN = m.asks | 0; badge(); if (!$('menuOnline').hidden) load(); }); H.on('nuovoDisp', () => { ctx.toast('Dispositivo collegato'); code = null; clearInterval(codeT); if (view === 'codice') view = ''; Acc.refresh().then(draw).catch(() => {}); });
   $('giftOk').addEventListener('click', closeGift); $('shopGift').hidden = false; $('shopGift').addEventListener('click', () => openGift());
-  H.on('regalo', () => Acc.refresh().catch(() => {}));
+  H.on('regalo', () => Acc.refresh().catch(() => {})); H.on('dev', (m) => { ctx.toast(m.on ? 'Il tuo account è diventato sviluppatore: trovi gli strumenti nel Profilo' : 'Il tuo account non è più sviluppatore'); Acc.refresh().catch(() => {}).then(() => draw()); });
   H.on('invitato', () => ctx.toast('Invito mandato')); H.on('no', (m) => { if (m.why) ctx.toast(m.why); });
   H.on('+fine', (m) => { if (m.why === 'sospeso' || m.why === 'versione') ctx.toast(ctx.SAY[m.why]); else if (m.why === 'altrove') setTimeout(() => H.start(), 60000); });
   Acc.onChange((w) => {
@@ -59,6 +59,7 @@ function draw() {
   if (!Acc.on || !ctx) return; const a = Acc.account(), gate = !a || (a && view === 'chiave' && !$('menuOnline').hidden);
   $('onlineBody').hidden = gate; $('accGate').hidden = !gate; html('accGate', gate ? (a ? keyHtml(true) : view === 'entra' ? loginHtml() : nameHtml()) : '');
   $('nameRow').hidden = !!a; const l = $('btnAccount'); html('btnAccount', a ? `<b>${esc(a.name)}</b><small>${a.keyOk || !a.key ? 'account, dispositivi e chiave' : 'salva la tua chiave'}</small>` : '<b>Crea il tuo account</b><small>per giocare online e portarti dietro i progressi</small>'); l.classList.toggle('warn', !!a && !a.keyOk);
+  const m = $('btnAccMain'); m.hidden = false; m.classList.toggle('warn', !!a && !a.keyOk && !!a.key); m.classList.toggle('new', !a); html('btnAccMain', a ? `<b>${esc(a.name)}</b><small>${a.keyOk || !a.key ? 'il tuo account' : 'salva la chiave'}</small>` : '<b>Accedi</b><small>o crea l\'account</small>'); if (ctx.dev) ctx.dev();
   if (!$('menuAccount').hidden) html('accBody', view === 'conferma' ? confirmHtml() : view === 'unisci' ? mergeHtml() : !a ? (view === 'entra' ? loginHtml() : nameHtml()) : view === 'chiave' ? keyHtml() : accountHtml(a));
   badge();
 }

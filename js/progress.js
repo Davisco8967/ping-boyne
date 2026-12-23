@@ -5,13 +5,16 @@
 // Niente acquisti e niente estrazioni a pagamento: i gettoni si guadagnano
 // giocando e ogni oggetto ha un prezzo fisso o una condizione dichiarata.
 
-import { profile } from './profile.js';
+import { profile, save as saveProfile } from './profile.js';
 import { PLACES } from './places.js';
 import { CARDS, SERIES, cardById } from './album.js';
 import { decorById } from './decor.js';
 import { RARITY, RK, KINDS, ITEMS, LEVELS, DECOR } from './items.js';
 export { RARITY, KINDS, ITEMS };
-import { PLAY, SEMICERCHIO, NEAR, STREETS, LAWS, onStreet, palazzoById } from './palazzi.js';
+import { PLAY, SEMICERCHIO, NEAR, STREETS, LAWS, GEM, onStreet, palazzoById } from './palazzi.js';
+import { SUPERS } from './shots.js';
+import { MEDALS, MED_TOK, MED_LV } from './medals.js';
+export { MEDALS, MED_TOK, MED_LV };
 
 const KEY = 'serpentara-progress';
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -65,17 +68,45 @@ export const FEATS = [
   Q('fcup', 'Online', 'Davanti a tutti', 'Vinci un Torneo tra amici con almeno 6 persone.', 'l', 1, () => tot('fcup')),
   Q('album', 'Collezione', 'Album completo', `Raccogli tutte le ${CARDS.length} figurine.`, 'l', CARDS.length, () => cardCount()),
   Q('days7', 'Collezione', 'Una settimana intera', 'Gioca la sfida del giorno in 7 giorni diversi.', 'r', 7, () => state.days),
+  Q('days30', 'Collezione', 'Un mese intero', 'Gioca la sfida del giorno in 30 giorni diversi.', 'e', 30, () => state.days),
+  Q('days100', 'Collezione', 'Cento giorni', 'Gioca la sfida del giorno in 100 giorni diversi.', 'l', 100, () => state.days),
+  Q('forme', 'Collezione', 'Rastrelliera piena', 'Porta 10 racchette alla forma III.', 'l', 10, () => ITEMS.filter((i) => kindOf(i.id) === 'skin' && has(i) && formOf(i.id) === 3).length),
+  Q('medOro', 'Collezione', 'Vetrina d\'oro', 'Porta tutte le medaglie almeno all\'oro.', 'l', MEDALS.length, () => MEDALS.filter((m) => medalOf(m) >= 3).length),
+  Q('medMax', 'Collezione', 'Vetrina di diamanti', 'Porta tutte le medaglie al diamante.', 'm', MEDALS.length, () => MEDALS.filter((m) => medalOf(m) >= 5).length),
+  Q('tutte', 'Collezione', 'Tutte, proprio tutte', 'Completa ogni altra impresa, segrete comprese.', 'm', 1, () => (FEATS.every((f) => f.id === 'tutte' || state.feats[f.id]) ? 1 : 0)),
+  Q('sup1', 'Super', 'Alta tensione', 'Vinci un punto con un super colpo.', 'c', 1, () => tot('sup')),
+  Q('sup3', 'Super', 'Tre su tre', 'Usa tutti e tre i tuoi super colpi nella stessa partita.', 'r', 3, () => tot('sup3')),
+  Q('supA', 'Super', 'Imprendibile', 'Fai un ace con un super colpo in battuta.', 'e', 1, () => tot('supA')),
+  Q('sup9', 'Super', 'Repertorio completo', `Vinci almeno un punto con ognuno dei ${SUPERS.length} super colpi.`, 'l', SUPERS.length, () => SUPERS.filter((s) => state.supK[s.id] > 0).length),
+  Q('s170', 'Palazzi', 'Il 170', 'Prendi 3 stelle sul tetto di Via Virgilio Talli 170.', 'l', 3, () => palStars(GEM)),
+  // segrete: si scopre cosa chiedono solo dopo averle fatte
+  Q('film', 'Segrete', 'Fino ai titoli', 'Guarda tutto il filmato d\'apertura.', 'c', 1, () => tot('film'), { hid: 'C\'è chi salta sempre l\'inizio.' }),
+  Q('notte', 'Segrete', 'Ore piccole', 'Vinci una partita tra mezzanotte e le cinque.', 'r', 1, () => tot('notte'), { hid: 'Il quartiere dorme, tu no.' }),
+  Q('rete', 'Segrete', 'Tutto calcolato', 'Vinci un punto con una palla che ha toccato la rete.', 'r', 1, () => tot('nets'), { hid: 'A volte serve un po\' di fortuna.' }),
+  Q('piuma', 'Segrete', 'Piuma', 'Vinci 10 punti con una smorzata.', 'e', 10, () => tot('drops'), { hid: 'Non sempre vince chi tira forte.' }),
+  Q('lunga', 'Segrete', 'Non finiva più', 'Vinci una partita arrivando almeno a 15.', 'e', 15, () => tot('deuce'), { hid: 'Undici punti non sempre bastano.' }),
+  Q('trasloco', 'Segrete', 'Scatoloni', 'Cambia casa e conquista di nuovo 10 palazzi.', 'e', 10, () => (state.palE ? palCount() : 0), { hid: 'Si può sempre ricominciare da un\'altra parte.' }),
 ];
+// Medaglie: contano quello che fai da sempre, in cinque gradi (medals.js).
+const seen = { get tot() { return state.tot; }, get S() { return { pal: palCount(), stars: totalStars(), night: state.dif.tot, cup: state.cup.won, cards: cardCount(), days: state.days, lv: level().l }; } };
+export const medalVal = (m) => Math.floor(m.v(seen.tot, seen.S));
+export const medalOf = (m) => { const v = medalVal(m); return m.n.filter((n) => v >= n).length; };
+export const medalSum = () => MEDALS.reduce((a, m) => a + Math.min(5, state.med[m.id] || 0), 0);
+function checkMedals(r) {
+  for (const m of MEDALS) for (let k = (state.med[m.id] || 0) + 1, l = medalOf(m); k <= l; k++) { state.med[m.id] = k; (r.meds || (r.meds = [])).push({ id: m.id, lv: k }); grant(r, MED_TOK[k - 1], MED_TOK[k - 1]); }
+}
 const FB = new Map(FEATS.map((f) => [f.id, f]));
 export const featById = (id) => FB.get(id);
 export const featItem = (f) => ITEMS.find((i) => i.feat === f.id);
 export const featDone = (id) => !!state.feats[id];
 // controlla le imprese: quelle nuove si aggiungono al premio r
 export function checkFeats(r = {}, quiet = false) {
+  state.tot.palTop = Math.max(tot('palTop'), palCount());
   for (const f of FEATS) if (!state.feats[f.id] && f.v() >= f.n) {
     state.feats[f.id] = 1;
     if (!quiet) { (r.feats || (r.feats = [])).push(f.id); grant(r, f.tok * 0.8, f.tok); }
   }
+  checkMedals(r);
   return r;
 }
 // punti Aura: somma di tutto quello che possiedi
@@ -100,7 +131,7 @@ export const gated = (it) => level().l < gateOf(it);
 // forma della racchetta in uso, campione successivo e nuova rarità
 export function nextGoal() {
   const L = level(), out = [], sk = equipped('skin'), f = formOf(sk.id), F = RARITY[sk.r].forms;
-  for (const q of FEATS) { const it = featItem(q); if (!featDone(q.id) && RARITY[q.r].lv <= L.l + 2) out.push({ k: Math.min(q.n, q.v()) / q.n, v: Math.min(q.n, q.v()), n: q.n, text: q.name, sub: q.text, it, prize: it.name }); }
+  for (const q of FEATS) { const it = featItem(q); if (!featDone(q.id) && !q.hid && q.id !== 'tutte' && RARITY[q.r].lv <= L.l + 2) out.push({ k: Math.min(q.n, q.v()) / q.n, v: Math.min(q.n, q.v()), n: q.n, text: q.name, sub: q.text, it, prize: it.name }); }
   if (f < 3) { const a = f === 1 ? 0 : F[0], b = F[f - 1]; out.push({ k: (formWins(sk.id) - a) / (b - a) + 0.02, v: formWins(sk.id), n: b, text: `${sk.name}, forma ${f === 1 ? 'II' : 'III'}`, sub: 'Vinci con questa racchetta.', it: sk, prize: f === 1 ? 'si accende' : 'forma completa' }); }
   const g = Object.values(RARITY).find((q) => q.lv > L.l); if (g) { const a = Object.values(RARITY).filter((q) => q.lv <= L.l).pop().lv; out.push({ k: (L.l - a) / (g.lv - a), v: L.l, n: g.lv, text: `Livello ${g.lv}`, sub: `Si aprono gli oggetti di rarità ${g.name.toLowerCase()}.`, it: null, prize: `rarità ${g.name.toLowerCase()}`, col: g.col }); }
   const n = PLACES.findIndex((p, i) => placeState(i) === 'open'); if (n >= 0) { const it = ITEMS.find((i) => i.champ === PLACES[n].champ.id); out.push({ k: 0.45, v: 0, n: 1, text: `Batti ${PLACES[n].champ.name}`, sub: PLACES[n].name, it, prize: it.name }); }
@@ -131,12 +162,14 @@ function load(from = null) {
     day: { key: typeof d.key === 'string' ? d.key : '', best: Math.max(0, num(d.best)), stars: cap(Math.floor(num(d.stars)), 0, 3), m: Array.isArray(d.m) ? d.m.slice(0, 3).map((v) => Math.max(0, num(v))) : [0, 0, 0], got: Array.isArray(d.got) ? d.got.slice(0, 3).map(Boolean) : [false, false, false] },
     days: Math.max(0, Math.floor(num(p.days))),
     cup: { run: cupRun(cup.run), won: Math.max(0, Math.floor(num(cup.won))) },
-    tot: { games: 0, wins: 0, smashes: 0, perfects: 0, aces: 0, longest: 0, top: 0, kmh: 0, smashM: 0, aceM: 0, perfRow: 0, back: 0, velvet: 0, viktor: 0, cupPure: 0, siege: 0, onW: 0, king: 0, derby: 0, fcup: 0, ...Object.fromEntries(Object.entries(obj(p.tot)).map(([k, v]) => [k, Math.max(0, num(v))])) },
+    tot: { games: 0, wins: 0, smashes: 0, perfects: 0, aces: 0, longest: 0, top: 0, kmh: 0, smashM: 0, aceM: 0, perfRow: 0, back: 0, velvet: 0, viktor: 0, cupPure: 0, siege: 0, sup: 0, arcW: 0, nets: 0, drops: 0, sup3: 0, supA: 0, notte: 0, deuce: 0, film: 0, palTop: 0, onW: 0, king: 0, derby: 0, fcup: 0, ...Object.fromEntries(Object.entries(obj(p.tot)).map(([k, v]) => [k, Math.max(0, num(v))])) },
     court: PLACES.some((q) => q.id === p.court) ? p.court : '', seen: obj(p.seen),
     path: p.path && typeof p.path === 'object' ? { got: obj(p.path.got), off: !!p.path.off } : null,
     roofLaw: LAWS[p.roofLaw] && laws[p.roofLaw] ? p.roofLaw : '',
     decor: { own: Object.fromEntries(Object.keys(obj(obj(p.decor).own)).filter((k) => decorById(k)).map((k) => [k, 1])), on: Array.isArray(obj(p.decor).on) ? [...new Set(p.decor.on.filter((k) => decorById(k)))] : ['luci'] },
     dif: { best: Math.max(0, Math.floor(num(obj(p.dif).best))), tot: Math.max(0, Math.floor(num(obj(p.dif).tot))) },
+    supK: Object.fromEntries(SUPERS.map((s) => [s.id, Math.max(0, Math.floor(num(obj(p.supK)[s.id])))])), sup: (Array.isArray(p.sup) ? [...new Set(p.sup)] : []).filter((k) => SUPERS.some((s) => s.id === k)).slice(0, 3),
+    med: Object.fromEntries(MEDALS.map((m) => [m.id, cap(Math.floor(num(obj(p.med)[m.id])), 0, 5)])), palE: Math.max(0, Math.floor(num(p.palE))),
     pal, base: pal[p.base] !== undefined ? p.base : Object.keys(pal)[0] || '', feats, laws, known: p.known ? obj(p.known) : null, mast: count(p.mast), forms: count(p.forms), cupPts: Math.max(0, num(p.cupPts)),
   };
 }
@@ -150,12 +183,44 @@ function cupRun(r) {
 }
 export const state = load();
 // salvataggi vecchi: le imprese già compiute valgono, senza presentazione
-setTimeout(() => { checkFeats({}, !state.known); if (!state.known) { state.known = {}; for (const i of ITEMS) if (has(i)) { state.known[i.id] = 1; if (kindOf(i.id) === 'skin' && state.tot.games) { state.mast[i.id] = RARITY[i.r].forms[0]; state.forms[i.id] = 2; } } } }, 0);
+setTimeout(() => { const r = {}; checkFeats(r, !state.known); if (r.meds) { hooks.meds = r.meds.length; write(); } if (!state.known) { state.known = {}; for (const i of ITEMS) if (has(i)) { state.known[i.id] = 1; if (kindOf(i.id) === 'skin' && state.tot.games) { state.mast[i.id] = RARITY[i.r].forms[0]; state.forms[i.id] = 2; } } } }, 0);
 export const hooks = { saved: null };             // avvisa l'account che c'è qualcosa da salvare
 function write() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* spazio pieno o modalità privata */ } }
 export function save() { write(); if (hooks.saved) hooks.saved(); }
 // progressi arrivati dall'account: stesso controllo di quelli sul dispositivo
 export function importState(p) { const n = load(p); for (const k of Object.keys(state)) delete state[k]; Object.assign(state, n); if (!state.known) state.known = {}; write(); }
+
+// ------------------------------------------------------------------ prova (account sviluppatore)
+// I progressi veri vanno in cassaforte e si gioca su una copia dove si può fare
+// di tutto. Finché è aperta non si salva niente sull'account (account.js).
+const SAFE = 'serpentara-vero';
+let test = false; try { test = !!localStorage.getItem(SAFE); } catch (e) { /* modalità privata */ }
+export const testing = () => test;
+export function sandbox(on) {
+  if (on === test) return test;
+  if (on) { try { localStorage.setItem(SAFE, JSON.stringify({ p: state, tour: profile.tour })); } catch (e) { return false; } test = true; openAll(); return true; }
+  let o = {}; try { o = obj(JSON.parse(localStorage.getItem(SAFE) || '{}')); localStorage.removeItem(SAFE); } catch (e) { /* */ }
+  test = false; importState(obj(o.p)); profile.tour = { ...obj(o.tour) }; saveProfile(); return false;
+}
+// tutto sbloccato, oppure come chi apre il gioco per la prima volta
+export function openAll() {
+  if (!test) return; for (const i of ITEMS) if (!i.free) { state.owned[i.id] = 1; if (kindOf(i.id) === 'skin') { state.mast[i.id] = RARITY[i.r].forms[1]; state.forms[i.id] = 3; } }
+  for (const f of FEATS) state.feats[f.id] = 1; for (const c of CARDS) state.cards[c.id] = 1; for (const k of Object.keys(LAWS)) state.laws[k] = 1; for (const d of DECOR) state.decor.own[d.id] = 1;
+  for (const m of MEDALS) state.med[m.id] = 5; for (const p of PLACES) { state.ch[p.id] = { best: p.game.stars[2], stars: 3 }; profile.tour[p.champ.id] = 3; }
+  if (!palCount()) { state.pal[GEM] = 3; state.base = GEM; } state.signals = []; state.known = Object.fromEntries(ITEMS.map((i) => [i.id, 1]));
+  state.tokens = Math.max(state.tokens, 99999); let xp = 0; for (let l = 1; l < 60; l++) xp += need(l); state.xp = Math.max(state.xp, xp); saveProfile(); save();
+}
+export function startOver() { if (!test) return; importState({ known: {}, equip: {} }); profile.tour = {}; saveProfile(); save(); }
+export function setLevel(l) { if (!test) return; let xp = 0; for (let k = 1; k < l; k++) xp += need(k); state.xp = xp; save(); }
+export function takeAll(stars = 1) { if (!test) return; for (const p of PLAY) state.pal[p.id] = stars; if (!state.base) state.base = GEM; checkFeats(); save(); }
+export function addTokens(n) { if (!test) return; state.tokens = Math.max(0, state.tokens + n); save(); }
+
+// ------------------------------------------------------------------ super colpi
+export const superOpen = (s) => level().l >= s.lv;
+// i tre che si portano in partita: quelli scelti, completati con i primi aperti
+export function superSet() { const open = SUPERS.filter(superOpen).map((s) => s.id), l = state.sup.filter((k) => open.includes(k)); for (const k of open) if (l.length < 3 && !l.includes(k)) l.push(k); return l; }
+// tocca un super: entra al posto di quello scelto da più tempo
+export function superPick(id) { const s = SUPERS.find((q) => q.id === id); if (!s || !superOpen(s)) return false; let l = superSet(); l = l.includes(id) ? l : [...l.slice(1), id]; state.sup = l; save(); return true; }
 
 // ------------------------------------------------------------------ luoghi
 const tourStars = (i) => profile.tour[PLACES[i].champ.id] || 0;
@@ -229,6 +294,7 @@ export function has(it) {
   return !!it && (!!it.free || !!state.owned[it.id] || (!!it.champ && (profile.tour[it.champ] || 0) > 0) || (!gated(it) && ((!!it.series && seriesCount(it.series) === seriesTotal(it.series)) || (!!it.feat && !!state.feats[it.feat]))));
 }
 export function howTo(it) {
+  if (it.gift) return 'Si riceve solo in regalo da chi ha fatto il gioco';
   if (it.price) return gated(it) ? `Si compra dal livello ${gateOf(it)}` : `${it.price} gettoni`;
   if (it.champ) { const p = PLACES.find((q) => q.champ.id === it.champ); return `Batti ${p.champ.name} (${p.name})`; }
   if (it.series) return `Completa la serie ${SERIES.find((s) => s.id === it.series).name}`;
@@ -300,7 +366,7 @@ export function starsFor(i, score) { return PLACES[i].game.stars.filter((s) => s
 const LEVEL_K = { facile: 0.7, normale: 1, difficile: 1.4 };
 // back = svantaggio massimo recuperato, perfRow = colpi perfetti di fila,
 // kmh = colpo più veloce senza SUPER, opp = punti lasciati, champ = campione
-export function matchDone({ won, lvl = 'normale', stats, longest, spins = 0, firstWin = false, starGain = 0, short = false, back = 0, perfRow = 0, kmh = 0, opp = 11, champ = '', win = 11 }) {
+export function matchDone({ won, lvl = 'normale', stats, longest, spins = 0, firstWin = false, starGain = 0, short = false, back = 0, perfRow = 0, kmh = 0, opp = 11, champ = '', win = 11, arcade = false }) {
   const r = {}, k = (LEVEL_K[lvl] || 1) * (short ? 0.7 : 1), T = state.tot;
   T.games++; if (won) { T.wins++; const id = equipped('skin').id, f = formOf(id); state.mast[id] = formWins(id) + 1; if (formOf(id) > f) r.form = { id, n: formOf(id) }; }
   T.smashes += stats.smashes; T.perfects += stats.perfects; T.aces += stats.aces; T.longest = Math.max(T.longest, longest); T.top = Math.max(T.top, Math.round(stats.top));
@@ -308,6 +374,10 @@ export function matchDone({ won, lvl = 'normale', stats, longest, spins = 0, fir
   if (won && win >= 11) T.back = Math.max(T.back, back);
   if (won && champ === 'viktor') T.viktor = Math.max(T.viktor, 11 - opp);
   if (won && champ && lvl === 'difficile' && !stats.smashes) T.velvet = 1;
+  if (won && arcade) T.arcW++; T.nets += stats.nets || 0; T.drops += stats.drops || 0; T.supA = Math.max(T.supA, stats.supA || 0); T.sup3 = Math.max(T.sup3, Object.keys(stats.sup || {}).length);
+  for (const [k, v] of Object.entries(stats.supW || {})) { T.sup += v; state.supK[k] = (state.supK[k] || 0) + v; }
+  if (won && win >= 11) T.deuce = Math.max(T.deuce, opp + 2 >= 15 ? opp + 2 : 0);
+  if (won && new Date().getHours() < 5) T.notte = 1;
   grant(r, (won ? 45 : 18) * k + Math.min(20, longest) + starGain * 10, (won ? 18 : 6) * k + starGain * 8 + (firstWin ? 20 : 0));
   bump('win', won ? 1 : 0, r); bump('smash', stats.smashes, r); bump('perfect', stats.perfects, r); bump('ace', stats.aces, r);
   bump('rally', longest, r); bump('speed', Math.round(stats.top), r); bump('spin', spins, r);
@@ -401,7 +471,7 @@ export const palFloors = () => Object.keys(state.pal).reduce((a, k) => a + palaz
 export const streetCount = (via) => onStreet(via).filter((p) => owns(p.id)).length;
 // home = scegli casa (nessun palazzo ancora), mine, open (attaccabile), far, off
 // ------------------------------------------------------------------ il tetto di casa
-export const decorNeed = (d) => (!d.need ? 0 : d.need[0] === 'pal' ? palCount() : state.dif.best);
+export const decorNeed = (d) => (!d.need ? 0 : d.need[0] === 'pal' ? Math.max(palCount(), tot('palTop')) : state.dif.best);
 export const decorHas = (d) => !!(d.free || state.decor.own[d.id] || (d.need && decorNeed(d) >= d.need[1]));
 export function decorBuy(d) { if (!d.price || decorHas(d) || state.tokens < d.price) return false; state.tokens -= d.price; state.decor.own[d.id] = 1; if (!state.decor.on.includes(d.id)) state.decor.on.push(d.id); save(); return true; }
 export function decorToggle(id) { const L = state.decor.on, i = L.indexOf(id); if (i >= 0) L.splice(i, 1); else L.push(id); save(); }
@@ -416,13 +486,16 @@ export function nightDone(k, won, r = {}) {
 export function palState(p) {
   if (!p || !p.play) return 'off';
   if (owns(p.id)) return 'mine';
-  if (!palCount()) return 'home';
+  if (!palCount()) return p.casa ? 'home' : 'far';
   for (const q of NEAR.get(p.id)) if (owns(q)) return 'open';
   return 'far';
 }
 export const palOpen = () => PLAY.filter((p) => palState(p) === 'open');
-export function setHome(id) { const p = palazzoById(id); if (!p || !p.play || (palCount() && !owns(id))) return false; if (!owns(id)) state.pal[id] = 0; state.base = id; checkFeats(); save(); return true; }
-export const palPrize = (p) => 12 + p.grado * 10;
+export function setHome(id) { const p = palazzoById(id); if (!p || !p.casa || (palCount() && !owns(id))) return false; if (!owns(id)) state.pal[id] = 0; state.base = id; checkFeats(); save(); return true; }
+// Si ricomincia da un'altra casa: via i palazzi e le loro stelle, il resto
+// rimane. palE conta i traslochi: così un altro dispositivo non li riporta indietro.
+export function moveHouse() { state.tot.palTop = Math.max(tot('palTop'), palCount()); state.pal = {}; state.base = ''; state.palE++; save(); }
+export const palPrize = (p) => Math.round((12 + p.grado * 10) * (p.gem ? 3 : 1) * (state.palE ? 0.5 : 1));
 export function palDone(id, won, opp, r = {}) {
   const p = palazzoById(id), out = { won, first: false, stars: 0, gain: 0 };
   if (!won) { state.tot.siege++; checkFeats(r); save(); return out; }
@@ -433,7 +506,7 @@ export function palDone(id, won, opp, r = {}) {
   if (out.first) grant(r, 20 + p.grado * 12, palPrize(p)); if (out.gain) grant(r, out.gain * 8, out.gain * 4 * p.grado);
   // via completata
   const n = onStreet(p.via).length;
-  if (out.first && n > 1 && streetCount(p.via) === n) { out.street = p.via; out.streetTok = 20 + n * 10; grant(r, 40, out.streetTok); }
+  if (out.first && n > 1 && streetCount(p.via) === n) { out.street = p.via; out.streetTok = Math.round((20 + n * 10) * (state.palE ? 0.5 : 1)); grant(r, 40, out.streetTok); }
   bump('pal', out.first ? 1 : 0, r); checkFeats(r); save();
   return out;
 }

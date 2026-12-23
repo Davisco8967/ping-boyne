@@ -9,6 +9,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Referee } from '../js/referee.js';
 import { LAWS } from '../js/palazzi.js';
+import { ONLY } from './regali.js';
 import { fail, obj, int, str, pick, Limits, wsSecret, accept, refuse, say, read, heartbeat, alive, PROTO } from './util.js';
 
 const BACK = 45000, SHOW = 40000, CHECK = 20000, KEEP = 10 * 60000, WATCHERS = 100;
@@ -19,7 +20,8 @@ const PASS = {
   pad: (m) => ({ t: 'pad', n: nr(m.n), ts: nr(m.ts), x: nr(m.x), y: nr(m.y), z: nr(m.z) }), ping: (m) => ({ t: 'ping', ts: nr(m.ts) }), pong: (m) => ({ t: 'pong', ts: nr(m.ts), tr: nr(m.tr) }), emo: (m) => ({ t: 'emo', e: int(m.e, 0, 9) }),
   sig: (m) => ({ t: 'sig', d: obj(m.d) }),
 };
-const look = (p) => { p = obj(p); return { skin: str(p.skin, 24), aura: str(p.aura, 24), form: int(p.form, 1, 3) }; };
+// own: può mostrare la racchetta che regala solo l'autore
+const look = (p, own) => { p = obj(p); return { skin: ONLY.has('skin:' + p.skin) && !own ? 'base' : str(p.skin, 24), aura: str(p.aura, 24), form: int(p.form, 1, 3) }; };
 
 export class Tavolo extends DurableObject {
   constructor(ctx, env) {
@@ -78,7 +80,7 @@ export class Tavolo extends DurableObject {
   // entra (o rientra) uno dei due
   async enter(p, m, t) {
     if (m.v !== PROTO) { this.wsOf[p].close(4010, 'versione'); return; }
-    const back = this.m.st !== 'attesa' || !!this.m.look[p]; this.m.look[p] = look(m); this.m.direct[p] = m.direct !== false; this.m.away[p] = 0;
+    const back = this.m.st !== 'attesa' || !!this.m.look[p]; this.m.look[p] = look(m, this.c.players[p].own); this.m.direct[p] = m.direct !== false; this.m.away[p] = 0;
     this.to(p, this.hello(p)); if (this.wsOf[1 - p]) this.to(1 - p, this.hello(1 - p));
     if (this.m.st === 'gioco') { if (this.ref.S.phase === 'serve') this.ref.S.since = Math.max(this.ref.S.since, t - 5000); this.to(p, { t: 'via', back: 1 }); this.to(p, this.ref.sync(t)); this.to(1 - p, { t: 'qui' }); }
     else if (this.m.st === 'finita') this.to(p, { ...this.end, g: this.m.g });

@@ -4,7 +4,10 @@ import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { Game } from './game.js';
 import { Training } from './training.js';
-import { humanServe, makeServe, tracePath, SUPER_LABELS } from './shots.js';
+import { humanServe, superServe, superOf, makeServe, tracePath, SUPER_LABELS } from './shots.js';
+import * as App from './app.js';
+import { initSuper, updateSuper, renderSuper } from './superui.js';
+import * as Dev from './dev.js';
 import * as Net from './net.js';
 import * as On from './online.js';
 import * as Acc from './account.js';
@@ -29,7 +32,7 @@ import * as Pr from './progress.js';
 import { initMenu, renderPage, renderMain, courtIndex, openCard, showRewards, stars, esc, showUnlocks, unlocking } from './menu.js';
 import * as A from './audio.js';
 
-const VERSION = '2.2.1';
+const VERSION = '2.3';
 // con il server del gioco (server.js) o senza: stesse funzioni, si sceglie qui
 const SRV = Acc.on, { hostRoom, joinRoom, quickMatch, watchLobby, watchRoom } = SRV ? On : Net, { normCode } = Net;
 const EMOTES = ['👍', '🔥', '😮', '🤝'];
@@ -111,7 +114,7 @@ const film = new Film({ renderer, hub, vetrina, audio: A, el: { root: $('film'),
   on: { start: () => { Pr.state.seen.film = 1; Pr.save(); A.setVolume('music', settings.music === DEFAULTS.music ? 0.6 : settings.music); }, end: () => filmOver() } });
 let filmWait = false, warming = null, filmT = 0; const afterFilm = [];
 function filmGate() {                                            // schermo nero finché tutto è pronto
-  filmWait = true; A.holdMusic(true); document.body.classList.add('intro'); $('film').hidden = false; $('film').className = 'gate'; $('filmGo').hidden = $('filmTip').hidden = true; $('filmLoad').textContent = 'Accendo il quartiere';
+  filmWait = true; A.holdMusic(true); document.body.classList.add('intro'); $('film').hidden = false; $('film').className = 'gate'; $('filmGo').hidden = $('filmFull').hidden = $('filmTip').hidden = true; $('filmLoad').textContent = 'Accendo il quartiere';
   clearTimeout(filmT); filmT = setTimeout(() => { if (filmWait && !warming) filmOver(); }, 30000);      // rete troppo lenta: si gioca, il filmato la prossima volta
 }
 async function filmReady() {
@@ -121,20 +124,22 @@ async function filmReady() {
 }
 function filmOpen() {                                            // tutto pronto: serve un tocco, se no il browser non fa sentire niente
   clearTimeout(filmT); if (A.audible()) { filmGo(); return; }
-  $('filmLoad').textContent = ''; $('filmGo').hidden = $('filmTip').hidden = false; $('filmGo').focus({ preventScroll: true }); filmT = setTimeout(filmGo, 4500);
+  $('filmLoad').textContent = ''; const big = App.touch && App.canFull && !App.isFull() && !App.installed(); $('filmGo').hidden = $('filmTip').hidden = false; $('filmFull').hidden = !big; $('filmGo').className = big ? 'line' : 'primary big'; $('filmGo').textContent = big ? 'Inizia così' : 'Inizia'; $(big ? 'filmFull' : 'filmGo').focus({ preventScroll: true }); filmT = setTimeout(filmGo, big ? 9000 : 4500);
 }
 async function filmGo() {
   if (!filmWait) return; filmWait = false; clearTimeout(filmT); for (let i = 0; i < 30 && !A.audible() && A.begun(); i++) await new Promise((r) => setTimeout(r, 20));
   film.start(A.audible());
 }
 function filmOver() {
+  if (film.t >= film.len - 1.5 && !Pr.state.tot.film) { Pr.state.tot.film = 1; Pr.checkFeats(); Pr.save(); }
   const was = filmWait; filmWait = false; warming = null; clearTimeout(filmT); if (was && film.ready) { film.running = true; film.last = null; film.stop(); return; }
   $('film').classList.add('out'); document.body.classList.remove('intro'); A.holdMusic(false); A.filmEnd(); if (A.begun()) A.setVolume('music', settings.music); setTimeout(() => { if (!film.running && !filmWait) $('film').hidden = true; }, 950);
   applyLook(); if (hub.ready) renderer.prepareCourt(hub.world, PLACES[courtIndex()]); afterFilm.splice(0).forEach((f) => setTimeout(f, 500));
 }
 function playFilm() { if (game || !hub.ready) { toast('La mappa non è ancora pronta: riprova tra un momento'); return; } audioOn(); filmGate(); filmReady(); }
 { const q = new URLSearchParams(location.search); if (!Pr.state.seen.film && !reduceMotion && !['stanza', 'join', 'watch'].some((k) => q.has(k)) && !/[#&]entra=/.test(location.hash) && !Ro.returning() && !localStorage.getItem('pingboyne-resume')) filmGate(); }
-$('filmGate').addEventListener('click', () => { if ($('filmGo').hidden) return; audioOn(); filmGo(); });      // va bene un tocco ovunque $('btnFilm').addEventListener('click', playFilm);
+$('filmGate').addEventListener('click', (e) => { if ($('filmGo').hidden) return; if (e.target.id === 'filmFull') App.goFull(); audioOn(); filmGo(); });      // va bene un tocco ovunque
+$('btnFilm').addEventListener('click', () => playFilm());
 $('filmSkip').addEventListener('click', () => { Pr.state.seen.film = 1; Pr.save(); if (film.running) film.stop(); else filmOver(); });
 $('film').addEventListener('pointerup', (e) => { if (!film.running || film.sound || e.target.closest('#filmSkip')) return; audioOn(); let n = 0; const go = () => { if (!film.listen() && ++n < 40) setTimeout(go, 25); }; go(); });
 window.addEventListener('keydown', (e) => { if (!film.running && !filmWait) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('filmSkip').click(); } }, true);
@@ -238,7 +243,7 @@ function segment(id, key, attr) {
   show();
 }
 segment('levels', 'level', 'l');
-segment('rules', 'rules', 'r');
+segment('rules', 'rules', 'r'); $('rules').addEventListener('click', () => playPage());
 segment('mouseMode', 'mouse', 'm');
 for (const b of document.querySelectorAll('#mouseMode button')) b.addEventListener('click', () => input.setMouseMode(settings.mouse));
 if (!input.canLock) document.querySelector('#mouseMode').closest('.set').hidden = true;
@@ -256,7 +261,7 @@ function showMenuPage(id) {
   if (id === 'menuRank') renderRank();
   if (id === 'menuTour') renderTour();
   if (id === 'menuMain') { showRank(); showTourProg(); }
-  if (id === 'menuHelp') Guide.renderHelp();
+  if (id === 'menuHelp') Guide.renderHelp(); if (id === 'menuSuper') renderSuper(); if (id === 'menuApp') App.renderApp(); if (id === 'menuDev') Dev.renderDev(); if (id === 'menuPlay') playPage();
   renderPage(id); if (id === 'menuMain') Guide.renderPath();
 }
 const tierHtml = (r) => `<i class="tier ${tierOf(r).cls}"></i>`;
@@ -300,6 +305,13 @@ $('tourList').addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   startGame('cpu', { gesture: true, tour: +b.dataset.opp });
 });
+
+// ------------------------------------------------------------ super colpi, installazione, prove
+function playPage() { const on = settings.rules === 'arcade'; $('btnSupers').hidden = !on; $('supersSub').textContent = Pr.superSet().map((k) => superOf(k).name).join(', '); App.checkMore(); }
+initSuper({ input, game: () => game, toast: (t) => toast(t), tryOut: () => startGame('cpu', { gesture: true, tryOut: true }) });
+App.initApp({ toast: (t) => toast(t), showPage: (id) => showMenuPage(id) });
+Dev.initDev({ game: () => game, showPage: (id) => showMenuPage(id), film: () => playFilm(), errors: () => errs.join('\n'), resume: () => resume(), changed: () => { applyLook(); hub.refresh(); renderPage('menuMain'); } });
+$('btnSupers').addEventListener('click', () => showMenuPage('menuSuper')); $('btnCredits').addEventListener('click', () => showMenuPage('menuInfo')); $('btnAccMain').addEventListener('click', () => showMenuPage('menuAccount'));
 
 // ------------------------------------------------------------ aspetto (negozio)
 const mySkin = () => Pr.equipped('skin').v;
@@ -397,7 +409,6 @@ function sendEmote(k) {
 }
 $('btnEmote').addEventListener('click', () => { $('emoteList').hidden = !$('emoteList').hidden; });
 for (const b of document.querySelectorAll('#emoteList button')) b.addEventListener('click', () => { sendEmote(+b.dataset.e); $('emoteList').hidden = true; });
-$('btnSuper').addEventListener('click', () => { input.superReq = true; });
 
 function cpuReact(k, delay = 600) {
   if (!game || game.mode !== 'cpu' || Math.random() > 0.45) return;
@@ -441,9 +452,9 @@ const hooks = {
   charged: (p) => {
     if (p !== game.me) return;
     A.play('charged');
-    banner('SUPER carico!', input.mode === 'touch' ? 'Tocca SUPER per usarlo' : 'Premi E o il tasto destro', 1.3, 'gold');
+    if (game.energy[p] >= 2) hint('Hai due cariche: usane una'); else banner('SUPER carico!', input.mode === 'touch' ? 'Tocca una delle tre caselle' : 'Premi Q, E o R', 1.3, 'gold');
   },
-  armed: (p) => { if (p === game.me) { A.play('charged'); hint('SUPER armato: il prossimo colpo è speciale. Avanti, di lato o indietro?'); } },
+  armed: (p, k) => { if (p === game.me) { A.play(k ? 'charged' : 'aim'); hint(k ? `${superOf(k) ? superOf(k).name : 'Super'}: parte ${game.phase === 'serve' && game.server === p ? 'con questa battuta' : 'al prossimo colpo'}` : ''); prevAim = null; } },
   target: (d) => {
     renderer.fx('target', d);
     if (d.school) { Guide.coach(game); A.play('target', 0.7); floatText(d.n > 0 ? `Bene! Ancora ${d.n}` : 'Perfetto', d.x, 0.15, d.z, 'pts'); return; }
@@ -512,7 +523,7 @@ const hooks = {
     $('btnAgain').textContent = 'Rivincita'; $('btnAgain').hidden = false; $('btnAgain').disabled = false;
     if (game.mode === 'cpu') {
       const st = game.stats[game.me], base = { won: mine, lvl: game.lvl, stats: st, longest: game.longest, spins: game.spins || 0,
-        back: game.low || 0, perfRow: game.perfBest || 0, kmh: game.kmh || 0, opp: game.score[1 - game.me], win: game.win };
+        back: game.low || 0, perfRow: game.perfBest || 0, kmh: game.kmh || 0, opp: game.score[1 - game.me], win: game.win, arcade: game.arcade };
       if (game.night) nightOver(mine, base);
       else if (game.pal) palOver(mine, base);
       else if (game.cup) cupOver(mine, base);
@@ -530,6 +541,7 @@ const hooks = {
       } else showRewards(Pr.matchDone(base));
     }
     if (game.mode === 'online') { clearResume(); showRewards(onlineRewards(mine, 'rank')); }
+    App.endTip(Pr.state.tot.games);
     $('end').hidden = false;
     A.play(mine ? 'win' : 'lose');
     presentLater();
@@ -567,7 +579,7 @@ function nightOver(mine, base) {
 function mergeRewards(r, m) {
   for (const k of ['xp', 'tokens']) r[k] = (r[k] || 0) + (m[k] || 0);
   r.level = m.level || r.level; r.opens = m.opens || r.opens; r.form = m.form; r.signals = m.signals; r.feats = [...(r.feats || []), ...(m.feats || [])]; r.missions = [...(r.missions || []), ...(m.missions || [])];
-  if (!r.feats.length) delete r.feats; if (!r.missions.length) delete r.missions;
+  r.meds = [...(r.meds || []), ...(m.meds || [])]; if (!r.meds.length) delete r.meds; if (!r.feats.length) delete r.feats; if (!r.missions.length) delete r.missions;
 }
 
 // partita sul tetto di un palazzo
@@ -674,7 +686,7 @@ function updateServeUi() {
   const changed = !prevAim || Math.abs(prevAim.x - st.x) > 0.02 || Math.abs(prevAim.y - st.y) > 0.02 || Math.abs(prevAim.px - pad.x) > 0.01;
   if (changed && now - prevT > 70) {
     prevT = now;
-    const sv = humanServe(pad, Math.hypot(st.x, st.y) < 0.12 ? null : st, game.me);
+    const s0 = Math.hypot(st.x, st.y) < 0.12 ? null : st, k = game.armed[game.me], sv = k ? superServe(pad, s0, game.me, k) : humanServe(pad, s0, game.me);
     const path = tracePath(makeServe(pad, game.me, sv.o), 2, 0.18);
     renderer.setPreview(path, aimColor(st));
     const label = sv.label || 'Servizio base';
@@ -685,21 +697,9 @@ function updateServeUi() {
   }
 }
 
-function updateSuperUi() {
-  const show = game.arcade && game.mode !== 'training' && game.mode !== 'watch';
-  setHidden('superBar', !show);
-  if (!show) { setHidden('btnSuper', true); return; }
-  const e = game.energy[game.me], armed = game.armed[game.me];
-  $('superFill').style.transform = `scaleX(${e})`;
-  $('superBar').classList.toggle('full', e >= 1 && !armed);
-  $('superBar').classList.toggle('armed', armed);
-  setHtml('superTxt', armed ? 'SUPER ARMATO' : e >= 1 ? (input.mode === 'touch' ? 'SUPER pronto' : 'SUPER: E / tasto destro') : 'SUPER');
-  setHidden('btnSuper', !(input.mode === 'touch' && e >= 1 && !armed));
-}
-
 function updateHud(dt) {
   updateServeUi();
-  updateSuperUi();
+  updateSuper(game);
   // mirino: dove la racchetta incontrerà la palla e dove la manderebbe adesso
   renderer.setShotPreview(settings.aim && game.mode !== 'watch' && game.phase === 'rally' && !game.paused ? game.shotPreview(game.me, input.swing()) : null);
   if (game.mode === 'training') {
@@ -788,7 +788,7 @@ function startReplay() {
   const t0 = fr[0].t;
   replay = { frames: fr, i: 0, t: t0, end: fr[fr.length - 1].t };
   renderer.cine = true; renderer.hist.length = 0;
-  $('replayTag').hidden = false;
+  $('replayTag').hidden = false; $('superBar').hidden = true;
   $('banner').className = ''; bannerT = 0;
 }
 function endReplay() {
@@ -808,13 +808,13 @@ function replayView(f) {
 // Il primo fotogramma di un campo prepara grafica e shader e può durare un
 // attimo: si copre con una dissolvenza e intanto il tempo di gioco sta fermo.
 let hold = 0;
-function wipe() { $('wipe').className = 'on'; hold = 4; }
+function wipe() { A.prefill(); $('wipe').className = 'on'; hold = 4; }
 function startGame(mode, opts = {}) {
   audioOn();
   if (!opts.again) wipe();
   stopWatching();
   const me = opts.me || 0;
-  const arcade = mode === 'online' ? (opts.arcade ?? settings.rules === 'arcade') : settings.rules === 'arcade';
+  const arcade = mode === 'online' ? (opts.arcade ?? settings.rules === 'arcade') : settings.rules === 'arcade' || !!opts.tryOut;
   const send = link ? (m) => link.send(m) : null;
   const cup = !!opts.cup && Pr.state.cup.run, tour = cup ? Pr.cupOpponent() : opts.tour;
   // online il campo è deciso prima: un luogo, oppure un tetto con la sua regola
@@ -825,7 +825,7 @@ function startGame(mode, opts = {}) {
   const opp = tour !== undefined ? TOUR[tour] : null;
   const day = opts.daily ? Pr.daily() : null, duel = opts.duel || null, ch = day ? day.i : duel ? duel.i : opts.challenge ?? -1;
   game = mode === 'training' ? new Training({ me, hooks, game: opts.school ? 'scuola' : ch >= 0 ? PLACES[ch].game.type : 'allenamento', seed: day ? day.seed : duel ? duel.seed : opts.seed })
-    : new Game({ mode, me, level: foe ? foe.cpu.base : opp ? opp.base : settings.level, style: foe ? foe.cpu.style : opp ? opp.style : null, send, hooks, arcade: arcade && !cup && (!pal || !!on), win: opts.win || (on ? 11 : foe ? foe.cpu.win : cup ? 7 : 11) });
+    : new Game({ mode, me, level: foe ? foe.cpu.base : opp ? opp.base : opts.tryOut ? 'facile' : settings.level, style: foe ? foe.cpu.style : opp ? opp.style : null, send, hooks, arcade: arcade && !cup && (!pal || !!on), win: opts.win || (on ? 11 : foe ? foe.cpu.win : cup ? 7 : 11) });
   game.night = night ? { k: opts.night, p: guest.p, met: [...(opts.met || []), guest.p.id] } : null; if (night && opts.night % 2) game.reset(1);
   // nella rivincita serve per primo l'altro
   if (opts.again && mode === 'cpu' && !night) { opts.turn = opts.turn ? 0 : 1; if (opts.turn) game.reset(1); }
@@ -836,6 +836,7 @@ function startGame(mode, opts = {}) {
   if (mode === 'online') { game.ref = !!link.srv; if (!opts.room) On.hub.busy('partita'); game.hold = !opts.resume; game.holdT = performance.now(); game.rdyMe = game.rdyOp = false; }
   game.low = 0; game.perfRow = game.perfBest = 0; game.kmh = 0;
   game.tour = opp && !cup ? tour : -1; game.cup = !!cup;
+  if (opts.tryOut) { game.tryOut = game.free = true; game.energy[me] = 2; } Dev.apply(game);
   game.challenge = ch; game.daily = !!day; game.duel = duel; game.opts = opts;
   game.court = on ? (on.p === undefined ? 0 : on.p) : opts.school ? 0 : cup ? Pr.cupCourt() : opp ? tour : ch >= 0 ? ch : courtIndex();
   showRoof(false); dressCourt();
@@ -859,7 +860,7 @@ function startGame(mode, opts = {}) {
   if (foe && mode === 'cpu') renderer.setSkin(1 - me, foe.zona === 'S1' ? 's1' : 's2', foe.grado === 5 ? 'fiamme' : foe.grado === 4 ? 'scintille' : foe.grado === 3 ? 'anello' : '', Math.min(3, Math.ceil(foe.grado / 2)));
   else renderer.setSkin(1 - me, mode === 'cpu' && opp ? champSkin(opp.id) : '#ff3dcb', mode === 'cpu' && opp ? champAura(tour) : '', mode === 'cpu' && opp ? (tour < 2 ? 1 : tour < 5 ? 2 : 3) : 2);
   $('name0').textContent = myName();
-  $('name1').textContent = mode === 'cpu' ? (night ? `Ospite ${opts.night + 1}` : pal ? `${pal.cpu.name} ${GRADES[pal.grado]}` : opp ? opp.name : sparring(settings.level)) : mode === 'training' ? COUNTER[game.tr.unit] : opName;
+  $('name1').textContent = mode === 'cpu' ? (night ? `Ospite ${opts.night + 1}` : pal ? pal.cpu.name + (pal.gem ? '' : ' ' + GRADES[pal.grado]) : opp ? opp.name : sparring(settings.level)) : mode === 'training' ? COUNTER[game.tr.unit] : opName;
   const pl = courtPlace();
   setHtml('placeTag', `<b>${esc(pl.name)}</b><small>${pal ? `sul tetto, ${pal.piani}° piano${law ? ' · ' + esc(law.name) : ''}` : cup ? 'Torneo · ' + Pr.ROUNDS[Pr.state.cup.run.round] : opts.school ? 'Primi passi' : ch >= 0 ? esc(pl.game.name) + (day ? ' · sfida del giorno' : '') : pl.zona === 'S1' ? 'Serpentara 1' : pl.zona === 'S2' ? 'Serpentara 2' : 'Confine ovest'}</small>`);
   $('placeTag').classList.remove('show'); void $('placeTag').offsetWidth; $('placeTag').classList.add('show');
@@ -995,7 +996,7 @@ const PAUSE_TXT = () => (input.mode === 'touch' ? 'Tocca Riprendi per continuare
 function showPause(title, text) {
   $('pauseTitle').textContent = title;
   $('pauseText').textContent = text || PAUSE_TXT();
-  $('pause').hidden = false;
+  $('pause').hidden = false; Dev.renderMatch(game);
   $('btnLeave').textContent = game && game.room ? (game.mode === 'watch' ? 'Torna alla stanza' : 'Esci dalla stanza') : 'Torna al menu';
   if (game && game.mode !== 'online' && !(game.room && game.mode === 'training')) game.paused = true;
 }
@@ -1025,19 +1026,7 @@ input.onPause = (code) => {
 $('btnResume').addEventListener('click', resume);
 $('btnLeave').addEventListener('click', leave);
 $('btnPause').addEventListener('click', () => { input.unlock(); showPause('Pausa'); });
-$('btnFull').addEventListener('click', () => {
-  if (document.fullscreenElement) { document.exitFullscreen(); return; }
-  if (!document.documentElement.requestFullscreen) return;
-  document.documentElement.requestFullscreen().then(() => {
-    // Chrome ed Edge: a schermo intero Esc arriva al gioco (pausa) invece di
-    // farti uscire; per uscire basta tenerlo premuto
-    if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {});
-  }).catch(() => {});
-});
-document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
-});
-if (!document.documentElement.requestFullscreen) $('btnFull').hidden = true;
+$('btnFull').addEventListener('click', App.toggleFull); $('btnFull').hidden = !App.canFull || App.installed();
 canvas.addEventListener('click', () => { if (game && game.mode !== 'watch' && input.mode === 'mouse' && !input.locked && $('pause').hidden && $('end').hidden) input.lock(); });
 // Un telefono con poca memoria può togliere la grafica al gioco, di solito mentre è in secondo piano.
 let gpuT = 0;
@@ -1414,7 +1403,7 @@ async function join(code) {
 const tabId = (() => { let t = ''; try { t = sessionStorage.getItem('ss-tab') || ''; if (!t) { t = Math.random().toString(36).slice(2, 6); sessionStorage.setItem('ss-tab', t); } } catch (e) { t = Math.random().toString(36).slice(2, 6); } return `${profile.pid}-${t}`; })();
 let roomTok = null;
 const roomId = tabId;
-AccUi.init({ toast, showPage: showMenuPage, hub: On.hub, SAY: On.SAY, name: () => (settings.name || '').trim(), setName: (n) => { settings.name = n; save(); }, busy: () => !!game, covered: () => document.body.classList.contains('unlocking') || document.body.classList.contains('intro'), whenReady: (f) => { if (filmWait || film.running) afterFilm.push(f); else f(); }, tier: tierHtml, rank: () => showRank(), enterRoom: (c) => { if (Ro.active()) Ro.leaveRoom(); enterRoom(c); }, room: () => Ro.current(), openRoom: () => { online0 = true; audioOn(); if (!Ro.active()) Ro.openRoom(); }, touch: isTouch, sound: (n) => A.play(n),
+AccUi.init({ dev: () => Dev.refreshDev(), toast, showPage: showMenuPage, hub: On.hub, SAY: On.SAY, name: () => (settings.name || '').trim(), setName: (n) => { settings.name = n; save(); }, busy: () => !!game, covered: () => document.body.classList.contains('unlocking') || document.body.classList.contains('intro'), whenReady: (f) => { if (filmWait || film.running) afterFilm.push(f); else f(); }, tier: tierHtml, rank: () => showRank(), enterRoom: (c) => { if (Ro.active()) Ro.leaveRoom(); enterRoom(c); }, room: () => Ro.current(), openRoom: () => { online0 = true; audioOn(); if (!Ro.active()) Ro.openRoom(); }, touch: isTouch, sound: (n) => A.play(n),
   refresh: () => { renderMain(); showRank(); showTourProg(); applyLook(); if (hub.ready) hub.refresh(); presentNew(); } });
 On.cfg.look = () => ({ skin: mySkin(), aura: myAura(), form: Pr.formOf(Pr.equipped('skin').id), direct: settings.direct });
 Ro.initRoom({
@@ -1524,7 +1513,7 @@ let last = performance.now(), firstFrame = true, frameErrors = 0;
 function frame(now) {
   // il prossimo fotogramma è già prenotato: un errore imprevisto non deve
   // congelare il gioco
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); Dev.frame(now);
   if (!ready) { last = now; return; }
   try { step(now); } catch (e) {
     frameErrors++;
@@ -1572,7 +1561,7 @@ function step(now) {
   } else {
     if (game) {
       input.tick(dt);
-      game.update(dt, input);
+      game.update(dt * (game.slow || 1), Dev.drive(game, input));
       rec.frame(game, dt);
       if (replayAt > 0) { replayAt -= dt; if (replayAt <= 0 && game.phase === 'point') startReplay(); }
       updateHud(dt);
@@ -1582,6 +1571,7 @@ function step(now) {
 }
 requestAnimationFrame(frame);
 
+const errs = []; for (const [t, f] of [['error', (e) => e.message + ' ' + String(e.filename || '').split('/').pop() + ':' + e.lineno], ['unhandledrejection', (e) => String((e.reason && e.reason.message) || e.reason)]]) window.addEventListener(t, (e) => { errs.push(new Date().toLocaleTimeString('it-IT') + '  ' + f(e)); if (errs.length > 20) errs.shift(); });
 // Un errore inatteso: si mostra un avviso discreto (una volta) invece di
 // lasciare il gioco bloccato senza spiegazioni.
 let errShown = false;
@@ -1599,4 +1589,4 @@ function reportError(e) {
 
 
 // per i test automatici
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.PB = { film, playFilm, get room() { return Ro.current(); }, get game() { return game; }, input, renderer, get link() { return link; }, rec, get replay() { return replay; }, get replayAt() { return replayAt; } };
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.PB = { film, playFilm, page: showMenuPage, Pr, startGame, get room() { return Ro.current(); }, get game() { return game; }, input, renderer, get link() { return link; }, rec, get replay() { return replay; }, get replayAt() { return replayAt; } };
