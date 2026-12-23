@@ -31,6 +31,7 @@ export const KINDS = [
 const I = (id, name, r, how, text = '') => ({ id, name, r: RK[r], v: id.split(':')[1], text, ...how });
 export const ITEMS = [
   I('skin:firma', 'Firma d\'autore', 'a', { gift: true }, 'Inchiostro d\'oro che si scrive da solo, sempre diverso. Non si vince e non si compra: la regala soltanto chi ha fatto il gioco.'),
+  I('skin:natale', 'Regalo di Natale', 'a', { gift: true }, 'Il quartiere sotto la neve, un fiocco al neon e le lucine accese tutto attorno. Non si vince e non si compra: la regala soltanto chi ha fatto il gioco.'),
   I('skin:base', 'Fiamma', 'c', { free: true }, 'La gomma rossa classica, quella con cui cominciano tutti.'),
   I('skin:s1', 'Serpentara 1', 'c', { price: 180 }, 'Magenta, come la parte in collina sulla mappa.'),
   I('skin:s2', 'Serpentara 2', 'c', { price: 220 }, 'Ciano, come la parte in piano sulla mappa.'),

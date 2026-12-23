@@ -9,7 +9,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Referee } from '../js/referee.js';
 import { LAWS } from '../js/palazzi.js';
-import { ONLY } from './regali.js';
+import { may } from './regali.js';
+import { replay } from '../js/replay.js';
 import { fail, obj, int, str, pick, Limits, wsSecret, accept, refuse, say, read, heartbeat, alive, PROTO } from './util.js';
 
 const BACK = 45000, SHOW = 40000, CHECK = 20000, KEEP = 10 * 60000, WATCHERS = 100, STALE = 10;
@@ -20,8 +21,8 @@ const PASS = {
   pad: (m) => ({ t: 'pad', n: nr(m.n), ts: nr(m.ts), x: at(m.x), y: at(m.y), z: at(m.z) }), ping: (m) => ({ t: 'ping', ts: nr(m.ts) }), pong: (m) => ({ t: 'pong', ts: nr(m.ts), tr: nr(m.tr) }),
   sig: (m) => ({ t: 'sig', d: obj(m.d) }),
 };
-// own: può mostrare la racchetta che regala solo l'autore
-const look = (p, own) => { p = obj(p); return { skin: ONLY.has('skin:' + p.skin) && !own ? 'base' : str(p.skin, 24), aura: str(p.aura, 24), form: int(p.form, 1, 3) }; };
+// own: gli oggetti regalati dall'autore che può mostrare
+const look = (p, own) => { p = obj(p); return { skin: may(own, 'skin:' + p.skin) ? str(p.skin, 24) : 'base', aura: str(p.aura, 24), form: int(p.form, 1, 3) }; };
 
 export class Tavolo extends DurableObject {
   constructor(ctx, env) {
@@ -33,6 +34,8 @@ export class Tavolo extends DurableObject {
     });
   }
   att(ws) { return ws.deserializeAttachment() || {}; }
+  // sfida del giorno: qui si rigiocano soltanto i colpi, senza tenere niente (giorno.js)
+  judge(day, log) { try { return replay(day, log); } catch (e) { console.error('sfida', e.message); return { why: 'dati' }; } }
   // risultato finale: sta nello stato salvato, chi rientra lo ritrova
   get end() { return this.m.end || null; }
   set end(v) { this.m.end = v; }

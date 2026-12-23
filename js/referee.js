@@ -27,8 +27,8 @@ import { REACH, WIN, CHARGES, serverFor, isOver, hitEnergy, pointEnergy, isAce }
 const fin = Number.isFinite;
 const nums = (a, n) => Array.isArray(a) && a.length === n && a.every(fin);
 export const SERVE_TIME = 30000;           // per servire (lo schermo avvisa prima)
-const SWEEP = 3.4;                         // quanto può spostarsi la racchetta nel gesto (150 ms)
-const GESTURE = 140;                       // gesto più veloce accettato, m/s già amplificati
+export const SWEEP = 3.4;                         // quanto può spostarsi la racchetta nel gesto (150 ms)
+export const GESTURE = 140;                       // gesto più veloce accettato, m/s già amplificati
 const LETS = 2;                            // colpi che non tornano perdonati in una partita
 
 export class Referee {

@@ -3,7 +3,7 @@
 
 import { PLAY, LAWS, GRADES, palazzoById } from './palazzi.js';
 import { DECOR, decorById } from './decor.js';
-import { esc } from './menu.js';
+import { esc, many } from './menu.js';
 import * as Pr from './progress.js';
 import * as A from './audio.js';
 
@@ -55,7 +55,7 @@ export function render() {
     + '<button id="roofInvite" class="wide line mt">Invita qualcuno a casa tua <small>apre una stanza sul tuo tetto</small></button>'
     + `<div class="label mt2">Regola della casa</div><div class="laws"><button data-law="" class="${law ? '' : 'on'}">Nessuna</button>${Object.values(LAWS).map((l) => (Pr.state.laws[l.id] ? `<button data-law="${l.id}" class="${law === l ? 'on' : ''}" style="--c:${l.col}">${esc(l.name)}</button>` : '')).join('')}</div>`
     + `<p class="small-t left">${law ? esc(law.text) + ' Vale anche per gli ospiti, e nelle serate i gettoni aumentano di un quarto.' : n ? 'Sul tuo tetto si gioca normale.' : 'Le regole si imparano vincendo sui tetti che le usano.'}${n < all ? ` Ne conosci ${n} su ${all}.` : ''}</p>`
-    + `<div class="label mt2">Arredi <span class="tok">${ctx.coin}${Pr.state.tokens}</span></div><div class="decor">${DECOR.map((d) => {
+    + `<div class="label mt2">Arredi <span class="tok">${ctx.coin}${many(Pr.state.tokens)}</span></div><div class="decor">${DECOR.map((d) => {
       const has = Pr.decorHas(d), on = has && Pr.state.decor.on.includes(d.id), v = Pr.decorNeed(d), poor = d.price && Pr.state.tokens < d.price;
       const how = has ? (on ? 'Montato' : 'In cantina') : d.price ? (armed === d.id ? `Compra per ${d.price}?` : `${ctx.coin}${d.price}`) : d.need[0] === 'pal' ? `${v} / ${d.need[1]} palazzi` : `${v} / ${d.need[1]} ospiti in una serata`;
       return `<button data-dec="${d.id}" class="${on ? 'on' : has ? 'has' : armed === d.id ? 'ask' : 'no'}" ${!has && (poor || !d.price) ? 'disabled' : ''} aria-pressed="${on}"><b>${d.name}</b><small>${d.text}</small><em>${how}</em></button>`; }).join('')}</div>`;

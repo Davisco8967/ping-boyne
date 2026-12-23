@@ -68,7 +68,7 @@ export function renderPage(id) {
 export function renderMain() {
   const l = Pr.level(), d = Pr.daily();
   $('plLevel').textContent = l.l; $('plTitle').textContent = l.title; $('plXp').style.width = Math.round(l.xp / l.need * 100) + '%';
-  $('plTokens').innerHTML = TOK + Pr.state.tokens;
+  $('plTokens').innerHTML = TOK + many(Pr.state.tokens);
   $('playSub').textContent = `campo: ${PLACES[courtIndex()].name}`;
   $('dailySub').innerHTML = `${esc(d.place.game.name)} ${stars(d.stars)}`;
   const run = Pr.state.cup.run;
@@ -187,7 +187,7 @@ function placeStage() {
   const r = $('collStage').getBoundingClientRect(); if (r.width) ctx.vetrina.box = { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight, w: r.width / innerWidth * 0.92, h: r.height / innerHeight * 0.9 };
 }
 function renderShop() {
-  $('shopTokens').innerHTML = TOK + Pr.state.tokens;
+  $('shopTokens').innerHTML = TOK + many(Pr.state.tokens);
   const all = Pr.ITEMS.filter((i) => Pr.kindOf(i.id) === kind).sort((a, b) => !!a.gift - !!b.gift), eq = Pr.equipped(kind).id;
   if (!all.some((i) => i.id === pickId)) pickId = eq;
   $('shopTabs').innerHTML = Pr.KINDS.map((k) => { const l = Pr.ITEMS.filter((i) => Pr.kindOf(i.id) === k.id); return `<button data-k="${k.id}" class="${k.id === kind ? 'on' : ''}">${k.name}<small>${l.filter(Pr.has).length}/${l.length}</small></button>`; }).join('');
@@ -255,9 +255,12 @@ function renderFeats() {
 
 // ------------------------------------------------------------ presentazione degli sblocchi
 // Uno alla volta, a tutto schermo, con l'oggetto vero in 3D.
-let unlocks = [], unlockDone = null, unlockAt = 0;
+// numeri grandi: 12.500 fino a un milione, poi 2,5 mln
+export const many = (n) => (n < 1e6 ? Math.floor(n).toLocaleString('it-IT', { useGrouping: 'always' }) : `${(Math.floor(n / 1e5) / 10).toLocaleString('it-IT')} mln`);
+const SHOW = 6;                                    // quanti sblocchi uno per uno: con un regalo enorme si vedono i più rari
+let unlocks = [], unlockDone = null, unlockAt = 0, unlockMore = 0;
 export function showUnlocks(list, done) {
-  unlocks = list.map((q) => (q.it ? q : { it: q })).sort((a, b) => Pr.RARITY[a.it.r].aura - Pr.RARITY[b.it.r].aura); unlockDone = done;
+  unlocks = list.map((q) => (q.it ? q : { it: q })).sort((a, b) => Pr.RARITY[a.it.r].aura - Pr.RARITY[b.it.r].aura); unlockDone = done; unlockMore = Math.max(0, unlocks.length - SHOW); unlocks = unlocks.slice(-SHOW);
   if (!unlocks.length) { if (done) done(); return; }
   drawUnlock();
 }
@@ -274,7 +277,7 @@ function drawUnlock() {
 }
 function nextUnlock() {
   unlocks.shift(); if (unlocks.length) { drawUnlock(); return; }
-  $('unlock').hidden = true; document.body.classList.remove('unlocking'); stage(null); if (!$('menuShop').hidden && !$('lobby').hidden) renderShop(); const d = unlockDone; unlockDone = null; if (d) d();
+  $('unlock').hidden = true; document.body.classList.remove('unlocking'); stage(null); if (!$('menuShop').hidden && !$('lobby').hidden) renderShop(); if (unlockMore) ctx.toast(`E altri ${unlockMore} oggetti: li trovi nella Collezione`); unlockMore = 0; const d = unlockDone; unlockDone = null; if (d) d();
 }
 
 // ------------------------------------------------------------ torneo

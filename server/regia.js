@@ -4,10 +4,14 @@
 import { levelOf } from '../js/save.js';
 import { nameKey } from '../js/names.js';
 import { json, fail, pick, letters, obj, int, str } from './util.js';
-import { GIFTS, MAX_TOK, MAX_ITEMS, content, give, sum, show, newCodes, listCodes, switchCode, dropCode, whoUsed } from './regali.js';
+import { MAX_XP } from '../js/save.js';
+import { list as daily, drop as dropDaily } from './giorno.js';
+import { GIFTS, MAX_TOK, show, giveMany, sent, newCodes, listCodes, switchCode, dropCode, whoUsed } from './regali.js';
 import { WHY } from './hub.js';
 
 const DAY = 864e5, PAGE = 40;
+// esperienza che serve per arrivare a certi livelli, partendo da zero
+const XP_STEPS = [5, 10, 21, 50, 99].map((l) => { let a = 0, b = MAX_XP; while (a < b) { const m = Math.floor((a + b) / 2); if (levelOf(m) >= l) b = m; else a = m + 1; } return [l, a]; });
 export const TABLES = `
   CREATE TABLE IF NOT EXISTS bans (uid TEXT PRIMARY KEY, until INTEGER NOT NULL, why TEXT NOT NULL, ts INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, act INTEGER NOT NULL DEFAULT 0, made INTEGER NOT NULL DEFAULT 0, games INTEGER NOT NULL DEFAULT 0, gifts INTEGER NOT NULL DEFAULT 0, peak INTEGER NOT NULL DEFAULT 0, bad INTEGER NOT NULL DEFAULT 0);
@@ -26,7 +30,7 @@ function stato(h) {
   return json({ users: n('SELECT COUNT(*) AS n FROM users'), week: n('SELECT COUNT(*) AS n FROM users WHERE seen > ?', t - 7 * DAY), ban: n('SELECT COUNT(*) AS n FROM users WHERE ban = 1'), review: n('SELECT COUNT(*) AS n FROM users WHERE review = 1'), dev: n('SELECT COUNT(*) AS n FROM users WHERE dev = 1'),
     reports: n('SELECT COUNT(*) AS n FROM reports WHERE done = 0'), codes: n('SELECT COUNT(*) AS n FROM codes WHERE off = 0 AND (exp = 0 OR exp > ?) AND (max = 0 OR used < max)', t),
     on: h.online(), live: h.lives.size, mb: Math.round(h.sql.databaseSize / 1e4) / 100, days, first: (h.one('SELECT MIN(day) AS d FROM days') || {}).d || dayOf(t),
-    gifts: [...GIFTS.values()], why: WHY, maxTok: MAX_TOK, maxItems: MAX_ITEMS });
+    gifts: [...GIFTS.values()], why: WHY, maxTok: MAX_TOK, maxXp: MAX_XP, steps: XP_STEPS });
 }
 const FILTER = { tutti: '1', sviluppatori: 'dev = 1', sospesi: 'ban = 1', verifica: 'review = 1', nuovi: 'created > ?1' }, SORT = { visto: 'seen DESC', punti: 'rating DESC, w DESC', partite: 'w + l DESC', iscritti: 'created DESC', nome: 'nkey' };
 function giocatori(h, q) {
@@ -52,6 +56,7 @@ const registro = (h) => json({ list: h.all('SELECT * FROM log ORDER BY id DESC L
 
 // azioni su una persona sola
 const ACT = {
+  'giorno-via': (h, u, q) => dropDaily(h, u, q),
   sospendi(h, u, q) {
     const t = Date.now(), d = int(q.days, 0, 365), why = q.why && Object.hasOwn(WHY, q.why) ? q.why : '';
     h.sql.exec('UPDATE users SET ban = ? WHERE uid = ?', q.on ? 1 : 0, u.uid); h.sql.exec('DELETE FROM bans WHERE uid = ?', u.uid);
@@ -64,19 +69,16 @@ const ACT = {
   sviluppatore(h, u, q) { h.sql.exec('UPDATE users SET dev = ? WHERE uid = ?', q.on ? 1 : 0, u.uid); h.tell(u.uid, { t: 'dev', on: !!q.on }); return q.on ? 'attivato' : 'tolto'; },
   azzera(h, u) { h.sql.exec('UPDATE users SET rating = 1000, best = 1000, w = 0, l = 0 WHERE uid = ?', u.uid); return `aveva ${u.rating} punti`; },
   nome(h, u) { let n = ''; do n = 'Ospite ' + letters(4); while (h.taken(n, u.uid)); h.sql.exec('UPDATE users SET name = ?, nkey = ?, renamed = 0 WHERE uid = ?', n, nameKey(n), u.uid); h.each(u.uid, (w) => w.close(4002, 'nome')); return ''; },
-  regala(h, u, q) {
-    const c = content(q); if (!c.tokens && !c.items.length) return fail('Metti almeno dei gettoni o un oggetto');
-    give(h, u.uid, c); h.tell(u.uid, { t: 'regalo' }); return sum(c);
-  },
   elimina(h, u, q) { if (nameKey(q.name) !== u.nkey) return fail('Il nome scritto non corrisponde'); h.erase(u.uid); return ''; },
 };
 export function regia(h, q) {
   const op = q.op;
   if (op === 'stato') return stato(h); if (op === 'giocatori') return giocatori(h, q); if (op === 'segnalazioni') return reports(h); if (op === 'registro') return registro(h);
+  if (op === 'regala') return giveMany(h, q); if (op === 'regalati') return sent(h); if (op === 'giorno') return daily(h);
   if (op === 'codici') return listCodes(h); if (op === 'codice-nuovo') return newCodes(h, q); if (op === 'codice-stato') return switchCode(h, q); if (op === 'codice-via') return dropCode(h, q); if (op === 'codice-chi') return whoUsed(h, q);
   if (op === 'chiudi') { h.sql.exec('UPDATE reports SET done = 1 WHERE id = ?', int(q.id, 0, 1e9)); return json({ ok: true }); }
   const f = pick(ACT, op); if (!f && op !== 'giocatore') return fail('Non esiste', 404);
   const u = q.uid ? h.user(str(q.uid, 16)) : null; if (!u) return fail('Giocatore non trovato', 404); if (op === 'giocatore') return giocatore(h, u);
   const r = f(h, u, q); if (r instanceof Response) return r;
-  h.top = null; h.log(op, op === 'elimina' ? '' : u.uid, r); return json({ ok: true });
+  h.top = h.dayTop = null; h.log(op, op === 'elimina' ? '' : u.uid, r); return json({ ok: true });
 }

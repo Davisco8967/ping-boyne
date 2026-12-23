@@ -72,7 +72,7 @@ async function route(req, env, url, p) {
     const code = p.slice(3).toUpperCase();
     if (p.startsWith('/t/')) return CODE.test(code) ? env.TAVOLO.get(env.TAVOLO.idFromName(code), WEUR).fetch(pass({})) : refuse(4004, 'codice');
     const u = await hub.pass(wsSecret(req)); if (!u) return refuse(4003, 'scollegato'); if (u.slow) return refuse(4008, 'calma'); if (u.ban) return refuse(4005, 'sospeso');
-    const h = { 'x-uid': u.uid, 'x-name': encodeURIComponent(u.name), 'x-own': u.own ? '1' : '0' };
+    const h = { 'x-uid': u.uid, 'x-name': encodeURIComponent(u.name), 'x-own': [].concat(u.own || []).join(',') };
     if (code !== 'NUOVA') return CODE.test(code) ? env.STANZA.get(env.STANZA.idFromName(code), WEUR).fetch(pass({ ...h, 'x-code': code })) : refuse(4004, 'codice');
     for (let i = 0; i < 6; i++) { const c = letters(5), r = await env.STANZA.get(env.STANZA.idFromName(c), WEUR).fetch(pass({ ...h, 'x-code': c, 'x-new': '1' })); if (r.status !== 409) return r; }
     return refuse(4009, 'pieno');

@@ -567,7 +567,7 @@ export class Game {
       this.k++; P.step(this.ball, dt, (t, s) => this.onBallEvent(t, s));
       const me = this.me;
       if (this.checkHit(me)) {
-        const sw = input.swing();
+        const sw = this.snap ? this.snap(input.swing()) : input.swing();
         const perfect = !this.noPerfect && perfectHit(this.ball, this.pads[me], sw);
         let res = humanShot(this.ball, this.pads[me], sw, me, { apex: this.rally.apex, perfect });
         if (this.armed[me]) res = superShot(this.ball, sw, me, this.armed[me]);

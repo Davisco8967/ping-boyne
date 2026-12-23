@@ -42,11 +42,31 @@ export class Training extends Game {
     const ini = this.hooks.trainInit, R = GAMES[ini.type];
     this.type = ini.type; this.seed = ini.seed;
     this.noPerfect = ini.type === 'scuola';      // qui conta il tipo di colpo
-    this.rand = mulberry(this.seed);
+    this.rand = mulberry(this.seed); this.rec = [];
     this.tr = { type: this.type, time: R.time || 0, left: R.balls || R.lives || 0, unit: R.time ? 'time' : R.balls ? 'balls' : R.steps ? 'steps' : 'lives', step: 0, done: 0,
       score: 0, combo: 0, hits: 0, shots: 0, good: 0, targets: [], tiles: [], feedT: 1.2, started: false, best: 0, level: 0 };
     super.reset(first);
     this.setup();
+  }
+
+  // I colpi si segnano arrotondati e si giocano arrotondati: chi li rifà dal
+  // registro (replay.js) ottiene esattamente la stessa sfida.
+  snap(sw) {
+    const q = this.pads[this.me], r = (v) => Math.round(v * 1e4) / 1e4; q.x = r(q.x); q.y = r(q.y); q.z = r(q.z); q.hitOff = r(q.hitOff); sw = { fwd: r(sw.fwd), lat: r(sw.lat) };
+    if (this.rec && this.rec.length < 800) this.rec.push([this.rallyId, this.k, q.x, q.y, q.z, q.hitOff, sw.fwd, sw.lat]); return sw;
+  }
+  // Tutto va a passi di fisica, anche il tempo e le attese: la sfida è la stessa
+  // su un telefono lento e su un computer veloce, e si può rifare uguale.
+  stepSim(dt, input) {
+    if (this.phase === 'over') return;
+    super.stepSim(dt, input); const r = this.rally, b = this.ball, tr = this.tr, s = dt / (P.TIME_SCALE * P.ENV.ts);
+    // muro: rimanda appena la palla rimbalzata arriva in fondo al tavolo (o ricade)
+    if (this.type === 'muro' && this.phase === 'rally' && r && r.hitter === this.me && r.landed && !r.over) { const far = b.z * P.dirOf(this.me); if (far > HL + 0.22 || (b.vy < 0 && b.y < 0.16 && far > 0.2)) this.wall(); }
+    if (tr.started && tr.unit === 'time') { tr.time -= s; if (tr.time <= 0) { tr.time = 0; this.finish(); return; } }
+    if (tr.unit === 'steps') { if (tr.step >= STEPS.length && this.phase !== 'rally') { this.finish(); return; } }
+    else if (tr.unit !== 'time' && tr.left <= 0 && this.phase !== 'rally') { tr.left = 0; this.finish(); return; }
+    if (this.phase === 'point') { tr.wait -= s; if (tr.wait <= 0) this.startServe(); }
+    else if (this.phase === 'serve' && this.server !== this.me) { tr.feedT -= s; if (tr.feedT <= 0) this.feed(); }
   }
 
   rnd(a, b) { return a + this.rand() * (b - a); }
@@ -257,28 +277,12 @@ export class Training extends Game {
     if (tr.unit === 'balls' && !unfair) tr.left--;
     tr.shots++;
     this.phase = 'point';
-    this.timer = this.type === 'treno' && ok ? 0.12 : 0.35;
+    this.timer = Infinity; tr.wait = this.type === 'treno' && ok ? 0.12 : 0.35;
   }
 
   finish() {
     this.phase = 'over';
     if (this.rally) this.rally.over = true;
     this.hooks.over && this.hooks.over(this.me, this.score);
-  }
-
-  update(dtReal, input) {
-    const dt = Math.min(dtReal, 0.05);
-    super.update(dtReal, input);
-    if (this.paused || this.phase === 'over') return;
-    const tr = this.tr, r = this.rally, b = this.ball;
-    if (tr.started && tr.unit === 'time') { tr.time -= dt; if (tr.time <= 0) { tr.time = 0; this.finish(); return; } }
-    if (tr.unit === 'steps') { if (tr.step >= STEPS.length && this.phase !== 'rally') { this.finish(); return; } }
-    else if (tr.unit !== 'time' && tr.left <= 0 && this.phase !== 'rally') { tr.left = 0; this.finish(); return; }
-    // muro: rimanda appena la palla rimbalzata arriva in fondo al tavolo (o ricade)
-    if (this.type === 'muro' && this.phase === 'rally' && r && r.hitter === this.me && r.landed && !r.over) {
-      const far = b.z * P.dirOf(this.me);
-      if (far > HL + 0.22 || (b.vy < 0 && b.y < 0.16 && far > 0.2)) this.wall();
-    }
-    if (this.phase === 'serve' && this.server !== this.me) { tr.feedT -= dt; if (tr.feedT <= 0) this.feed(); }
   }
 }

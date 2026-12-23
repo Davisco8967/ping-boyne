@@ -374,29 +374,42 @@ export const NEAR = new Map(PLAY.map((p) => [p.id, new Set()]));
   }
 }
 
-// Posto del campo sul tetto: una piattaforma sospesa sopra il punto più alto
-// del palazzo, girata in modo da non finire dentro a un palazzo più alto e con
-// la vista migliore davanti. b = l'edificio nel modello (world.palazzi).
+// Posto del campo sul tetto. Il campo è girato come i muri del palazzo, centrato
+// sul tetto e appoggiato alla parte piana: i vani degli ascensori che finirebbero
+// sotto non si disegnano. Tra i posti buoni vince quello con la vista libera e il
+// quartiere davanti. b = l'edificio nel modello (world.palazzi).
+const HX = 8.3, HZ = 10.8;                       // mezza piattaforma, in metri
 export function roofSite(world, p, b) {
-  const y = b.top + 0.6;
-  // cosa sporge sopra la piattaforma in un punto (0 = niente)
-  const over = (x, z) => { const n = world.palazzoAt(x, z); if (!n || n === b.n) return 0; return Math.max(0, world.palazzi[n - 1].top - y); };
-  let best = null;
-  for (const [ox, oz] of [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]]) for (let a = 0; a < 16; a++) {
-    const yaw = a * Math.PI / 8, c = Math.cos(yaw), s = Math.sin(yaw), x = b.x + ox, z = b.z + oz;
-    if (world.palazzoAt(x, z) !== b.n) continue;
-    // assi del campo sulla mappa: u = lato, v = verso chi gioca (davanti è v < 0)
-    const at = (u, v) => over(x + u * c - v * s, z + u * s + v * c);
-    let bad = 0;
-    for (let u = -9; u <= 9; u += 4.5) for (let v = -11; v <= 14; v += 2.5) if (at(u, v)) bad += 5;
-    for (let v = 14; v <= 34; v += 5) if (at(0, v)) bad += 1;                   // da qui arriva la telecamera
-    for (let v = -16; v >= -46; v -= 6) for (const u of [-6, 0, 6]) if (at(u * (1 - v / 40), v)) bad += 0.6;
-    // davanti: verso il centro del quartiere
-    const fx = s, fz = -c, dx = -60 - x, dz = -140 - z, l = Math.hypot(dx, dz) || 1;
-    const score = -bad * 10 + (fx * dx + fz * dz) / l * 3 - (ox || oz ? 0.5 : 0);
-    if (!best || score > best.score) best = { score, x, z, yaw, y, bad };
+  const dir = b.dir || 0, on = world.roofOf(b.n), base = on.main, C = Math.cos(dir), S = Math.sin(dir), best = { score: -1e9, x: b.x, z: b.z, yaw: dir, y: base + 0.5, bad: 0 };
+  // a, d = punto visto dai muri del palazzo; other = quota del tetto accanto in quel punto
+  const X = (a, d) => b.x + a * C - d * S, Z = (a, d) => b.z + a * S + d * C, other = (a, d) => { const n = world.palazzoAt(X(a, d), Z(a, d)); return n && n !== b.n ? (Math.abs(world.palazzi[n - 1].top - base) < 6 ? world.roofOf(n).map(X(a, d), Z(a, d)) : world.palazzi[n - 1].top) : -1e9; };
+  for (const turn of [0, 1]) {
+    // u = lato del campo, v = verso chi gioca
+    const A = (u, v) => (turn ? -v : u), E = (u, v) => (turn ? u : v), roof = (u, v) => on.at(A(u, v), E(u, v)), near = (u, v) => other(A(u, v), E(u, v));
+    // quanto del campo poggia sul tetto, quanto sporge da una parte più che dall'altra, che cosa c'è sotto
+    const rate = (cu, cv) => {
+      let k = 0, n = 0, mu = 0, mv = 0, y = base - 5, off = 0;
+      for (let u = -HX; u <= HX + 0.1; u += HX / 4) for (let v = -HZ; v <= HZ + 0.1; v += HZ / 5) {
+        n++; const h = roof(cu + u, cv + v); if (h > -1e8) { k++; mu += u; mv += v; if (h < base + 1.3) { if (h > y) y = h; } else off += 0.1; continue; }
+        // un tetto attaccato e alla stessa altezza regge anche lui; uno più alto entrerebbe nel campo
+        const w = near(cu + u, cv + v); if (Math.abs(w - base) < 1.3) { k += 0.75; mu += u * 0.75; mv += v * 0.75; if (w > y) y = w; } else if (w > base + 3.6) off += 4; else if (w > base) off += 0.4;
+      }
+      // un vano tagliato a metà dal bordo del campo resterebbe aperto
+      for (let v = -HZ; v <= HZ; v += 1.8) for (const u of [-HX - 0.9, HX + 0.9]) if (roof(cu + u, cv + v) > base + 1.3 && roof(cu + u * 0.8, cv + v) > base + 1.3) off += 0.8;
+      for (let u = -HX; u <= HX; u += 1.7) for (const v of [-HZ - 0.9, HZ + 0.9]) if (roof(cu + u, cv + v) > base + 1.3 && roof(cu + u, cv + v * 0.84) > base + 1.3) off += 0.8;
+      return k ? { cu, cv, y, q: k / n * 40 - Math.abs(mu / k) * 1.5 - Math.abs(mv / k) * 0.8 - off - Math.hypot(cu, cv) * 0.03 } : null;
+    };
+    let L = []; for (let u = -60; u <= 60; u += 3) for (let v = -60; v <= 60; v += 3) if (roof(u, v) > -1e8) { const r = rate(u, v); if (r) L.push(r); }
+    L = L.sort((x, y) => y.q - x.q).slice(0, 12).map((r) => { for (const d of [1.5, 0.8]) for (let ok = true; ok;) { ok = false; for (const [i, j] of [[d, 0], [-d, 0], [0, d], [0, -d]]) { const q = rate(r.cu + i, r.cv + j); if (q && q.q > r.q + 1e-6) { r = q; ok = true; } } } return r; });
+    for (const r of L) for (const back of [0, 1]) {
+      const g = back ? -1 : 1, y = r.y + 0.5, at = (u, v) => { const i = r.cu + g * u, j = r.cv + g * v; return Math.max(0, Math.max(roof(i, j), near(i, j)) - y); }; let bad = 0;
+      for (let v = 12; v <= 34; v += 3) for (const u of [-3, 0, 3]) { const h = at(u, v); bad += h > 4.5 ? (v < 20 ? 0.7 : 0.35) : h > 1 ? 0.08 : 0; }          // da qui arriva la telecamera
+      for (let v = -13; v >= -46; v -= 5.5) for (const u of [-6, 0, 6]) if (at(u * (1 - v / 40), v) > 4.5) bad += 0.45;    // la vista
+      const yaw = dir + turn * Math.PI / 2 + back * Math.PI, x = X(A(r.cu, r.cv), E(r.cu, r.cv)), z = Z(A(r.cu, r.cv), E(r.cu, r.cv)), dx = -60 - x, dz = -140 - z, l = Math.hypot(dx, dz) || 1, score = r.q - bad * 4 + (Math.sin(yaw) * dx - Math.cos(yaw) * dz) / l * 3;
+      if (score > best.score) Object.assign(best, { score, x, z, yaw, y, bad });
+    }
   }
-  return best || { x: b.x, z: b.z, yaw: 0, y, bad: 0 };
+  return best;
 }
 // il palazzo come campo da gioco, nello stesso formato dei nove luoghi
 export function roofPlace(world, p) {

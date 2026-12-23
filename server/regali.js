@@ -6,10 +6,12 @@
 // può infilarsi un'altra richiesta.
 
 import { ITEMS, KINDS, DECOR, RARITY } from '../js/items.js';
-import { json, fail, letters, obj, int, str } from './util.js';
+import { MAX_XP } from '../js/save.js';
+import { json, fail, letters, obj, int, str, pick } from './util.js';
 
 const MIN = 6e4, DAY = 864e5;
-export const MAX_TOK = 50000, MAX_ITEMS = 12;
+// nessun limite a quello che si regala: questi sono solo i numeri più grandi che stanno in un salvataggio
+export const MAX_TOK = 999999999;
 const ONE = Object.fromEntries(KINDS.map((k) => [k.id, k.one]));
 // tutto quello che si può regalare: id → nome, tipo, rarità
 export const GIFTS = new Map([...ITEMS.filter((i) => !i.free).map((i) => [i.id, { id: i.id, name: i.name, kind: ONE[i.id.split(':')[0]], r: RARITY[i.r].name, col: RARITY[i.r].col, only: !!i.gift }]),
@@ -17,6 +19,8 @@ export const GIFTS = new Map([...ITEMS.filter((i) => !i.free).map((i) => [i.id, 
 
 // esistono solo se li regala l'autore
 export const ONLY = new Set(ITEMS.filter((i) => i.gift).map((i) => i.id));
+// own: quali di questi può mostrare un giocatore, uno per uno (es. ['skin:natale'])
+export const may = (own, id) => !ONLY.has(id) || (Array.isArray(own) && own.includes(id));
 
 export const TABLES = `
   CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, lot TEXT NOT NULL, tokens INTEGER NOT NULL, items TEXT NOT NULL, note TEXT NOT NULL, max INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, exp INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
@@ -26,17 +30,20 @@ export const TABLES = `
   CREATE INDEX IF NOT EXISTS gi_code ON gifts (code);`;
 
 export const cleanCode = (s) => str(s, 60).toUpperCase().replace(/[^A-Z0-9]/g, '');
-export const show = (g) => ({ id: g.id, tokens: g.tokens, items: JSON.parse(g.items), note: g.note, ts: g.ts });
-// contenuto scritto nel pannello: solo oggetti che esistono, gettoni nei limiti
+export const show = (g) => ({ id: g.id, tokens: g.tokens, xp: g.xp, items: JSON.parse(g.items), note: g.note, ts: g.ts });
+// colonna aggiunta dopo la prima versione: l'esperienza regalata
+export function upgrade(h) { for (const t of ['codes', 'gifts']) if (!h.all(`PRAGMA table_info(${t})`).some((c) => c.name === 'xp')) h.sql.exec(`ALTER TABLE ${t} ADD COLUMN xp INTEGER NOT NULL DEFAULT 0`); }
+// contenuto scritto nel pannello: solo oggetti che esistono, quanti se ne vuole
 export function content(q) {
-  const items = [...new Set((Array.isArray(q.items) ? q.items : []).filter((k) => typeof k === 'string' && GIFTS.has(k)))].slice(0, MAX_ITEMS), tokens = int(q.tokens, 0, MAX_TOK);
-  return { tokens, items, note: str(q.note, 90).replace(/\p{C}/gu, ' ').replace(/\s+/g, ' ').trim() };
+  const items = [...new Set((Array.isArray(q.items) ? q.items : []).filter((k) => typeof k === 'string' && GIFTS.has(k)))], tokens = int(q.tokens, 0, MAX_TOK), xp = int(q.xp, 0, MAX_XP);
+  return { tokens, xp, items, note: str(q.note, 200).replace(/\p{C}/gu, ' ').replace(/\s+/g, ' ').trim() };
 }
 
 // ------------------------------------------------------------ consegna
-export function give(h, uid, c, code = '') {
+export const empty = (c) => !c.tokens && !c.xp && !c.items.length && 'Metti dei gettoni, dell\'esperienza o almeno un oggetto';
+export function give(h, uid, c, code = '', ts = Date.now()) {
   return h.ctx.storage.transactionSync(() => {
-    h.sql.exec('INSERT INTO gifts (uid, code, tokens, items, note, ts) VALUES (?, ?, ?, ?, ?, ?)', uid, code, c.tokens, JSON.stringify(c.items), c.note, Date.now());
+    h.sql.exec('INSERT INTO gifts (uid, code, tokens, xp, items, note, ts) VALUES (?, ?, ?, ?, ?, ?, ?)', uid, code, c.tokens, c.xp || 0, JSON.stringify(c.items), c.note, ts);
     const id = h.one('SELECT MAX(id) AS id FROM gifts WHERE uid = ?', uid).id; deliver(h, uid); h.bump('gifts'); return id;
   });
 }
@@ -44,7 +51,7 @@ export function give(h, uid, c, code = '') {
 export function deliver(h, uid) {
   const l = h.all('SELECT * FROM gifts WHERE uid = ? AND done = 0', uid), s = l.length ? h.one('SELECT * FROM saves WHERE uid = ?', uid) : null; if (!s) return false;
   const data = JSON.parse(s.data), p = data.p = obj(data.p); p.owned = obj(p.owned); p.decor = { own: obj(obj(p.decor).own), on: Array.isArray(obj(p.decor).on) ? p.decor.on : ['luci'] };
-  for (const g of l) { p.tokens = (+p.tokens || 0) + g.tokens; for (const k of JSON.parse(g.items)) { if (k.startsWith('decor:')) p.decor.own[k.slice(6)] = 1; else p.owned[k] = 1; } }
+  for (const g of l) { p.tokens = (+p.tokens || 0) + g.tokens; p.xp = Math.min(MAX_XP, (+p.xp || 0) + g.xp); for (const k of JSON.parse(g.items)) { if (k.startsWith('decor:')) p.decor.own[k.slice(6)] = 1; else p.owned[k] = 1; } }
   // la data resta quella dell'ultimo salvataggio vero: serve a controllare l'esperienza
   h.sql.exec('UPDATE saves SET v = v + 1, data = ? WHERE uid = ?', JSON.stringify(data), uid); h.sql.exec('UPDATE gifts SET done = 1 WHERE uid = ? AND done = 0', uid); return true;
 }
@@ -53,7 +60,7 @@ export function gifted(h, uid) {
   const l = h.all('SELECT tokens, items FROM gifts WHERE uid = ? AND done = 1', uid);
   return { tokens: l.reduce((a, g) => a + g.tokens, 0), items: [...new Set(l.flatMap((g) => JSON.parse(g.items)))] };
 }
-export const unseen = (h, uid) => h.all('SELECT * FROM gifts WHERE uid = ? AND done = 1 AND seen = 0 ORDER BY id LIMIT 5', uid).map(show);
+export const unseen = (h, uid) => h.all('SELECT * FROM gifts WHERE uid = ? AND done = 1 AND seen = 0 ORDER BY id LIMIT 30', uid).map(show);
 
 // ------------------------------------------------------------ riscatto
 export function redeem(h, me, q, ip) {
@@ -64,29 +71,43 @@ export function redeem(h, me, q, ip) {
   if (c.off || (c.exp && c.exp < Date.now())) return fail(c.off ? 'Questo codice non vale più' : 'Questo codice è scaduto', 410);
   if (c.max && c.used >= c.max) return fail('Questo codice è già stato usato', 410);
   if (!h.one('SELECT 1 FROM saves WHERE uid = ?', me.uid)) return fail('Sto ancora salvando i tuoi progressi: riprova tra un momento', 409, 'salva');
-  h.sql.exec('UPDATE codes SET used = used + 1 WHERE code = ?', code); const id = give(h, me.uid, { tokens: c.tokens, items: JSON.parse(c.items), note: c.note }, code);
+  h.sql.exec('UPDATE codes SET used = used + 1 WHERE code = ?', code); const id = give(h, me.uid, { tokens: c.tokens, xp: c.xp, items: JSON.parse(c.items), note: c.note }, code);
   const s = h.one('SELECT * FROM saves WHERE uid = ?', me.uid); return json({ v: s.v, data: JSON.parse(s.data), gift: show(h.one('SELECT * FROM gifts WHERE id = ?', id)) });
 }
 
 // ------------------------------------------------------------ codici (pannello)
 export function newCodes(h, q) {
-  const c = content(q), t = Date.now(), n = int(q.n, 1, 100), max = int(q.max, 0, 100000), exp = q.exp ? int(q.exp, 0, t + 1100 * DAY) : 0, own = cleanCode(q.code);
-  if (!c.tokens && !c.items.length) return fail('Metti almeno dei gettoni o un oggetto');
+  const c = content(q), t = Date.now(), n = int(q.n, 1, 1000), max = int(q.max, 0, 1e9), exp = q.exp ? int(q.exp, 0, 8e15) : 0, own = cleanCode(q.code);
+  if (empty(c)) return fail(empty(c));
   if (q.exp && exp < t) return fail('La scadenza è già passata');
   if (own && n > 1) return fail('Con un codice scelto da te se ne può creare uno solo');
-  if (own && (own.length < 6 || own.length > 20)) return fail('Il codice deve avere da 6 a 20 lettere o numeri');
+  if (own && (own.length < 3 || own.length > 30)) return fail('Il codice deve avere almeno 3 lettere o numeri');
   if (own && (h.one('SELECT 1 FROM codes WHERE code = ?', own) || h.one('SELECT 1 FROM gifts WHERE code = ?', own))) return fail('Questo codice c\'è già o è già stato usato in passato');
   const lot = letters(8), out = [];
-  while (out.length < n) { const k = own || letters(10); if (!own && h.one('SELECT 1 FROM codes WHERE code = ?', k)) continue; h.sql.exec('INSERT INTO codes (code, lot, tokens, items, note, max, exp, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', k, lot, c.tokens, JSON.stringify(c.items), c.note, max, exp, t); out.push(k); }
+  while (out.length < n) { const k = own || letters(10); if (!own && h.one('SELECT 1 FROM codes WHERE code = ?', k)) continue; h.sql.exec('INSERT INTO codes (code, lot, tokens, xp, items, note, max, exp, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', k, lot, c.tokens, c.xp, JSON.stringify(c.items), c.note, max, exp, t); out.push(k); }
   h.log('codici', '', `${n === 1 ? out[0] : n + ' codici'}: ${sum(c)}`); return json({ codes: out, lot });
 }
-export const sum = (c) => [c.tokens ? `${c.tokens} gettoni` : '', ...c.items.map((k) => (GIFTS.has(k) ? GIFTS.get(k).name : k))].filter(Boolean).join(', ');
-export const listCodes = (h) => json({ list: h.all('SELECT * FROM codes ORDER BY created DESC, code LIMIT 1000').map((c) => ({ ...c, items: JSON.parse(c.items), off: !!c.off })) });
+export const sum = (c) => [c.tokens ? `${c.tokens} gettoni` : '', c.xp ? `${c.xp} esperienza` : '', ...(c.items.length > 6 ? [`${c.items.length} oggetti`] : c.items.map((k) => (GIFTS.has(k) ? GIFTS.get(k).name : k)))].filter(Boolean).join(', ');
+export const listCodes = (h) => json({ list: h.all('SELECT * FROM codes ORDER BY created DESC, code LIMIT 5000').map((c) => ({ ...c, items: JSON.parse(c.items), off: !!c.off })) });
 const which = (h, q) => (q.lot ? h.all('SELECT * FROM codes WHERE lot = ?', str(q.lot, 12)) : h.all('SELECT * FROM codes WHERE code = ?', cleanCode(q.code)));
 export function switchCode(h, q) {
   const l = which(h, q); if (!l.length) return fail('Codice non trovato', 404); for (const c of l) h.sql.exec('UPDATE codes SET off = ? WHERE code = ?', q.off ? 1 : 0, c.code);
   h.log(q.off ? 'codice-ferma' : 'codice-riattiva', '', l.length > 1 ? `${l.length} codici` : l[0].code); return json({ ok: true });
 }
+// ------------------------------------------------------------ regali mandati dal pannello
+const WEEK = 7 * DAY;
+const GROUP = { tutti: (h) => h.all('SELECT uid FROM users').map((u) => u.uid), attivi: (h) => h.all('SELECT uid FROM users WHERE seen > ?', Date.now() - WEEK).map((u) => u.uid), collegati: (h) => [...h.onlineIds()] };
+export const groups = (h) => ({ tutti: h.one('SELECT COUNT(*) AS n FROM users').n, attivi: h.one('SELECT COUNT(*) AS n FROM users WHERE seen > ?', Date.now() - WEEK).n, collegati: h.online() });
+// a uno, a più persone scelte o a un gruppo intero
+export function giveMany(h, q) {
+  const c = content(q), t = Date.now(); if (empty(c)) return fail(empty(c));
+  const g = pick(GROUP, q.gruppo), l = [...new Set(g ? g(h) : (Array.isArray(q.uids) ? q.uids : [q.uid]).map((u) => str(u, 16)))].map((u) => h.user(u)).filter(Boolean);
+  if (!l.length) return fail(g ? 'In questo gruppo adesso non c\'è nessuno' : 'Scegli almeno un giocatore', 404);
+  for (const u of l) { give(h, u.uid, c, '', t); h.tell(u.uid, { t: 'regalo' }); }
+  h.log('regala', l.length === 1 ? l[0].uid : '', (l.length === 1 ? '' : `a ${l.length} giocatori: `) + sum(c)); return json({ ok: true, n: l.length, name: l[0].name });
+}
+// gli ultimi: quelli mandati insieme a più persone stanno in una riga sola
+export const sent = (h) => json({ list: h.all("SELECT MIN(uid) AS uid, COUNT(*) AS n, SUM(done) AS done, SUM(seen) AS seen, tokens, xp, items, note, ts FROM gifts WHERE code = '' GROUP BY ts, tokens, xp, items, note ORDER BY ts DESC LIMIT 100").map((g) => { const u = g.n === 1 ? h.user(g.uid) : null; return { uid: u ? u.uid : '', name: g.n > 1 ? '' : u ? u.name : 'Account eliminato', n: g.n, done: g.done, seen: g.seen, tokens: g.tokens, xp: g.xp, items: JSON.parse(g.items), note: g.note, ts: g.ts }; }), groups: groups(h) });
 // si eliminano solo quelli mai usati: degli altri resta traccia di chi li ha avuti
 export function dropCode(h, q) {
   const l = which(h, q).filter((c) => !c.used); if (!l.length) return fail('Un codice già usato si può solo fermare'); for (const c of l) h.sql.exec('DELETE FROM codes WHERE code = ?', c.code);

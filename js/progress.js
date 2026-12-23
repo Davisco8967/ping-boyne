@@ -9,6 +9,7 @@ import { profile, save as saveProfile } from './profile.js';
 import { PLACES } from './places.js';
 import { CARDS, SERIES, cardById } from './album.js';
 import { decorById } from './decor.js';
+import { dailyOf, dayKey, seedOf } from './replay.js';
 import { RARITY, RK, KINDS, ITEMS, LEVELS, DECOR } from './items.js';
 export { RARITY, KINDS, ITEMS };
 import { PLAY, SEMICERCHIO, NEAR, STREETS, LAWS, GEM, onStreet, palazzoById } from './palazzi.js';
@@ -316,8 +317,7 @@ export function equip(id) {
 export function equipped(kind) { const it = BY.get(state.equip[kind]); return has(it) ? it : BY.get(`${kind}:base`); }
 
 // ------------------------------------------------------------------ giorno
-export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-export function seedOf(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+export { dayKey, seedOf };
 const MISSIONS = [
   { id: 'win', n: 1, text: 'Vinci una partita' }, { id: 'win', n: 2, text: 'Vinci due partite' },
   { id: 'smash', n: 5, text: 'Fai 5 schiacciate' }, { id: 'smash', n: 9, text: 'Fai 9 schiacciate' },
@@ -357,8 +357,7 @@ export function bump(id, v, r = {}) {
 
 // sfida del giorno: un mini-gioco con le stesse palle per tutti
 export function daily() {
-  const d = today(), h = seedOf('sfida ' + d.key), i = h % PLACES.length;
-  return { key: d.key, i, place: PLACES[i], seed: h, best: d.best, stars: d.stars };
+  const d = today(); return { ...dailyOf(d.key), best: d.best, stars: d.stars };
 }
 export function starsFor(i, score) { return PLACES[i].game.stars.filter((s) => score >= s).length; }
 
@@ -408,7 +407,9 @@ export function challengeDone(i, score, hits) {
   save();
   return r;
 }
-export function dailyDone(score, hits) {
+export function dailyDone(score, hits, key = today().key) {
+  // cominciata prima di mezzanotte e finita dopo: vale come una sfida qualunque
+  if (key !== today().key) return challengeDone(dailyOf(key).i, score, hits);
   const d = today(), D = daily(), s = starsFor(D.i, score), r = { stars: s, record: score > d.best, gain: Math.max(0, s - d.stars) };
   if (!d.best && score) state.days++;
   d.best = Math.max(d.best, score); d.stars = Math.max(d.stars, s);

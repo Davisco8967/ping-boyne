@@ -6,7 +6,7 @@ import * as THREE from './vendor/three.module.min.js';
 
 // ------------------------------------------------------------------ racchette
 // k = motivo (vedi PADDLE_FRAG), a/b/c = colori, x = forma speciale:
-// 0 niente, 1 secondo anello, 2 zanne, 3 schegge in orbita, 4 corona di raggi
+// 0 niente, 1 secondo anello, 2 zanne, 3 schegge in orbita, 4 corona di raggi, 5 lucine di Natale
 export const SKINS = {
   base:   { k: 0, a: '#ff6a3d', b: '#c8161f', c: '#ffb35c', x: 0 },
   s1:     { k: 1, a: '#ff3dcb', b: '#4a0f55', c: '#ffd0f4', x: 0 },
@@ -33,6 +33,7 @@ export const SKINS = {
   talli:  { k: 21, a: '#ffc53d', b: '#1a1230', c: '#2ef2ff', x: 4 },
   platino:{ k: 22, a: '#dfe9ff', b: '#2a3142', c: '#ffffff', x: 3 },
   firma:  { k: 23, a: '#ffe9ae', b: '#0b0812', c: '#ff5cc8', x: 4 },
+  natale: { k: 24, a: '#ff3347', b: '#0a1734', c: '#e4f8ff', x: 5 },
 };
 Object.setPrototypeOf(SKINS, null);                 // i nomi arrivano anche da altri giocatori: solo le voci vere
 export const skinOf = (id) => SKINS[id] || SKINS.base;
@@ -84,6 +85,18 @@ const PADDLE_FRAG = `uniform float time, alpha, hot, lv; uniform int kind; unifo
     else if (kind == 22) { float n = fbm(p * 1.7 + vec2(t * 0.1, -t * 0.07)), m = fbm(p * 2.3 + n * 2.4 + vV.xy * 1.6 + 4.0), g = 0.5 + 0.5 * sin(m * 17.0 + vV.x * 5.0); col = mix(cb, ca * 0.62, smoothstep(0.1, 0.9, g)); em = cc * pow(max(g, 0.0), 14.0) * 1.1 + hue(m * 1.4 + t * 0.03) * pow(max(1.0 - abs(g - 0.5) * 2.0, 0.0), 3.0) * 0.16; em += cc * exp(-sq((fract(t * 0.16) * 5.0 - 2.5 - p.x + p.y * 0.6) * 6.0)) * 0.8; }
     else if (kind == 23) { col = cb * (0.9 + 0.5 * ns(p * 22.0)); em = vec3(0.0); float head = fract(t * 0.13) * 1.25, best = 9.0, at = 0.0; for (int i = 0; i < 26; i++) { float s = float(i) / 25.0; vec2 c = vec2(-0.66 + s * 1.32 + 0.13 * sin(s * 21.0), 0.30 * sin(s * 15.7 + 0.6) * (1.0 - 0.55 * s) + 0.10 * sin(s * 37.0)); vec2 c2; float s2 = s + 0.04; c2 = vec2(-0.66 + s2 * 1.32 + 0.13 * sin(s2 * 21.0), 0.30 * sin(s2 * 15.7 + 0.6) * (1.0 - 0.55 * s2) + 0.10 * sin(s2 * 37.0)); vec2 e = c2 - c, d = p - c; float h = clamp(dot(d, e) / dot(e, e), 0.0, 1.0), l = length(d - e * h); if (l < best) { best = l; at = s + h * 0.04; } }
       float ink = step(at, head), wet = exp(-max(head - at, 0.0) * 9.0) * ink; em = ca * (1.0 - smoothstep(0.018, 0.045, best)) * ink * (0.95 + 1.4 * wet) + mix(ca, cc, 0.5) * exp(-best * 17.0) * ink * 0.38; em += ca * ln(p.y + 0.52, 0.022) * step(abs(p.x), 0.6) * step(-0.6 + (head - 0.9) * 6.0, 0.6) * smoothstep(0.88, 1.0, head) * 1.1; em += cc * ln(r - 0.86, 0.018) * 0.9 + ca * step(0.992, h2(floor(p * 30.0) + floor(t * 2.0))) * 0.8; }
+    else if (kind == 24) { // notte di Natale: palazzi sotto la neve, un fiocco al neon e le lucine attorno
+      col = mix(cb * 1.5, cb * 0.45, smoothstep(-0.7, 0.8, p.y));
+      float bx = floor((p.x + 1.0) * 5.0), fx = fract((p.x + 1.0) * 5.0), top = -0.52 + 0.30 * h1(bx + 3.0), in1 = step(0.07, fx) * step(p.y, top);
+      vec2 wq = vec2(fx * 3.0, (p.y + 1.0) * 11.0), wf = fract(wq); float wn = step(0.28, wf.x) * step(wf.x, 0.74) * step(0.3, wf.y) * step(wf.y, 0.74) * in1 * step(p.y, top - 0.06);
+      col = mix(col, vec3(0.012, 0.014, 0.04), in1); em = vec3(1.0, 0.68, 0.3) * wn * step(0.42, h2(floor(wq) + bx * 7.0)) * 0.85;
+      float cap = step(0.07, fx) * smoothstep(0.045, 0.02, abs(p.y - top)); col = mix(col, vec3(0.75, 0.86, 1.0), cap); em += vec3(0.5, 0.68, 0.95) * cap * 0.5;
+      for (int i = 0; i < 3; i++) { float f = float(i); vec2 g = p * (4.0 + f * 2.2) + vec2(sin(t * 0.5 + f * 2.0) * 0.35 + f * 5.0, t * (0.55 + f * 0.22)), q = floor(g), e = fract(g) - 0.5 - (vec2(h2(q), h2(q + 9.1)) - 0.5) * 0.5; em += cc * (1.0 - smoothstep(0.05, 0.13, length(e))) * step(0.4, h2(q + 4.7)) * (0.8 - f * 0.18); }
+      vec2 s = p - vec2(0.0, 0.2); float sr = length(s), sa = mod(atan(s.y, s.x) + t * 0.18, 1.0471976) - 0.5235988; vec2 q = vec2(cos(sa), abs(sin(sa))) * sr; float d = max(q.y, q.x - 0.52);
+      for (int i = 0; i < 3; i++) { float x0 = 0.16 + 0.13 * float(i), le = 0.19 - 0.045 * float(i); vec2 e = q - vec2(x0, 0.0), dr = vec2(0.5, 0.8660254); d = min(d, length(e - dr * clamp(dot(e, dr), 0.0, le))); }
+      col *= 1.0 - 0.6 * (1.0 - smoothstep(0.02, 0.12, d)); em += (cc * 1.35 * (1.0 - smoothstep(0.012, 0.034, d)) + vec3(0.25, 0.72, 1.0) * exp(-max(d, 0.0) * 15.0) * 0.55) * (0.9 + 0.12 * sin(t * 1.6));
+      float n = (a / 6.2831853 + 0.5) * 18.0, id = floor(n), fr = fract(n) - 0.5; em += vec3(0.02, 0.22, 0.09) * ln(r - 0.85 - 0.022 * cos(fr * 6.2831853), 0.016); float b = length(vec2(fr * 0.297, r - 0.875)), hu = mod(id, 3.0);
+      vec3 bc = hu < 0.5 ? ca : hu < 1.5 ? vec3(0.16, 1.0, 0.42) : vec3(1.0, 0.74, 0.2); em += bc * ((1.0 - smoothstep(0.022, 0.04, b)) * 1.5 + exp(-b * 24.0) * 0.6) * (0.62 + 0.38 * sin(t * 2.2 + id * 2.1)); }
     else { float sw = a + 3.2 / (r + 0.22) - t * 1.4, n = fbm(vec2(cos(sw), sin(sw)) * 1.6 + r * 3.0); float disk = smoothstep(0.33, 0.42, r) * (1.0 - smoothstep(0.5, 1.02, r)); col = cb; em = mix(ca, cc, (1.0 - smoothstep(0.36, 0.62, r))) * disk * sq(n) * 2.6 + cc * ln(r - 0.35, 0.03) * 1.5; float s = h2(floor(p * 24.0)); em += vec3(0.8) * step(0.98, s) * step(0.62, r) * (0.5 + 0.5 * sin(t * 4.0 + s * 700.0)); }
     float rim = smoothstep(0.90, 0.985, r); float fr = 0.82 + 0.18 * vN.y;
     vec3 o = col * fr * (0.55 + 0.5 * (1.0 - r * 0.6)) + em * lv * (1.0 + hot * 1.6) + ca * rim * 0.5 * lv + cc * hot * 0.25;
@@ -113,7 +126,7 @@ export class Paddle {
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0175 * S, 0.0175 * S, 0.012 * S, 16), this.rim); cap.position.y = -0.175 * S;
     this.inner.add(blade, f, b, ring, handle, cap);
     // forme speciali: si riconoscono anche da lontano
-    this.extra = [null, 1, 2, 3, 4].map((k) => (k ? new THREE.Group() : null));
+    this.extra = [null, 1, 2, 3, 4, 5].map((k) => (k ? new THREE.Group() : null));
     const add = (k, geo, mat) => { const m = new THREE.Mesh(geo, mat); this.extra[k].add(m); return m; };
     add(1, new THREE.TorusGeometry(0.0855 * S, 0.0011 * S, 6, 64), this.rim2).scale.set(1, 1.08, 1);
     const fang = new THREE.ConeGeometry(0.0062 * S, 0.026 * S, 5);
@@ -123,6 +136,13 @@ export class Paddle {
     const ray = new THREE.BoxGeometry(0.0022 * S, 0.02 * S, 0.0022 * S);
     for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; if (Math.abs(((a - Math.PI * 1.5 + Math.PI) % (Math.PI * 2)) - Math.PI) < 0.42) continue; const m = add(4, ray, this.rim); m.position.set(Math.cos(a) * 0.094 * S, Math.sin(a) * 0.1 * S, 0); m.rotation.z = a - Math.PI / 2; m.scale.y = i % 2 ? 0.55 : 1.15; }
     add(4, new THREE.TorusGeometry(0.0835 * S, 0.0012 * S, 6, 64), this.rim2).scale.set(1, 1.08, 1);
+    // lucine colorate tutto attorno, una stella in cima e il manico a strisce
+    this.bulbs = ['#ff3347', '#35ff7c', '#ffc53d'].map((c) => ({ c: new THREE.Color(c), m: new THREE.MeshBasicMaterial({ color: c }) }));
+    const bulb = new THREE.SphereGeometry(0.0043 * S, 8, 6), stripe = new THREE.TorusGeometry(0.0165 * S, 0.0024 * S, 6, 18), snow = new THREE.MeshBasicMaterial({ color: 0xdfe9f5 });
+    for (let i = 0; i < 18; i++) { const a = Math.PI * 1.5 + (i + 1) / 19 * Math.PI * 2; if (Math.abs(i - 8.5) < 1) continue; const m = add(5, bulb, this.bulbs[i % 3].m); m.position.set(Math.cos(a) * 0.0855 * S, Math.sin(a) * 0.0925 * S, 0); m.scale.y = 1.3; m.rotation.z = a - Math.PI / 2; }
+    const pts = Array.from({ length: 10 }, (v, i) => { const a = Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.0065 : 0.0155) * S; return new THREE.Vector2(Math.cos(a) * q, Math.sin(a) * q); });
+    add(5, new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.004 * S, bevelEnabled: false }), this.bulbs[2].m).position.set(0, 0.1 * S, -0.002 * S);
+    for (let i = 0; i < 4; i++) { const m = add(5, stripe, snow); m.position.y = (-0.095 - i * 0.021) * S; m.rotation.x = Math.PI / 2; m.rotation.y = 0.42; }
     this.extra.forEach((g) => { if (g) { g.visible = false; this.inner.add(g); } });
     this.col = new THREE.Color(); this.flash = 0; this.t = 0; this.skin = null; this.alpha = 1;
     this.form = 3; this.set('base');
@@ -133,7 +153,7 @@ export class Paddle {
     const s = SKINS[id] || (/^#[0-9a-f]{6}$/i.test(id) ? { ...SKINS.base, a: id } : SKINS.base);
     this.skin = s; const U = this.face.uniforms;
     U.kind.value = s.k; U.ca.value.set(s.a); U.cb.value.set(s.b); U.cc.value.set(s.c); this.col.set(s.a);
-    this.wood.color.set(s.x >= 2 ? 0x1c1826 : s.x === 1 ? 0x6a5a78 : 0xc89b62); this.wood.roughness = s.x >= 2 ? 0.3 : 0.6;
+    this.wood.color.set(s.x === 5 ? 0x9c1524 : s.x >= 2 ? 0x1c1826 : s.x === 1 ? 0x6a5a78 : 0xc89b62); this.wood.roughness = s.x >= 2 ? 0.3 : 0.6;
     this.form = form; U.lv.value = [0.3, 0.3, 0.68, 1][form];
     // le forme speciali compaiono dalla II; alla III tutte hanno il secondo bordo
     this.extra.forEach((g, i) => { if (g) g.visible = i === 1 ? form >= 3 && s.x !== 4 : i === s.x && form >= 2; });
@@ -146,6 +166,7 @@ export class Paddle {
     if (rim) this.rim.color.copy(rim); else this.rim.color.copy(this.col).multiplyScalar([0.5, 0.5, 1.1, 1.6][this.form] + this.flash * 4);
     if (this.form >= 3) this.rim2.color.set(s.c).multiplyScalar(0.7 + 0.35 * Math.sin(this.t * 3) + this.flash * 2);
     if (s.x === 3) this.extra[3].children.forEach((m, i) => { const a = m.userData.a + this.t * 0.9, q = 1 + 0.05 * Math.sin(this.t * 2 + i); m.position.set(Math.cos(a) * 0.1 * S * q, Math.sin(a) * 0.107 * S * q, Math.sin(this.t * 1.7 + i * 2) * 0.012 * S); m.rotation.y = this.t * 2 + i; });
+    if (s.x === 5) this.bulbs.forEach((b, i) => b.m.color.copy(b.c).multiplyScalar((0.95 + 0.55 * Math.sin(this.t * 2.2 + i * 2.1)) * (this.form >= 3 ? 1.25 : 1) + this.flash * 2));
     if (s.x === 4) this.extra[4].children.forEach((m, i) => { if (m.geometry.type === 'BoxGeometry') m.scale.y = (i % 2 ? 0.55 : 1.1) * (1 + 0.35 * Math.sin(this.t * 4 + i * 0.8)); });
   }
 }

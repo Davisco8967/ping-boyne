@@ -11,7 +11,8 @@ import { nameError, nameKey, tidy } from '../js/names.js';
 import { check, ONLINE } from '../js/save.js';
 import { json, fail, hash, pick, letters, token, newUid, obj, int, str, Limits, accept, refuse, say, read, wsSecret, heartbeat, alive, CODE, PROTO } from './util.js';
 import { regia, dayOf, TABLES as T_REGIA } from './regia.js';
-import { redeem, deliver, gifted, unseen, ONLY, TABLES as T_REGALI } from './regali.js';
+import { board, submit, clean, TABLES as T_GIORNO } from './giorno.js';
+import { redeem, deliver, gifted, unseen, upgrade, ONLY, TABLES as T_REGALI } from './regali.js';
 
 const DAY = 864e5, MIN = 6e4;
 const RENAME = 7 * DAY, HOLD = 14 * DAY;         // ogni quanto si cambia nome; per quanto il vecchio resta libero solo per te
@@ -41,9 +42,10 @@ export class Hub extends DurableObject {
       CREATE TABLE IF NOT EXISTS games (id TEXT PRIMARY KEY, a TEXT NOT NULL, b TEXT NOT NULL, w TEXT NOT NULL, score TEXT NOT NULL, da INTEGER NOT NULL, db INTEGER NOT NULL, ranked INTEGER NOT NULL, off INTEGER NOT NULL, odd TEXT NOT NULL, ts INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS g_a ON games (a, ts); CREATE INDEX IF NOT EXISTS g_b ON games (b, ts);
       CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, who TEXT NOT NULL, byw TEXT NOT NULL, why TEXT NOT NULL, ts INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL);${T_REGIA}${T_REGALI}`);
+      CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL);${T_REGIA}${T_REGALI}${T_GIORNO}`);
     // colonna aggiunta dopo la prima versione: account per le prove (regia.js)
     if (!this.all('PRAGMA table_info(users)').some((c) => c.name === 'dev')) this.sql.exec('ALTER TABLE users ADD COLUMN dev INTEGER NOT NULL DEFAULT 0');
+    upgrade(this);
     // i numeri degli ultimi salvataggi arrivati (vedi save)
     if (!this.all('PRAGMA table_info(saves)').some((c) => c.name === 'ids')) this.sql.exec('ALTER TABLE saves ADD COLUMN ids TEXT NOT NULL DEFAULT \'[]\'');
     this.crowd = { day: '', n: 0 }; if (!this.one('SELECT 1 FROM days LIMIT 1')) this.backfill();
@@ -62,14 +64,14 @@ export class Hub extends DurableObject {
     const t = Date.now();
     for (const [q, v] of [['DELETE FROM links WHERE exp < ?', t], ['DELETE FROM tries WHERE exp < ?', t], ['DELETE FROM holds WHERE exp < ?', t], ['DELETE FROM games WHERE ts < ?', t - 90 * DAY], ['DELETE FROM reports WHERE done = 1 AND ts < ?', t - 90 * DAY], ['DELETE FROM devices WHERE seen < ?', t - ASLEEP], ['DELETE FROM log WHERE ts < ?', t - 365 * DAY]]) this.sql.exec(q, v);
     for (const u of this.all('SELECT uid FROM users WHERE seen < ? LIMIT 200', t - ASLEEP)) this.erase(u.uid);
-    await this.ctx.storage.setAlarm(t + DAY);
+    clean(this); await this.ctx.storage.setAlarm(t + DAY);
   }
 
   // ------------------------------------------------------------ richieste
   async fetch(req) {
     const url = new URL(req.url), ip = req.headers.get('x-ip') || '';
     if (url.pathname === '/ws') return this.open(req);
-    let q = {}; if (req.method === 'POST') { const text = await req.text(); if (text.length > 40000) return fail('Troppi dati', 413); try { q = obj(JSON.parse(text)); } catch (e) { return fail('Richiesta non valida'); } }
+    let q = {}; if (req.method === 'POST') { const text = await req.text(); if (text.length > (url.pathname === '/api/sfida' ? 80000 : 40000)) return fail('Troppi dati', 413); try { q = obj(JSON.parse(text)); } catch (e) { return fail('Richiesta non valida'); } }
     const op = url.pathname.slice(5);
     if (op === 'admin') return req.headers.get('x-admin') === '1' ? this.admin(q) : fail('Non esiste', 404);
     if (req.method !== 'POST') return op === 'stato' ? json({ ok: true, v: PROTO }) : fail('Non esiste', 404);
@@ -78,9 +80,11 @@ export class Hub extends DurableObject {
     if (op === 'entra') return this.login(q, ip);
     if (op === 'collega') return this.link(q, ip);
     if (op === 'nome') { const e = nameError(q.name) || (this.taken(q.name, '') ? 'Questo nome è già preso' : ''); return json({ ok: !e, error: e }); }
-    const me = await this.who((req.headers.get('Authorization') || '').replace(/^Bearer /, '')); if (!me) return fail('Questo dispositivo non è più collegato all\'account', 401, 'fuori');
+    const me = await this.who((req.headers.get('Authorization') || '').replace(/^Bearer /, ''));
+    if (op === 'giorno') return board(this, me && !me.ban ? me : null, q);     // la guardano tutti, anche senza account
+    if (!me) return fail('Questo dispositivo non è più collegato all\'account', 401, 'fuori');
     if (me.ban && !['io', 'leggi', 'esci', 'elimina'].includes(op)) return fail(me.until ? `Questo account è sospeso fino al ${new Date(me.until).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' })}` : 'Questo account è sospeso', 403);
-    const f = pick({ io: 'me', salva: 'save', leggi: 'load', codice: 'code', chiave: 'newKey', rinomina: 'rename', esci: 'logout', elimina: 'remove', amici: 'friends', segnala: 'report', classifica: 'ladder', riscatta: 'redeem', visto: 'seenGift' }, op);
+    const f = pick({ io: 'me', salva: 'save', leggi: 'load', codice: 'code', chiave: 'newKey', rinomina: 'rename', esci: 'logout', elimina: 'remove', amici: 'friends', segnala: 'report', classifica: 'ladder', riscatta: 'redeem', visto: 'seenGift', sfida: 'daily' }, op);
     return f ? this[f](me, q, ip) : fail('Non esiste', 404);
   }
 
@@ -98,7 +102,7 @@ export class Hub extends DurableObject {
   // per tavoli e stanze: solo quello che serve a giocare
   async pass(tok) { const u = await this.who(tok); if (u && !this.lim.ok('p:' + u.uid, 40, MIN)) return { slow: true }; return u && { uid: u.uid, name: u.name, rating: u.rating, ban: !!u.ban, own: this.own(u) }; }
   // chi può mostrare gli oggetti che regala solo l'autore
-  own(u) { return !!u.dev || gifted(this, u.uid).items.some((k) => ONLY.has(k)); }
+  own(u) { return u.dev ? [...ONLY] : gifted(this, u.uid).items.filter((k) => ONLY.has(k)); }
   taken(name, uid) { const k = nameKey(name), h = this.one('SELECT uid FROM holds WHERE nkey = ? AND exp > ?', k, Date.now()); return !!this.one('SELECT 1 FROM users WHERE nkey = ? AND uid <> ?', k, uid) || !!(h && h.uid !== uid); }
   // full: entrato con la chiave (o appena creato), quindi di sicuro di chi ha l'account
   async device(uid, label, full) {
@@ -161,10 +165,10 @@ export class Hub extends DurableObject {
   remove(me, q) { if (me.young) return this.wait(me, 'eliminare l\'account'); if (nameKey(q.name) !== me.nkey) return fail('Scrivi il tuo nome per confermare'); this.erase(me.uid); return json({ ok: true }); }
   erase(uid) {
     this.each(uid, (ws) => ws.close(4003, 'eliminato')); const fr = this.all('SELECT a, b FROM friends WHERE a = ? OR b = ?', uid, uid);
-    for (const q of ['DELETE FROM users WHERE uid = ?1', 'DELETE FROM devices WHERE uid = ?1', 'DELETE FROM saves WHERE uid = ?1', 'DELETE FROM links WHERE uid = ?1', 'DELETE FROM holds WHERE uid = ?1', 'DELETE FROM friends WHERE a = ?1 OR b = ?1', 'DELETE FROM blocks WHERE a = ?1 OR b = ?1', 'DELETE FROM reports WHERE who = ?1 OR byw = ?1', 'DELETE FROM gifts WHERE uid = ?1', 'DELETE FROM bans WHERE uid = ?1', 'UPDATE log SET uid = \'\' WHERE uid = ?1']) this.sql.exec(q, uid);
+    for (const q of ['DELETE FROM users WHERE uid = ?1', 'DELETE FROM devices WHERE uid = ?1', 'DELETE FROM saves WHERE uid = ?1', 'DELETE FROM links WHERE uid = ?1', 'DELETE FROM holds WHERE uid = ?1', 'DELETE FROM friends WHERE a = ?1 OR b = ?1', 'DELETE FROM blocks WHERE a = ?1 OR b = ?1', 'DELETE FROM reports WHERE who = ?1 OR byw = ?1', 'DELETE FROM gifts WHERE uid = ?1', 'DELETE FROM bans WHERE uid = ?1', 'DELETE FROM daily WHERE uid = ?1', 'UPDATE log SET uid = \'\' WHERE uid = ?1']) this.sql.exec(q, uid);
     // nelle partite degli altri resta il risultato, senza più nessun legame
     this.sql.exec('UPDATE games SET a = \'-\', w = CASE WHEN w = ?1 THEN \'-\' ELSE w END WHERE a = ?1', uid); this.sql.exec('UPDATE games SET b = \'-\', w = CASE WHEN w = ?1 THEN \'-\' ELSE w END WHERE b = ?1', uid);
-    this.top = null; for (const f of fr) this.tell(f.a === uid ? f.b : f.a, { t: 'amici' });
+    this.top = this.dayTop = null; for (const f of fr) this.tell(f.a === uid ? f.b : f.a, { t: 'amici' });
   }
 
   // tutto quello che riguarda chi chiede
@@ -235,6 +239,8 @@ export class Hub extends DurableObject {
     if (!this.one('SELECT 1 FROM reports WHERE who = ? AND byw = ? AND why = ? AND done = 0', o.uid, me.uid, q.why)) this.sql.exec('INSERT INTO reports (who, byw, why, ts) VALUES (?, ?, ?, ?)', o.uid, me.uid, q.why, Date.now());
     return json({ ok: true });
   }
+
+  daily(me, q, ip) { return submit(this, me, q, ip); }
 
   // ------------------------------------------------------------ classifica
   pos(u) { return u.w + u.l > 0 && !u.review && !u.ban && !u.dev ? this.one('SELECT COUNT(*) AS n FROM users WHERE w + l > 0 AND review = 0 AND ban = 0 AND dev = 0 AND rating > ?', u.rating).n + 1 : 0; }

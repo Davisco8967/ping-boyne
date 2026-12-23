@@ -18,6 +18,7 @@ import * as Ro from './roomui.js';
 import * as Roof from './roof.js';
 import * as Guide from './guide.js';
 import { cleanDecor } from './decor.js';
+import * as Day from './giorno.js';
 import { Watch } from './watch.js';
 import { profile, save as saveProfile, tierOf, startRanked, finishRanked, settlePending, noteOpponent, board, skinById, tourWin } from './profile.js';
 import { TOUR } from './cpu.js';
@@ -259,7 +260,7 @@ function showMenuPage(id) {
   else if (lobbyW) { lobbyW.stop(); lobbyW = null; }
   showRoof(id === 'menuRoof'); if (id === 'menuRoof') Roof.render();
   if (id === 'menuRank') renderRank();
-  if (id === 'menuTour') renderTour();
+  if (id === 'menuTour') renderTour(); if (id === 'menuDay') Day.renderDay();
   if (id === 'menuMain') { showRank(); showTourProg(); }
   if (id === 'menuHelp') Guide.renderHelp(); if (id === 'menuSuper') renderSuper(); if (id === 'menuApp') App.renderApp(); if (id === 'menuDev') Dev.renderDev(); if (id === 'menuPlay') playPage();
   renderPage(id); if (id === 'menuMain') Guide.renderPath();
@@ -631,12 +632,13 @@ function trainingOver() {
     $('endNote').innerHTML = `Bersagli colpiti: <b>${tr.hits}</b> su ${tr.shots} palle<br>Record: <b>${settings.bestTrain}</b>`;
     const r = Pr.bump('target', tr.hits, {}); Pr.save(); if (r.missions) showRewards(r);
   } else {
-    const P = PLACES[c], r = game.daily ? Pr.dailyDone(tr.score, tr.hits) : Pr.challengeDone(c, tr.score, tr.hits), th = P.game.stars.find((s) => tr.score < s);
+    const P = PLACES[c], r = game.daily ? Pr.dailyDone(tr.score, tr.hits, game.daily) : Pr.challengeDone(c, tr.score, tr.hits), th = P.game.stars.find((s) => tr.score < s);
     good = r.record;
     $('endTitle').textContent = duel ? (tr.score > duel.score ? `Hai battuto ${duel.name}!` : tr.score === duel.score ? 'Pareggio!' : `Vince ${duel.name}`) : r.record && r.stars ? 'Nuovo record!' : r.stars ? 'Ben fatto' : P.game.name;
     if (duel) good = tr.score > duel.score;
     $('endNote').innerHTML = `${esc(P.game.name)} · ${esc(game.daily ? 'sfida del giorno' : P.name)}${duel ? `<br>${esc(duel.name)}: <b>${duel.score}</b>` : ''}`
       + `<div class="end-rank">${stars(r.stars)}<span>${th ? `Prossima stella a ${th}` : 'Tre stelle!'}</span></div>`;
+    if (game.daily) { const l = document.createElement('div'); l.className = 'dayline'; $('endNote').append(l); Day.finished(game, game.daily, l); }
     showRewards(r);
     showTourProg();
   }
@@ -837,7 +839,7 @@ function startGame(mode, opts = {}) {
   game.low = 0; game.perfRow = game.perfBest = 0; game.kmh = 0;
   game.tour = opp && !cup ? tour : -1; game.cup = !!cup;
   if (opts.tryOut) { game.tryOut = game.free = true; game.energy[me] = 2; } Dev.apply(game);
-  game.challenge = ch; game.daily = !!day; game.duel = duel; game.opts = opts;
+  game.challenge = ch; game.daily = day ? day.key : ''; game.duel = duel; game.opts = opts;
   game.court = on ? (on.p === undefined ? 0 : on.p) : opts.school ? 0 : cup ? Pr.cupCourt() : opp ? tour : ch >= 0 ? ch : courtIndex();
   showRoof(false); dressCourt();
   if (!reduceMotion && !opts.again) { renderer.startIntro(); if (game.tr && renderer.intro) game.tr.feedT = 3; }
@@ -1044,7 +1046,8 @@ document.addEventListener('visibilitychange', () => {
 // ------------------------------------------------------------ menu
 $('btnCpu').addEventListener('click', () => startGame('cpu', { gesture: true }));
 $('btnTrain').addEventListener('click', () => startGame('training', { gesture: true }));
-$('btnDaily').addEventListener('click', () => startGame('training', { gesture: true, daily: true }));
+$('btnDaily').addEventListener('click', () => showMenuPage('menuDay'));
+Day.initDay({ stars, play: () => startGame('training', { gesture: true, daily: true }), board: () => { if (game) leave(); showMenuPage('menuDay'); } });
 $('btnShare').addEventListener('click', async () => {
   if (!game || game.challenge < 0) return;
   const P = PLACES[game.challenge], url = Pr.duelLink(game.challenge, game.seed, game.tr.score, myName());

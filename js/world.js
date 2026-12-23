@@ -101,6 +101,12 @@ const COMMON = `uniform vec3 fogC; uniform float fogD, time, lod, glow, pxm; uni
     #ifdef PAD
       if (abs(w.x) < pad.x && abs(w.z) < pad.y) discard;
     #endif
+  }
+  // campo sul tetto: quello che spunta dal tetto sotto la piattaforma (vani degli ascensori) non si disegna
+  void cutRoof(vec3 w){
+    #ifdef ROOF
+      if (abs(w.x) < pad.x + 0.2 && abs(w.z) < pad.y + 0.2 && w.y > ROOF) discard;
+    #endif
   }`;
 const VERT = `attribute vec4 aData; uniform vec2 near; uniform sampler2D own;
   varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; varying float vWin; flat varying vec2 vPal;
@@ -125,7 +131,7 @@ const FRAG = {
   build: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; varying float vWin; flat varying vec2 vPal; flat varying vec3 vNor;
     uniform vec3 mine; uniform vec3 wall[3]; uniform vec3 roof[3];
     float rnd(vec2 p){ vec3 k = fract(vec3(p.xyx) * 0.1031); k += dot(k, k.yzx + 33.33); return fract((k.x + k.y) * k.z); }
-    void main(){ int z = int(vZone + 0.5); vec3 a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]), b = z == 0 ? roof[0] : (z == 1 ? roof[1] : roof[2]);
+    void main(){ cutRoof(w);  int z = int(vZone + 0.5); vec3 a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]), b = z == 0 ? roof[0] : (z == 1 ? roof[1] : roof[2]);
       float o = step(0.5, vOwn), h = vRnd * 50.0, gm = step(2.5, vPal.y); a = mix(a, mine * 0.34, o); b = mix(b, mine * 0.6, o); a = mix(a, GOLD * 0.085 + vec3(0.012, 0.008, 0.03), gm); b = mix(b, GOLD * 0.17, gm);
       vec4 A = areaAt(q.xz); float in0 = inside(A); vec3 t = mix(mix(tint(vZone), MINE, o), GOLD, gm), col;
       if (vNor.y > 0.6) {
@@ -169,7 +175,7 @@ const FRAG = {
   // linee: vRnd = 1 bordi dei tetti e spigoli (tubi al neon), 0 dettagli delle
   // facciate, che da lontano si spengono
   line: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; varying float vOwn; flat varying vec2 vPal; uniform vec3 wall[3];
-    void main(){ int z = int(vZone + 0.5); float gm = step(2.5, vPal.y); vec3 t = mix(mix(tint(vZone), MINE, step(0.5, vOwn)), GOLD, gm), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]); float d0 = length(w - cameraPosition), d = d0 * lod, m = max(d0 * pxm, 0.001);
+    void main(){ cutRoof(w);  int z = int(vZone + 0.5); float gm = step(2.5, vPal.y); vec3 t = mix(mix(tint(vZone), MINE, step(0.5, vOwn)), GOLD, gm), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]); float d0 = length(w - cameraPosition), d = d0 * lod, m = max(d0 * pxm, 0.001);
       // una linea più sottile di un pixel si affievolisce invece di sfarfallare
       float k = vRnd > 0.75 ? mix(1.5, 0.72, smoothstep(250.0, 1500.0, d)) * clamp(0.75 / m, 0.35, 1.0)
         // spigoli verticali: contano anche quanto sono vicini tra loro (1..6 m, scritto nel vertice)
@@ -181,7 +187,7 @@ const FRAG = {
   // finestre: poco più di una su tre accesa (calda, ciano o magenta); da
   // lontano si confondono con la facciata invece di sfarfallare
   win: `varying vec3 w; varying vec3 q; varying float vZone; varying float vSel; varying float vRnd; flat varying vec2 vPal; uniform vec3 off; uniform vec3 wall[3];
-    void main(){ // qualcuna si accende o si spegne piano; le altre restano come sono
+    void main(){ cutRoof(w);  // qualcuna si accende o si spegne piano; le altre restano come sono
       float r = vRnd, on = smoothstep(0.605, 0.635, fract(r * 7.31) + 0.03 * sin(time * 0.07 + r * 700.0)), c = fract(r * 3.7), d0 = length(w - cameraPosition), d = d0 * lod, m = d0 * pxm; int z = int(vZone + 0.5);
       vec3 lit = c < 0.70 ? vec3(1.0, 0.46, 0.13) : (c < 0.88 ? vec3(0.04, 0.75, 1.0) : vec3(1.0, 0.06, 0.6)), a = z == 0 ? wall[0] : (z == 1 ? wall[1] : wall[2]);
       float gm = step(2.5, vPal.y); on = max(on, gm * step(0.12, fract(r * 9.7))); lit = mix(lit, mix(GOLD, vec3(1.0, 0.72, 0.30), c) * 1.25, gm);
@@ -662,6 +668,25 @@ export class World {
   }
   // palazzo in un punto (0 = nessuno); r = quante celle guardare attorno;
   // y = salta quelli più bassi di così
+  // Il tetto di un edificio visto da sopra, su una griglia girata come i suoi muri:
+  // main = quota della parte più grande, at(u, v) = quota in un punto (vani degli
+  // ascensori compresi) o -1e9 fuori, map(x, z) = lo stesso in metri della mappa. Serve a posare il campo (palazzi.js).
+  roofOf(n) {
+    const C = this.roofs || (this.roofs = new Map()); if (C.has(n)) return C.get(n); if (C.size > 11) C.delete(C.keys().next().value);
+    const V = this.layers.find((l) => l.name === 'edifici_volumi' && l.kind === 'm').geo, P = V.attributes.position.array, D = V.attributes.aData.array, N = V.attributes.aNor.array, I = V.index.array;
+    const b = this.palazzi[n - 1], cs = Math.cos(b.dir), sn = Math.sin(b.dir), R = 0.8, W = 260, H = new Float32Array(W * W).fill(-1e9), area = new Map(), q = new Float64Array(9);
+    for (let i = 0; i < I.length; i += 3) {
+      const a = I[i]; if (N[a * 4 + 1] < 100 || D[a * 4 + 1] + D[a * 4 + 3] * 256 !== n) continue;
+      for (let k = 0; k < 3; k++) { const j = I[i + k] * 3, x = P[j] - b.x, z = P[j + 2] - b.z; q[k * 3] = (x * cs + z * sn) / R + W / 2; q[k * 3 + 1] = (z * cs - x * sn) / R + W / 2; q[k * 3 + 2] = P[j + 1]; }
+      const [ax, ay, ah, bx, by, bh, cx, cy, ch] = q, d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (Math.abs(d) < 1e-6) continue; const y = Math.round(ah); area.set(y, (area.get(y) || 0) + Math.abs(d));
+      for (let g = Math.max(0, Math.ceil(Math.min(ay, by, cy))), g1 = Math.min(W - 1, Math.floor(Math.max(ay, by, cy))); g <= g1; g++) for (let f = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), f1 = Math.min(W - 1, Math.floor(Math.max(ax, bx, cx))); f <= f1; f++) {
+        const u = ((by - cy) * (f - cx) + (cx - bx) * (g - cy)) / d, v = ((cy - ay) * (f - cx) + (ax - cx) * (g - cy)) / d; if (u < -1e-3 || v < -1e-3 || u + v > 1.001) continue; const h = u * ah + v * bh + (1 - u - v) * ch; if (h > H[g * W + f]) H[g * W + f] = h;
+      }
+    }
+    let main = b.top, m = 0; for (const [y, a] of area) if (a > m && y > b.top - 9) { m = a; main = y; }
+    const at = (u, v) => { const f = Math.round(u / R + W / 2), g = Math.round(v / R + W / 2), h = f < 0 || g < 0 || f >= W || g >= W ? -1e9 : H[g * W + f]; return h < main - 5 ? -1e9 : h; };
+    const r = { main, at, map: (x, z) => at((x - b.x) * cs + (z - b.z) * sn, (z - b.z) * cs - (x - b.x) * sn) }; C.set(n, r); return r;
+  }
   palazzoAt(x, z, r = 0, y = -1e9) {
     if (!this.cells) return 0;
     const c = Math.floor(x / 2) - CELL.x0, q = Math.floor(z / 2) - CELL.z0;
@@ -777,12 +802,12 @@ export class World {
   }
 
   // ------------------------------------------------------------ materiali
-  material(name, kind, U) {
+  material(name, kind, U, roofY = null) {
     const map = !(U.pad.value.x > 0);       // la mappa dall'alto, oppure un campo visto da terra
     // quanto avvicinare alla camera (frazione della distanza, massimo in metri)
     const near = SOLID.has(name) ? (name === 'edifici_linee' || name === 'linee_ponti' ? [0.004, 6] : name === 'edifici_finestre' ? [0.002, 3] : [0, 0])
       : kind === 'l' ? (map ? [0.07, 9.5] : [0.27, 44]) : (map ? [0.06, 8] : [0.25, 40]);
-    const defines = map ? {} : { PAD: 1 };
+    const defines = map ? {} : { PAD: 1 }; if (roofY !== null) defines.ROOF = roofY.toFixed(3);
     const sh = (frag, more = {}, def = {}, extra = {}) => new THREE.ShaderMaterial({ uniforms: { ...U, near: { value: new THREE.Vector2(...near) }, ...more }, defines: { ...defines, ...def },
       vertexShader: VERT, fragmentShader: COMMON + frag, ...extra });
     if (name === 'edifici_linee') return sh(FRAG.line);
@@ -920,7 +945,7 @@ export class World {
       const geo = new THREE.BufferGeometry();
       for (const k in l.geo.attributes) geo.setAttribute(k, l.geo.attributes[k]);
       geo.setIndex(new THREE.BufferAttribute(out, 1)); g.userData.fan.push({ geo, cum });
-      g.add(this.mesh(l, geo, this.material(l.name, l.kind, U)));
+      g.add(this.mesh(l, geo, this.material(l.name, l.kind, U, site.roof ? floorY - 0.45 : null)));
     }
     g.add(this.roads(U, (a, b) => (a - x) ** 2 + (b - z) ** 2 < 67600));
     const near = (q, a, b) => { const d = Math.hypot(q[0] - x, q[2] - z); return d > a && d < b; };
